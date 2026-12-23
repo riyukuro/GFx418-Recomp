@@ -158,6 +158,10 @@ public:
                 if (!e->IsEmpty())
                     e->Clear();
             }
+
+#ifdef MS2_GMS2
+            if (pTable)     // the image tests it again here, not in the destructor
+#endif  // MS2_GMS2
             Allocator::Free(pTable);
             pTable = 0;
         }
