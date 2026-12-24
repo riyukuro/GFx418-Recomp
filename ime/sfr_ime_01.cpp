@@ -169,34 +169,31 @@ unsigned HashFunction(const char*, unsigned long long);
 void FUN_14257dcd0(void*);
 extern void FUN_14257dcb0(void*);
 extern "C" unsigned long long* FUN_1423cabb0(unsigned long long*, unsigned long long);
-extern "C" const unsigned long long DAT_14313b410;
-// (DAT_14313b418 is the second half of the DAT_14313b410 GUID: one 16-byte object in data_rdata_sf_a)
-// (the same for DAT_1431c4828, DAT_1431c4d58, DAT_1431c4e08, DAT_1431c4ee8 (data_rdata_sf_b) and DAT_14313b8b8: each is
-// one 16-byte GUID, and the IID compares read its second qword as DAT_x+8)
+// Text Services Framework ids (msctf.h, unknwn.h); uuid.lib defines them.
+extern "C" const GUID IID_ITfInputProcessorProfileActivationSink;
+extern "C" const GUID GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION;
+extern "C" const GUID IID_ITfInputProcessorProfileMgr;
+extern "C" const GUID IID_ITfUIElementMgr;
+extern "C" const GUID IID_ITfUIElementSink;
+extern "C" const GUID IID_ITfCandidateListUIElementBehavior;
+extern "C" const GUID IID_ITfThreadMgrEx;
+extern "C" const GUID CLSID_TF_ThreadMgr;
+extern "C" const GUID CLSID_TF_DisplayAttributeMgr;
+extern "C" const GUID CLSID_TF_CategoryMgr;
+extern "C" const GUID CLSID_TF_InputProcessorProfiles;
+extern "C" const GUID GUID_PROP_ATTRIBUTE;
+extern "C" const GUID IID_ITfThreadMgr;
+extern "C" const GUID IID_ITfThreadMgrEventSink;
+extern "C" const GUID IID_ITfContextOwnerCompositionSink;
+extern "C" const GUID IID_ITfTextEditSink;
+extern "C" const GUID IID_ITfCompartmentEventSink;
+extern "C" const GUID IID_ITfCompartmentMgr;
+extern "C" const GUID IID_ITfInputProcessorProfiles;
+extern "C" const GUID IID_ITfDisplayAttributeMgr;
+extern "C" const GUID IID_ITfCategoryMgr;
+extern "C" const GUID IID_ITfSource;
 extern "C" const void* DAT_14313ba60[];
-extern "C" const unsigned char DAT_1431c51e8[];
-extern "C" const unsigned char DAT_1431c5018[];
-extern "C" const unsigned long long DAT_1431c4d58;
-extern "C" const unsigned long long DAT_14313b8b8;
-extern "C" const unsigned long long DAT_1431c4828;
-extern "C" const unsigned long long DAT_14313b8a8;
-extern "C" const unsigned long long DAT_14313b8c8;
-extern "C" const unsigned char DAT_14313b400[];
-extern "C" const unsigned char DAT_1431c4878[];
-extern "C" const unsigned char DAT_1431c51b8[];
 extern "C" void* DAT_14313b520[];
-extern "C" const unsigned long long DAT_1431c4e08;
-extern "C" const unsigned long long DAT_1431c4ee8;
-extern "C" const unsigned long long DAT_1431c4898;
-extern "C" const unsigned long long DAT_1431c5068;
-extern "C" const unsigned long long DAT_14313b6b0;
-extern "C" const unsigned long long DAT_1431c4858;
-extern "C" const unsigned long long DAT_1431c4d28;
-extern "C" const unsigned char DAT_1431c5028[];
-extern "C" const unsigned long long DAT_14313b8d8;
-extern "C" const unsigned long long DAT_1431c4888;
-extern "C" const unsigned long long DAT_1431c51d8;
-extern "C" const unsigned long long DAT_1431c48f8;
 extern "C" const unsigned char DAT_143a2a3e0[];
 extern "C" const unsigned char DAT_143a293e0[];
 extern "C" const int DAT_143a2a6b4;
@@ -720,7 +717,7 @@ void FUN_1423d5fd0(void* self)
         IUnknown* queried = nullptr;
         if (*reinterpret_cast<int*>(bytes + 0x1b8) != -1) {
             IUnknown* remote = *reinterpret_cast<IUnknown**>(bytes + 0x1d0);
-            if (remote && SUCCEEDED(remote->QueryInterface(*reinterpret_cast<const IID*>(DAT_1431c51e8),
+            if (remote && SUCCEEDED(remote->QueryInterface(IID_ITfSource,
                     reinterpret_cast<void**>(&queried)))) {
                 const HRESULT hr = reinterpret_cast<HRESULT(*)(void*, unsigned)>(
                     (*reinterpret_cast<void***>(queried))[4])(queried, *reinterpret_cast<unsigned*>(bytes + 0x1b8));
@@ -731,7 +728,7 @@ void FUN_1423d5fd0(void* self)
         }
         if (*reinterpret_cast<int*>(bytes + 0x1b0) != -1) {
             IUnknown* remote = *reinterpret_cast<IUnknown**>(bytes + 0x1d0);
-            if (remote && SUCCEEDED(remote->QueryInterface(*reinterpret_cast<const IID*>(DAT_1431c51e8),
+            if (remote && SUCCEEDED(remote->QueryInterface(IID_ITfSource,
                     reinterpret_cast<void**>(&queried)))) {
                 reinterpret_cast<HRESULT(*)(void*, unsigned)>(
                     (*reinterpret_cast<void***>(queried))[4])(queried, *reinterpret_cast<unsigned*>(bytes + 0x1b0));
@@ -832,8 +829,8 @@ String* FUN_1423cf4a0(void* self, String* output)
 HRESULT FUN_1423da8b0(void*, void* argument, void* value)
 {
     void* factory;
-    HRESULT result = CoCreateInstance(*reinterpret_cast<const IID*>(DAT_1431c4878), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(DAT_1431c51b8), &factory);
+    HRESULT result = CoCreateInstance(CLSID_TF_DisplayAttributeMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfDisplayAttributeMgr, &factory);
     if (FAILED(result)) return result;
     void* object;
     if (SUCCEEDED(reinterpret_cast<HRESULT(*)(void*, void*, void**, unsigned)>(
@@ -848,7 +845,7 @@ HRESULT FUN_1423da8b0(void*, void* argument, void* value)
     return result;
 }
 
-// ITfSource (msctf.h): the TSF sink advise interface, queried with IID_ITfSource (DAT_1431c51e8).
+// ITfSource (msctf.h): the TSF sink advise interface, queried with IID_ITfSource.
 #ifndef CONNECT_E_NOCONNECTION
 #define CONNECT_E_NOCONNECTION static_cast<HRESULT>(0x80040200L)  // olectl.h
 #endif
@@ -885,13 +882,13 @@ unsigned char FUN_1423da320(void* object)
     try {
         void* initial = *reinterpret_cast<void**>(bytes + 0x28);
         const int hr1 = reinterpret_cast<int(*)(void*, const void*, void**)>(
-            (*reinterpret_cast<void***>(initial))[0])(initial, &DAT_14313b8a8, &first);
+            (*reinterpret_cast<void***>(initial))[0])(initial, &IID_ITfUIElementMgr, &first);
         if (hr1 >= 0) {
             const int hr2 = reinterpret_cast<int(*)(void*, unsigned, void**)>(
                 (*reinterpret_cast<void***>(first))[6])(first, *reinterpret_cast<unsigned*>(bytes + 0x64), &second);
             if (hr2 >= 0) if (second) {
                 const int hr3 = reinterpret_cast<int(*)(void*, const void*, void**)>(
-                    (*reinterpret_cast<void***>(second))[0])(second, &DAT_14313b8c8, &third);
+                    (*reinterpret_cast<void***>(second))[0])(second, &IID_ITfCandidateListUIElementBehavior, &third);
                 if (hr3 >= 0 && third) {
                     reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(third))[0x88 / sizeof(void*)])(third);
                     result = 1;
@@ -964,8 +961,8 @@ public:
     unsigned long long userData;       // +0x70
     unsigned char tail78[0x110 - 0x78];
 };
-// The QueryInterface of the sink embedded at +0x1a0 of its owner: IUnknown (DAT_1431c4828) and the interface at
-// DAT_14313b400 answer with the owner's +0x1a8 view, DAT_1431c5018 with the +0x1a0 view.
+// The QueryInterface of the sink embedded at +0x1a0 of its owner: IUnknown and
+// ITfInputProcessorProfileActivationSink answer with the owner's +0x1a8 view, ITfCompartmentEventSink with the +0x1a0 view.
 // @0x1423d72a0
 __declspec(noinline) HRESULT Ime01TsfSink::QueryInterface(const unsigned long long* iid, void** output)
 {
@@ -973,9 +970,9 @@ __declspec(noinline) HRESULT Ime01TsfSink::QueryInterface(const unsigned long lo
     if (!output) return E_INVALIDARG;
     *output = nullptr;
     const IID& riid = *reinterpret_cast<const IID*>(iid);
-    if (riid == *reinterpret_cast<const IID*>(&DAT_1431c4828) || riid == *reinterpret_cast<const IID*>(DAT_14313b400))
+    if (riid == IID_IUnknown || riid == IID_ITfInputProcessorProfileActivationSink)
         *output = static_cast<ImeSinkSecond*>(reinterpret_cast<ImeSinkOwner*>(static_cast<unsigned char*>(object) - 0x1a0));
-    else if (riid == *reinterpret_cast<const IID*>(DAT_1431c5018))
+    else if (riid == IID_ITfCompartmentEventSink)
         *output = static_cast<ImeSinkFirst*>(reinterpret_cast<ImeSinkOwner*>(static_cast<unsigned char*>(object) - 0x1a0));
     else
         return E_NOINTERFACE;
@@ -1569,7 +1566,8 @@ unsigned long long Ime01TsfSink::OnChange(const unsigned long long* guid)
 {
     void* object = this;
     // IsEqualGUID (memcmp) against the conversion-mode compartment GUID, compared as two 8-byte halves.
-    if (memcmp(guid, &DAT_14313b410, 8) == 0 && memcmp(guid + 1, &DAT_14313b410 + 1, 8) == 0) {
+    if (memcmp(guid, &GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION, 8) == 0
+            && memcmp(guid + 1, GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION.Data4, 8) == 0) {
         auto* bytes = static_cast<unsigned char*>(object);
         void* compartment = *reinterpret_cast<void**>(bytes + 0x20);
         VARIANT value;
@@ -1628,7 +1626,7 @@ __declspec(noinline) void FUN_1423db000(unsigned long long* object)
     if (*reinterpret_cast<DWORD*>(bytes + 0x1c) != 0xffffffff) {
         ImeTfSource* source;
         if (SUCCEEDED(reinterpret_cast<IUnknown*>(object[5])->QueryInterface(
-                *reinterpret_cast<const IID*>(DAT_1431c51e8), reinterpret_cast<void**>(&source)))) {
+                IID_ITfSource, reinterpret_cast<void**>(&source)))) {
             if (source->UnadviseSink(*reinterpret_cast<DWORD*>(bytes + 0x1c)) == CONNECT_E_NOCONNECTION)
                 reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(object))[2])(object);
             source->Release();
@@ -1644,7 +1642,7 @@ __declspec(noinline) void FUN_1423db060(unsigned long long* object)
     if (*reinterpret_cast<DWORD*>(bytes + 0x18) != 0xffffffff) {
         ImeTfSource* source;
         if (SUCCEEDED(reinterpret_cast<IUnknown*>(object[5])->QueryInterface(
-                *reinterpret_cast<const IID*>(DAT_1431c51e8), reinterpret_cast<void**>(&source)))) {
+                IID_ITfSource, reinterpret_cast<void**>(&source)))) {
             if (source->UnadviseSink(*reinterpret_cast<DWORD*>(bytes + 0x18)) == CONNECT_E_NOCONNECTION)
                 reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(object))[2])(object);
             source->Release();
@@ -2097,10 +2095,10 @@ int FUN_1423d6b70(void* self)
     void* source = *reinterpret_cast<void**>(bytes + 0x1c0);
     if (source) {
         auto** vtable = *reinterpret_cast<void***>(source);
-        if (reinterpret_cast<int(*)(void*, const void*, void**)>(vtable[0])(source, DAT_1431c51e8, &result) >= 0) {
+        if (reinterpret_cast<int(*)(void*, const void*, void**)>(vtable[0])(source, &IID_ITfSource, &result) >= 0) {
             auto** resultVtable = *reinterpret_cast<void***>(result);
             if (reinterpret_cast<int(*)(void*, const void*, void*, void*)>(resultVtable[3])(
-                    result, DAT_1431c5018, bytes + 0x1a0, bytes + 0x1b8) < 0)
+                    result, &IID_ITfCompartmentEventSink, bytes + 0x1a0, bytes + 0x1b8) < 0)
                 *reinterpret_cast<unsigned*>(bytes + 0x1b8) = 0xffffffff;
             else
                 success = 1;
@@ -2117,7 +2115,7 @@ void FUN_1423d7610(void* self)
     ImeTfSource* source = nullptr;
     if (*reinterpret_cast<DWORD*>(bytes + 0x1b8) != 0xffffffff) {
         if (IUnknown* manager = *reinterpret_cast<IUnknown**>(bytes + 0x1d0)) {
-            if (SUCCEEDED(manager->QueryInterface(*reinterpret_cast<const IID*>(DAT_1431c51e8),
+            if (SUCCEEDED(manager->QueryInterface(IID_ITfSource,
                                                   reinterpret_cast<void**>(&source)))) {
                 if (source->UnadviseSink(*reinterpret_cast<DWORD*>(bytes + 0x1b8)) == CONNECT_E_NOCONNECTION)
                     reinterpret_cast<IUnknown*>(bytes + 0x1a0)->Release();  // the embedded sink at +0x1a0
@@ -2135,7 +2133,7 @@ void FUN_1423d7690(void* self)
     if (*reinterpret_cast<DWORD*>(bytes + 0x1b0) != 0xffffffff) {
         if (IUnknown* manager = *reinterpret_cast<IUnknown**>(bytes + 0x1d0)) {
             ImeTfSource* source;
-            if (SUCCEEDED(manager->QueryInterface(*reinterpret_cast<const IID*>(DAT_1431c51e8),
+            if (SUCCEEDED(manager->QueryInterface(IID_ITfSource,
                                                   reinterpret_cast<void**>(&source)))) {
                 source->UnadviseSink(*reinterpret_cast<DWORD*>(bytes + 0x1b0));
                 source->Release();
@@ -2153,10 +2151,10 @@ int FUN_1423dac70(void* self)
     void* result;
     int success = 0;
     auto** sourceVtable = *reinterpret_cast<void***>(source);
-    if (reinterpret_cast<int(*)(void*, const void*, void**)>(sourceVtable[0])(source, DAT_1431c51e8, &result) >= 0) {
+    if (reinterpret_cast<int(*)(void*, const void*, void**)>(sourceVtable[0])(source, &IID_ITfSource, &result) >= 0) {
         auto** resultVtable = *reinterpret_cast<void***>(result);
         if (reinterpret_cast<int(*)(void*, const void*, void*, void*)>(resultVtable[3])(
-                result, &DAT_1431c4d58, bytes, bytes + 0x18) < 0)
+                result, &IID_ITfThreadMgrEventSink, bytes, bytes + 0x18) < 0)
             *reinterpret_cast<unsigned*>(bytes + 0x18) = 0xffffffff;
         else
             success = 1;
@@ -2173,10 +2171,10 @@ int FUN_1423dacf0(void* self)
     void* result = nullptr;
     int success = 0;
     auto** sourceVtable = *reinterpret_cast<void***>(source);
-    if (reinterpret_cast<int(*)(void*, const void*, void**)>(sourceVtable[0])(source, DAT_1431c51e8, &result) >= 0) {
+    if (reinterpret_cast<int(*)(void*, const void*, void**)>(sourceVtable[0])(source, &IID_ITfSource, &result) >= 0) {
         auto** resultVtable = *reinterpret_cast<void***>(result);
         if (reinterpret_cast<int(*)(void*, const void*, void*, void*)>(resultVtable[3])(
-                result, &DAT_14313b8b8, bytes + 8, bytes + 0x1c) < 0)
+                result, &IID_ITfUIElementSink, bytes + 8, bytes + 0x1c) < 0)
             *reinterpret_cast<unsigned*>(bytes + 0x1c) = 0xffffffff;
         else
             success = 1;
@@ -2301,8 +2299,8 @@ struct ImeQiFirst { void* vftable; };
 struct ImeQiSecond { void* vftable; };
 struct ImeQiObject : ImeQiFirst, ImeQiSecond {};
 
-// The QueryInterface of an object with two interface views: IUnknown (DAT_1431c4828), DAT_1431c4d58, DAT_1431c4e08
-// and DAT_1431c4ee8 answer with the object itself, DAT_14313b8b8 with its +8 view.
+// The QueryInterface of an object with two interface views: IUnknown, ITfThreadMgrEventSink,
+// ITfContextOwnerCompositionSink and ITfTextEditSink answer with the object itself, ITfUIElementSink with its +8 view.
 // @0x1423dadd0
 __declspec(noinline) HRESULT Ime01TsfUiSink::QueryInterface(const unsigned long long* iid, void** output)
 {
@@ -2310,11 +2308,11 @@ __declspec(noinline) HRESULT Ime01TsfUiSink::QueryInterface(const unsigned long 
     if (!output) return E_INVALIDARG;
     *output = nullptr;
     const IID& riid = *reinterpret_cast<const IID*>(iid);
-    if (riid == *reinterpret_cast<const IID*>(&DAT_1431c4828) || riid == *reinterpret_cast<const IID*>(&DAT_1431c4d58))
+    if (riid == IID_IUnknown || riid == IID_ITfThreadMgrEventSink)
         *output = object;
-    else if (riid == *reinterpret_cast<const IID*>(&DAT_14313b8b8))
+    else if (riid == IID_ITfUIElementSink)
         *output = static_cast<ImeQiSecond*>(reinterpret_cast<ImeQiObject*>(object));
-    else if (riid == *reinterpret_cast<const IID*>(&DAT_1431c4e08) || riid == *reinterpret_cast<const IID*>(&DAT_1431c4ee8))
+    else if (riid == IID_ITfContextOwnerCompositionSink || riid == IID_ITfTextEditSink)
         *output = object;
     else
         return E_NOINTERFACE;
@@ -2666,7 +2664,7 @@ unsigned long long FUN_1423daf30(void* raw, int offset)
     auto* self = static_cast<unsigned char*>(raw);
     IUnknown* manager = *reinterpret_cast<IUnknown**>(self + 0x28);
     IUnknown* provider;
-    if (FAILED(manager->QueryInterface(*reinterpret_cast<const IID*>(&DAT_14313b8a8), reinterpret_cast<void**>(&provider))))
+    if (FAILED(manager->QueryInterface(IID_ITfUIElementMgr, reinterpret_cast<void**>(&provider))))
         return 0;
     IUnknown* context;
     if (FAILED(reinterpret_cast<HRESULT(*)(IUnknown*, unsigned, IUnknown**)>((*reinterpret_cast<void***>(provider))[6])(
@@ -2675,7 +2673,7 @@ unsigned long long FUN_1423daf30(void* raw, int offset)
         return 0;
     }
     IUnknown* text;
-    if (FAILED(context->QueryInterface(*reinterpret_cast<const IID*>(&DAT_14313b8c8), reinterpret_cast<void**>(&text)))) {
+    if (FAILED(context->QueryInterface(IID_ITfCandidateListUIElementBehavior, reinterpret_cast<void**>(&text)))) {
         if (context) context->Release();
         if (provider) provider->Release();
         return 0;
@@ -2801,12 +2799,12 @@ void FUN_1423d5740(unsigned long long* self, const unsigned char* name)
     }
     if (index == -1) return;
     IUnknown* instance;
-    HRESULT result = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4898), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c5068),
+    HRESULT result = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles,
         reinterpret_cast<void**>(&instance));
     if (FAILED(result) || !instance) return;
     IUnknown* settings;
-    result = instance->QueryInterface(*reinterpret_cast<const IID*>(&DAT_14313b6b0),
+    result = instance->QueryInterface(IID_ITfInputProcessorProfileMgr,
         reinterpret_cast<void**>(&settings));
     if (SUCCEEDED(result) && settings) {
         auto* record = reinterpret_cast<Record*>(self[0x17])[index].node[0];
@@ -2999,13 +2997,13 @@ __declspec(noinline) void FUN_1423d97f0(void* raw, unsigned long long item, unsi
 HRESULT FUN_1423da940(void*, IUnknown* context, void* range, unsigned editCookie, void* attribute)
 {
     IUnknown* categories;
-    HRESULT hr = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4888), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c51d8),
+    HRESULT hr = CoCreateInstance(CLSID_TF_CategoryMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfCategoryMgr,
         reinterpret_cast<void**>(&categories));
     if (FAILED(hr)) return hr;
     IUnknown* attributes;
-    hr = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4878), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c51b8),
+    hr = CoCreateInstance(CLSID_TF_DisplayAttributeMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfDisplayAttributeMgr,
         reinterpret_cast<void**>(&attributes));
     if (FAILED(hr)) {
         categories->Release();
@@ -3013,7 +3011,7 @@ HRESULT FUN_1423da940(void*, IUnknown* context, void* range, unsigned editCookie
     }
     IUnknown* property;
     hr = reinterpret_cast<HRESULT(*)(void*, const GUID&, IUnknown**)>((*reinterpret_cast<void***>(context))[12])(
-        context, *reinterpret_cast<const GUID*>(&DAT_1431c48f8), &property);
+        context, GUID_PROP_ATTRIBUTE, &property);
     if (SUCCEEDED(hr)) {
         VARIANT atom;
         VariantInit(&atom);
@@ -3071,14 +3069,14 @@ int FUN_1423daae0(void* raw)
     auto* self = static_cast<unsigned char*>(raw);
     IUnknown* callback;
     IUnknown* manager = nullptr;
-    const HRESULT created = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4858), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c4d28), reinterpret_cast<void**>(&manager));
+    const HRESULT created = CoCreateInstance(CLSID_TF_ThreadMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, reinterpret_cast<void**>(&manager));
     if (FAILED(created)) {
         if (manager) manager->Release();
         return 0;
     }
     *reinterpret_cast<IUnknown**>(self + 0x28) = manager;
-    if (FAILED(manager->QueryInterface(*reinterpret_cast<const IID*>(&DAT_14313b8d8),
+    if (FAILED(manager->QueryInterface(IID_ITfThreadMgrEx,
             reinterpret_cast<void**>(self + 0x40)))) {
         if (manager) manager->Release();
         return 0;
@@ -3091,9 +3089,9 @@ int FUN_1423daae0(void* raw)
     using Advise = HRESULT(*)(void*, const void*, void*, unsigned*);
     int ok = 0;
     if (SUCCEEDED((*reinterpret_cast<IUnknown**>(self + 0x28))->QueryInterface(
-            *reinterpret_cast<const IID*>(&DAT_1431c51e8), reinterpret_cast<void**>(&callback)))) {
+            IID_ITfSource, reinterpret_cast<void**>(&callback)))) {
         auto* key = reinterpret_cast<unsigned*>(self + 0x18);
-        if (FAILED(reinterpret_cast<Advise>((*reinterpret_cast<void***>(callback))[3])(callback, &DAT_1431c4d58, self, key)))
+        if (FAILED(reinterpret_cast<Advise>((*reinterpret_cast<void***>(callback))[3])(callback, &IID_ITfThreadMgrEventSink, self, key)))
             *key = 0xffffffff;
         else
             ok = 1;
@@ -3103,9 +3101,9 @@ int FUN_1423daae0(void* raw)
     callback = nullptr;
     ok = 0;
     if (SUCCEEDED((*reinterpret_cast<IUnknown**>(self + 0x28))->QueryInterface(
-            *reinterpret_cast<const IID*>(&DAT_1431c51e8), reinterpret_cast<void**>(&callback)))) {
+            IID_ITfSource, reinterpret_cast<void**>(&callback)))) {
         auto* key = reinterpret_cast<unsigned*>(self + 0x1c);
-        if (FAILED(reinterpret_cast<Advise>((*reinterpret_cast<void***>(callback))[3])(callback, &DAT_14313b8b8, self + 8,
+        if (FAILED(reinterpret_cast<Advise>((*reinterpret_cast<void***>(callback))[3])(callback, &IID_ITfUIElementSink, self + 8,
                 key)))
             *key = 0xffffffff;
         else
@@ -3238,8 +3236,8 @@ namespace Scaleform { namespace GFx { namespace IME {
 
 // MS2-FUNCTIONAL: constructs the language bar COM bridge, its two callback objects, and the 0x100-character input buffer.
 // The source shape follows the exe: FUN_1423cabb0 stays a call, the manager is re-read from +0x1d0 at every use,
-// and the provider, language and callback references are released at the exe's points. data_rdata_sf_a now
-// defines DAT_14313b410 as one 16-byte GUID, so the GUID is passed straight from .rdata like the exe does
+// and the provider, language and callback references are released at the exe's points. The
+// compartment GUID is one 16-byte constant, passed straight from .rdata like the exe does
 // (466 bytes, the exe's size). One diff remains (22 lines; 12 before the embedded sink at +0x1a0 was built by its
 // inline ctor instead of raw vftable-image stores, which also gives up the r12 zero register): /O2 store scheduling. The exe puts the
 // provider-home zero store ([rsp+0x88]) and the +0x1c0 zero store right after the vftable store; cl sinks
@@ -3263,32 +3261,32 @@ unsigned long long* FUN_1423d54d0(unsigned long long* self, unsigned long long o
 
     // The exe creates the thread manager straight into +0x1d0 (0x1423d5505) and keeps that reference:
     // the dtor and FUN_1423d7610/FUN_1423d7690 unadvise the sinks through it.
-    HRESULT hr = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4858), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c4d28), managerSlot);
+    HRESULT hr = CoCreateInstance(CLSID_TF_ThreadMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, managerSlot);
     if (FAILED(hr)) return self;
 #define manager (*managerSlot)
 #define comCall(p, slot, sig) reinterpret_cast<sig>((*reinterpret_cast<void***>(p))[slot])
-    if (FAILED(comCall(manager, 0, HRESULT(*)(void*, const void*, void**))(manager, DAT_1431c51e8, &provider))) {
+    if (FAILED(comCall(manager, 0, HRESULT(*)(void*, const void*, void**))(manager, &IID_ITfSource, &provider))) {
         // Released but left in +0x1d0, as in the exe (0x1423d5585 -> 0x1423d5673).
         if (manager) comCall(manager, 2, ULONG(*)(void*))(manager);
     } else {
         if (FAILED(comCall(provider, 3, HRESULT(*)(void*, const void*, void*, void*))(
-                provider, DAT_14313b400, self + 0x35, self + 0x36)))
+                provider, &IID_ITfInputProcessorProfileActivationSink, self + 0x35, self + 0x36)))
             *reinterpret_cast<unsigned*>(self + 0x36) = 0xffffffffu;
         void* language = nullptr;
-        if (SUCCEEDED(comCall(manager, 0, HRESULT(*)(void*, const void*, void**))(manager, DAT_1431c5028, &language))
+        if (SUCCEEDED(comCall(manager, 0, HRESULT(*)(void*, const void*, void**))(manager, &IID_ITfCompartmentMgr, &language))
                 && language) {
             // The compartment GUID is passed straight from .rdata (0x14313b410).
-            comCall(language, 3, HRESULT(*)(void*, const void*, void**))(language, &DAT_14313b410,
+            comCall(language, 3, HRESULT(*)(void*, const void*, void**))(language, &GUID_COMPARTMENT_KEYBOARD_INPUTMODE_CONVERSION,
 
                 reinterpret_cast<void**>(self + 0x38));
             comCall(language, 2, ULONG(*)(void*))(language);
         }
         void* callback = nullptr;
         if (void* settings = reinterpret_cast<void*>(self[0x38])) {
-            if (SUCCEEDED(comCall(settings, 0, HRESULT(*)(void*, const void*, void**))(settings, DAT_1431c51e8, &callback))) {
+            if (SUCCEEDED(comCall(settings, 0, HRESULT(*)(void*, const void*, void**))(settings, &IID_ITfSource, &callback))) {
                 if (FAILED(comCall(callback, 3, HRESULT(*)(void*, const void*, void*, void*))(
-                        callback, DAT_1431c5018, self + 0x34, self + 0x37)))
+                        callback, &IID_ITfCompartmentEventSink, self + 0x34, self + 0x37)))
                     *reinterpret_cast<unsigned*>(self + 0x37) = 0xffffffffu;
             }
             if (callback) comCall(callback, 2, ULONG(*)(void*))(callback);
@@ -3778,8 +3776,8 @@ void FUN_1423d5910(void* raw, const char* requested)
         return;
     }
     void* provider;
-    HRESULT hr = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4898), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c5068), &provider);
+    HRESULT hr = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, &provider);
     if (hr == CO_E_NOTINITIALIZED) {
         FUN_1423cd060(*reinterpret_cast<void**>(*reinterpret_cast<unsigned char**>(manager + 0x78) + 0x60),
             Scaleform::String("\n Failure in COM, perhaps you called CoCreateInstance in another thread... ").ToCStr());
@@ -6108,7 +6106,7 @@ unsigned long long Ime01TsfSink::OnActivated(int profileType, unsigned short lan
     };
     BSTR description = SysAllocStringByteLen(nullptr, 0);
     IUnknown* profiles;
-    if (FAILED(CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4898), nullptr, CLSCTX_INPROC_SERVER,
+    if (FAILED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                 kIIDProfiles, reinterpret_cast<void**>(&profiles)))) return 0;
     IUnknown* profileMgr;
     if (FAILED(profiles->QueryInterface(kIIDProfileMgr, reinterpret_cast<void**>(&profileMgr)))) return 0;
@@ -6244,8 +6242,8 @@ bool FUN_1423d8140(long long* manager)
         (*reinterpret_cast<unsigned**>(self + 0x190))[i] = 0;
 
     IUnknown* profiles;
-    const HRESULT created = CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4898), nullptr,
-        CLSCTX_INPROC_SERVER, *reinterpret_cast<const IID*>(&DAT_1431c5068), reinterpret_cast<void**>(&profiles));
+    const HRESULT created = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(&profiles));
     if (created < 0) {
         reinterpret_cast<void(*)(void*, HRESULT, const char*)>((*reinterpret_cast<void***>(manager))[0xf])(
             manager, created, "GFxIME Error: Failure to Initialize InputProcessorProfiles!");
@@ -6474,7 +6472,7 @@ unsigned long long FUN_1423d64b0(long long raw)
         (*reinterpret_cast<unsigned**>(self + 0x190))[i] = 0;
 
     IUnknown* profiles;
-    if (FAILED(CoCreateInstance(*reinterpret_cast<const IID*>(&DAT_1431c4898), nullptr, CLSCTX_INPROC_SERVER,
+    if (FAILED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
                                 kIIDProfiles, reinterpret_cast<void**>(&profiles))) || !profiles) return 1;
     IUnknown* profileMgr;
     const HRESULT queried = profiles->QueryInterface(kIIDProfileMgr, reinterpret_cast<void**>(&profileMgr));
