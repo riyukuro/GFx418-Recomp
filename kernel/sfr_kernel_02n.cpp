@@ -6,6 +6,7 @@
 // MS2-FLAGS: scaleform
 // MS2-RANGE: 0x14264dec0-0x14264e2b0 .text$mn
 #include "ms2/scaleform/include/render/text_wwhelper.h"
+#include "ms2/scaleform/kernel/sf_linebreak.h"
 
 namespace Scaleform { namespace Render { namespace Text {
 
@@ -13,34 +14,13 @@ namespace Scaleform { namespace Render { namespace Text {
 enum { NonStart = WordWrapHelper::CBI_NonStartingChar, NonTerm = WordWrapHelper::CBI_NonTerminatingChar };
 WordWrapHelper::CharBreakInfo WordWrapHelper::CharBreakInfoArray[] =
 {
-    {0x058A, NonStart}, {0x2010, NonStart}, {0x2012, NonStart}, {0x2013, NonStart},
-    {0x2014, NonStart}, {0x2018, NonTerm}, {0x2019, NonStart}, {0x201C, NonTerm},
-    {0x201D, NonStart}, {0x2024, NonStart}, {0x2025, NonStart}, {0x2026, NonStart},
-    {0x2027, NonStart}, {0x2032, NonStart}, {0x2033, NonStart}, {0x2035, NonTerm},
-    {0x20A7, NonTerm}, {0x2103, NonStart}, {0x2109, NonStart}, {0x2116, NonTerm},
-    {0x2212, NonTerm}, {0x2213, NonTerm}, {0x2122, NonStart}, {0x2574, NonStart},
-    {0x266F, NonTerm}, {0x3001, NonStart}, {0x3002, NonStart}, {0x3005, NonStart},
-    {0x3008, NonTerm}, {0x3009, NonStart}, {0x300A, NonTerm}, {0x300B, NonStart},
-    {0x300C, NonTerm}, {0x300D, NonStart}, {0x300E, NonTerm}, {0x300F, NonStart},
-    {0x3010, NonTerm}, {0x3011, NonStart}, {0x3012, NonTerm}, {0x3014, NonTerm},
-    {0x3015, NonStart}, {0x301C, NonStart}, {0x301D, NonTerm}, {0x301E, NonStart},
-    {0x301F, NonStart}, {0x3041, NonStart}, {0x3043, NonStart}, {0x3045, NonStart},
-    {0x3047, NonStart}, {0x3049, NonStart}, {0x3063, NonStart}, {0x3083, NonStart},
-    {0x3085, NonStart}, {0x3087, NonStart}, {0x308E, NonStart}, {0x309B, NonStart},
-    {0x309C, NonStart}, {0x309D, NonStart}, {0x309E, NonStart}, {0x30A1, NonStart},
-    {0x30A3, NonStart}, {0x30A5, NonStart}, {0x30A7, NonStart}, {0x30A9, NonStart},
-    {0x30C3, NonStart}, {0x30E3, NonStart}, {0x30E5, NonStart}, {0x30E7, NonStart},
-    {0x30EE, NonStart}, {0x30F5, NonStart}, {0x30F6, NonStart}, {0x30FB, NonStart},
-    {0x30FC, NonStart}, {0x30FD, NonStart}, {0x30FE, NonStart}, {0xFDFC, NonStart},
-    {0xFE50, NonStart}, {0xFE51, NonStart}, {0xFE52, NonStart}, {0xFE54, NonStart},
-    {0xFE55, NonStart}, {0xFE56, NonStart}, {0xFE57, NonStart}, {0xFE59, NonTerm},
-    {0xFE5A, NonStart}, {0xFE5B, NonTerm}, {0xFE5C, NonStart}, {0xFE5D, NonTerm},
-    {0xFE5E, NonStart}, {0xFE6A, NonStart}, {0xFF01, NonStart}, {0xFF04, NonTerm},
-    {0xFF05, NonStart}, {0xFF08, NonTerm}, {0xFF09, NonStart}, {0xFF0C, NonStart},
-    {0xFF0E, NonStart}, {0xFF1A, NonStart}, {0xFF1B, NonStart}, {0xFF1F, NonStart},
-    {0xFF20, NonTerm}, {0xFF3B, NonTerm}, {0xFF3D, NonStart}, {0xFF5B, NonTerm},
-    {0xFF5D, NonStart}, {0xFF61, NonStart}, {0xFF64, NonStart}, {0xFFE0, NonStart | NonTerm},
-    {0xFFE1, NonTerm}, {0xFFE5, NonTerm}, {0xFFE6, NonTerm}
+#define SF_LB_S(c) {c, NonStart},
+#define SF_LB_E(c) {c, NonTerm},
+#define SF_LB_B(c) {c, NonStart | NonTerm},
+    SF_LINE_BREAK_CHARS(SF_LB_S, SF_LB_E, SF_LB_B)
+#undef SF_LB_S
+#undef SF_LB_E
+#undef SF_LB_B
 };
 
 // binary search of the prohibition table
