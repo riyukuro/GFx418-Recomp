@@ -19,7 +19,14 @@ struct Sd_14318efe8; extern Sd_14318efe8 DAT_14318efe8;   // vtable image (data_
 namespace Scaleform { namespace GFx {
 
 
+#ifndef MS2_GMS2
 }} void __empty_global_delete(void*, unsigned __int64) noexcept; namespace Scaleform { namespace GFx {   // 0x14015b310 (was FUN_14015b310)
+#else   // MS2_GMS2
+// by its link name: cl takes a function declared as __empty_global_delete for its own and leaves out the calls
+#pragma warning(disable: 4483)   // __identifier with a string
+}} extern "C" void __identifier("?__empty_global_delete@@YAXPEAX_K@Z")(void*, unsigned long long); namespace Scaleform { namespace GFx {
+#define __empty_global_delete __identifier("?__empty_global_delete@@YAXPEAX_K@Z")
+#endif  // !MS2_GMS2
 
 // The Matrix2F inverse the exe keeps out of line (exe 0x142446cb0, defined by sfr_as2_01).
 namespace AS2 { void Matrix2F_SetInverse(Render::Matrix2F* m, const Render::Matrix2F& src); }

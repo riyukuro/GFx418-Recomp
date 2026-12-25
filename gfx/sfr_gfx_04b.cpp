@@ -72,6 +72,7 @@ void SF_STDCALL GFx_FileAttributesLoader(LoadProcess* p)
 {
     const UInt16 flags = p->ReadU16();
     p->GetLoadTaskData()->SetFileAttributes(flags);
+#ifndef MS2_GMS2
     if (flags)
     {
         p->LogParse("  fileAttr:");
@@ -88,6 +89,7 @@ void SF_STDCALL GFx_FileAttributesLoader(LoadProcess* p)
             p->LogParse("%cHasMetadata", sep);
         p->LogParse("\n");
     }
+#endif  // !MS2_GMS2
 }
 
 // @0x1425c7ba0

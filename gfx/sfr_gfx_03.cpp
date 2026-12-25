@@ -639,6 +639,7 @@ void Stream::ReadRgba(Render::Color* pc)
     pc->Channels.Alpha = ReadU8();
 }
 
+#ifndef MS2_GMS2
 // Hex and character dump of the next numOfBytes bytes, 16 per line.
 // @0x1425c20d0
 void Stream::LogBytes(unsigned numOfBytes)
@@ -707,6 +708,7 @@ void Stream::LogParseClass(const Render::Matrix2x4<float>& matrix)
     Format(buff, sizeof(buff), matrix);
     LogParse("%s", buff);
 }
+#endif  // !MS2_GMS2
 
 //
 // StreamContext

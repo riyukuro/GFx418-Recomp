@@ -11,7 +11,14 @@
 #include <windows.h>
 #include "fmod44464/api/inc/fmod.hpp"
 
+#ifndef MS2_GMS2
 void __empty_global_delete(void*, size_t);   // the sized operator delete the compiler pairs with ::new
+#else   // MS2_GMS2
+// by its link name: cl takes a function declared as __empty_global_delete for its own and leaves out the calls
+#pragma warning(disable: 4483)   // __identifier with a string
+extern "C" void __identifier("?__empty_global_delete@@YAXPEAX_K@Z")(void*, unsigned long long);
+#define __empty_global_delete __identifier("?__empty_global_delete@@YAXPEAX_K@Z")
+#endif  // !MS2_GMS2
 
 namespace Scaleform { class Event { public: virtual ~Event(); void PulseEvent(); }; }
 // Only Thread's ctor (exe 0x14258a490) and its CreateParams, which the update thread is made from.

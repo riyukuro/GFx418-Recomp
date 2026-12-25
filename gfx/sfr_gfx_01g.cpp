@@ -33,6 +33,7 @@ namespace Scaleform { namespace GFx {
 // @0x14258e410
 template <> void LogBase<Stream>::LogParse(const char* pfmt, ...) const
 {
+#ifndef MS2_GMS2
     va_list args;
     va_start(args, pfmt);
     Stream* stream = (Stream*)this;
@@ -43,6 +44,12 @@ template <> void LogBase<Stream>::LogParse(const char* pfmt, ...) const
             log->LogMessageVarg(LogChannel_Parse | LogMessage_Text, pfmt, args);
     }
     va_end(args);
+#else   // MS2_GMS2
+    // the library of this client is built without the trace of the file reader
+    va_list args;
+    va_start(args, pfmt);
+    va_end(args);
+#endif  // !MS2_GMS2
 }
 
 //

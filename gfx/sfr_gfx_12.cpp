@@ -260,8 +260,10 @@ AppendableSoundData::~AppendableSoundData()
 // @0x142747e40
 SoundData::~SoundData()
 {
+#ifndef MS2_GMS2
     void* pstat = Scaleform::GFx::FUN_14261e310();
     ((void (*)(void*, unsigned))(*(void***)pstat)[46])(pstat, DataSize);
+#endif  // !MS2_GMS2
     Memory::pGlobalHeap->Free(pData);
 }
 
@@ -310,8 +312,10 @@ SoundData::SoundData(unsigned format, unsigned rate, unsigned length, unsigned d
 {
     pData = (UByte*)Memory::pGlobalHeap->Alloc(dsize, 0x20, (const AllocInfo*)0);
     memset(pData, 0, DataSize);
+#ifndef MS2_GMS2
     void* pstat = Scaleform::GFx::FUN_14261e310();
     ((void (*)(void*, unsigned))(*(void***)pstat)[45])(pstat, DataSize);
+#endif  // !MS2_GMS2
 }
 
 // Sample data in a file: the file name is kept as a heap copy.

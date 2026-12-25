@@ -160,12 +160,18 @@ public:
     bool IsVerboseParseAction() const;
 
     // Parse log output (verbose parse builds): hex dump of the rest of the tag / of the next bytes, and values.
+#ifndef MS2_GMS2
     void LogTagBytes();
     void LogBytes(unsigned numOfBytes);
     void LogParseClass(Render::Color color);
     void LogParseClass(const Render::Rect<float>& rect);
     void LogParseClass(const Render::Cxform& cxform);
     void LogParseClass(const Render::Matrix2x4<float>& matrix);
+#else   // MS2_GMS2
+    // the library of this client is built without the trace of the file reader
+    void LogTagBytes() {}
+    template <class T> void LogParseClass(const T&) {}
+#endif  // !MS2_GMS2
 
     ParseControl* GetParseControl() const { return pParseControl; }
 

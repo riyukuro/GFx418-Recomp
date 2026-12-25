@@ -15,7 +15,14 @@
 
 namespace Scaleform { namespace GFx {
 
+#ifndef MS2_GMS2
 }} void __empty_global_delete(void*, unsigned __int64) noexcept; namespace Scaleform { namespace GFx {   // 0x14015b310 (was FUN_14015b310)
+#else   // MS2_GMS2
+// by its link name: cl takes a function declared as __empty_global_delete for its own and leaves out the calls
+#pragma warning(disable: 4483)   // __identifier with a string
+}} extern "C" void __identifier("?__empty_global_delete@@YAXPEAX_K@Z")(void*, unsigned long long); namespace Scaleform { namespace GFx {
+#define __empty_global_delete __identifier("?__empty_global_delete@@YAXPEAX_K@Z")
+#endif  // !MS2_GMS2
 
 static inline void RawDeleteBranch(void* self, unsigned flags, UPInt size)
 {

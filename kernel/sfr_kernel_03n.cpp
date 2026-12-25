@@ -13,7 +13,14 @@
 #include <intrin.h>
 #include "ms2/scaleform/include/kernel/sf_array.h"
 #include "ms2/scaleform/include/kernel/sf_hash.h"
+#ifndef MS2_GMS2
 void __empty_global_delete(void*, size_t);   // the sized operator delete the compiler pairs with ::new
+#else   // MS2_GMS2
+// by its link name: cl takes a function declared as __empty_global_delete for its own and leaves out the calls
+#pragma warning(disable: 4483)   // __identifier with a string
+extern "C" void __identifier("?__empty_global_delete@@YAXPEAX_K@Z")(void*, unsigned long long);
+#define __empty_global_delete __identifier("?__empty_global_delete@@YAXPEAX_K@Z")
+#endif  // !MS2_GMS2
 
 namespace Scaleform { namespace GFx {
 

@@ -116,6 +116,7 @@ enum { Log_ParseAction = LogChannel_Parse | 3 };
 template<class Derived>
 void LogBase<Derived>::LogParseAction(const char* pfmt, ...) const
 {
+#ifndef MS2_GMS2
     va_list argList;
     va_start(argList, pfmt);
     Derived* p = (Derived*)this;
@@ -126,6 +127,12 @@ void LogBase<Derived>::LogParseAction(const char* pfmt, ...) const
             plog->LogMessageVarg(Log_ParseAction, pfmt, argList);
     }
     va_end(argList);
+#else   // MS2_GMS2
+    // the library of this client is built without the trace of the file reader
+    va_list argList;
+    va_start(argList, pfmt);
+    va_end(argList);
+#endif  // !MS2_GMS2
 }
 
 // (appended, sfr_gfx_08s2)
@@ -134,6 +141,7 @@ enum { Log_ParseShape = LogChannel_Parse | 1 };
 template<class Derived>
 void LogBase<Derived>::LogParseShape(const char* pfmt, ...) const
 {
+#ifndef MS2_GMS2
     va_list argList;
     va_start(argList, pfmt);
     Derived* p = (Derived*)this;
@@ -144,6 +152,12 @@ void LogBase<Derived>::LogParseShape(const char* pfmt, ...) const
             plog->LogMessageVarg(Log_ParseShape, pfmt, argList);
     }
     va_end(argList);
+#else   // MS2_GMS2
+    // the library of this client is built without the trace of the file reader
+    va_list argList;
+    va_start(argList, pfmt);
+    va_end(argList);
+#endif  // !MS2_GMS2
 }
 
 // The Log of a loader or movie; falls back to the global log.

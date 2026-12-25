@@ -170,12 +170,14 @@ void SF_STDCALL DoAbcLoader(LoadProcess* p, const TagInfo& tagInfo)
     pin->ReadString(&name);
     unsigned dataSize = tagInfo.TagDataOffset + tagInfo.TagLength - pin->Tell();
 
+#ifndef MS2_GMS2
     if (p->IsVerboseParse())
     {
         p->LogParse("  DoAbcLoader: flags = 0x%X, name = '%s', dataSize = %d\n", flags, name.ToCStr(), dataSize);
         pin->LogBytes(dataSize);
         pin->SetPosition(pin->Tell() - dataSize);
     }
+#endif  // !MS2_GMS2
     if (name.IsEmpty() && p->GetASInitActionTagsNum())
     {
         char num[20];
@@ -586,6 +588,7 @@ template void ASCollector::KillChildCall(ASCollector*, const BaseType** pchild);
 // @0x1423dce80
 template <> void LogBase<LoadProcess>::LogParse(const char* pfmt, ...) const
 {
+#ifndef MS2_GMS2
     va_list args;
     va_start(args, pfmt);
     LoadProcess* process = (LoadProcess*)this;
@@ -597,6 +600,12 @@ template <> void LogBase<LoadProcess>::LogParse(const char* pfmt, ...) const
             log->LogMessageVarg(LogChannel_Parse | LogMessage_Text, pfmt, args);
     }
     va_end(args);
+#else   // MS2_GMS2
+    // the library of this client is built without the trace of the file reader
+    va_list args;
+    va_start(args, pfmt);
+    va_end(args);
+#endif  // !MS2_GMS2
 }
 
 namespace AS3 {

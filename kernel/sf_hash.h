@@ -522,8 +522,14 @@ private:
         newHash.pTable->EntryCount = 0;
         newHash.pTable->SizeMask = newSize - 1;
         UPInt i, n;
+#ifndef MS2_GMS2
         for (i = 0; i < newSize; i++)
             newHash.E(i).NextInChain = -2;
+#else   // MS2_GMS2
+        // counted with a sign: the image tests the new size once before the loop
+        for (SPInt k = 0; k != (SPInt)newSize; k++)
+            newHash.E(k).NextInChain = -2;
+#endif  // !MS2_GMS2
 
         if (pTable)
         {

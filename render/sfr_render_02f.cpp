@@ -47,7 +47,11 @@ png_infop   png_create_info_struct(const png_struct* png_ptr);
 void        png_destroy_read_struct(png_structpp png_ptr_ptr, png_infopp info_ptr_ptr, png_infopp end_info_ptr_ptr);
 jmp_buf*    png_set_longjmp_fn(png_structp png_ptr, png_longjmp_ptr longjmp_fn, size_t jmp_buf_size);
 __declspec(noreturn) void png_longjmp(const png_struct* png_ptr, int val);
+#ifndef MS2_GMS2
 __declspec(noreturn) void png_error(const png_struct* png_ptr, png_const_charp error_message);
+#else   // MS2_GMS2
+void        png_error(const png_struct* png_ptr, png_const_charp error_message);
+#endif  // !MS2_GMS2
 png_voidp   png_get_error_ptr(const png_struct* png_ptr);
 png_voidp   png_get_io_ptr(const png_struct* png_ptr);
 void        png_set_read_fn(png_structp png_ptr, png_voidp io_ptr, png_rw_ptr read_data_fn);
@@ -83,6 +87,29 @@ void        png_write_end(png_structp png_ptr, png_infop info_ptr);
 #define PNG_LIBPNG_VER_STRING       "1.6.17"
 #define png_jmpbuf(png_ptr)         (*png_set_longjmp_fn((png_ptr), longjmp, sizeof(jmp_buf)))
 #define png_check_sig(sig, n)       !png_sig_cmp((sig), 0, (n))
+
+#ifdef MS2_GMS2
+// The global client's unit is built with the header of libpng 1.2.18: that header opens png_struct, whose first
+// fields are read directly, and png_check_sig is a function.
+struct png_struct_def
+{
+    jmp_buf       jmpbuf;           // +0x000
+    png_error_ptr error_fn;         // +0x100
+    png_error_ptr warning_fn;       // +0x108
+    png_voidp     error_ptr;        // +0x110
+    png_rw_ptr    write_data_fn;    // +0x118
+    png_rw_ptr    read_data_fn;     // +0x120
+    png_voidp     io_ptr;           // +0x128
+};
+#undef PNG_LIBPNG_VER_STRING
+#undef png_jmpbuf
+#undef png_check_sig
+#define PNG_LIBPNG_VER_STRING       "1.2.18"
+#define png_jmpbuf(png_ptr)         ((png_ptr)->jmpbuf)
+#define png_longjmp(png_ptr, val)   longjmp((png_ptr)->jmpbuf, (val))
+#define png_get_io_ptr(png_ptr)     ((png_ptr)->io_ptr)
+extern "C" int png_check_sig(png_bytep sig, int num);
+#endif  // MS2_GMS2
 
 enum
 {
@@ -189,8 +216,16 @@ public:
         if (!pin || !pin->IsValid())
             return;
 
+#ifndef MS2_GMS2
         memset(&Context, 0, sizeof(Context));
         SFstrcpy(Context.filePath, sizeof(Context.filePath), pin->GetFilePath());
+#else   // MS2_GMS2
+        memset(&Context, 0, sizeof(Context));
+        const char* path = pin->GetFilePath();
+        if (!path)
+            return;
+        SFstrcpy(Context.filePath, sizeof(Context.filePath), path);
+#endif  // !MS2_GMS2
 
         if (pin->Read(sig, 8) != 8 || !png_check_sig(sig, 8))
             return;
@@ -370,9 +405,17 @@ bool MemoryBufferImage::Decode(ImageData* pdest, CopyScanlineFunc copyScanline, 
 
 class PNGFileImageSource : public FileImageSource
 {
+#ifndef MS2_GMS2
     mutable Input* pOriginalInput;  // +0x40
 public:
     PNGFileImageSource(File* file, ImageFormat format) : FileImageSource(file, format), pOriginalInput(0) {}
+#else   // MS2_GMS2
+    mutable unsigned CurrentScanline;   // +0x40, only set to 0
+    mutable Input*   pOriginalInput;    // +0x48
+public:
+    PNGFileImageSource(File* file, ImageFormat format)
+        : FileImageSource(file, format), CurrentScanline(0), pOriginalInput(0) {}
+#endif  // !MS2_GMS2
     virtual ~PNGFileImageSource();
 
     virtual bool     Decode(ImageData* pdest, CopyScanlineFunc copyScanline, void* arg) const;
@@ -380,6 +423,28 @@ public:
     virtual unsigned GetMipmapCount() const { return 1; }
 
     bool ReadHeader();
+
+#ifdef MS2_GMS2
+    Image* CreateTextureOnlyImage(const ImageCreateArgs& args);
+
+    // Unlike IsDecodeOnlyImageCompatible: a missing manager, or one that cannot map as asked, also gives the
+    // memory image when mapping was asked for.
+    bool NeedsMemoryImage(const ImageCreateArgs& args) const
+    {
+        if (args.pManager)
+        {
+            unsigned caps = args.pManager->GetTextureUseCaps(GetFormat());
+            if ((~caps & args.Use & ImageUse_Map_Mask) == 0)
+            {
+                if (caps & ImageUse_NoDataLoss)
+                    return false;
+                if (args.Use & ImageUse_Map_Mask)
+                    return false;
+            }
+        }
+        return true;
+    }
+#endif  // MS2_GMS2
 };
 
 // @0x1425a0990
@@ -410,13 +475,70 @@ bool PNGFileImageSource::ReadHeader()
 // @0x1425a0be0
 Image* PNGFileImageSource::CreateCompatibleImage(const ImageCreateArgs& args)
 {
+#ifndef MS2_GMS2
     if (IsDecodeOnlyImageCompatible(args))
     {
         return SF_HEAP_NEW(args.GetHeap())
             MemoryBufferImage(GetFormat(), GetSize(), args.Use, args.GetUpdateSync(), pFile, FilePos);
     }
     return ImageSource::CreateCompatibleImage(args);
+#else   // MS2_GMS2
+    if (NeedsMemoryImage(args))
+    {
+        return SF_HEAP_NEW(args.GetHeap())
+            MemoryBufferImage(GetFormat(), GetSize(), args.Use, args.GetUpdateSync(), pFile, FilePos);
+    }
+    return CreateTextureOnlyImage(args);
+#endif  // !MS2_GMS2
 }
+
+#ifdef MS2_GMS2
+// ImageSource::CreateCompatibleImage without the decode step: only a texture made at once is returned. Where the
+// library version decodes into a raw image, this one makes the raw image, drops it and returns 0.
+Image* PNGFileImageSource::CreateTextureOnlyImage(const ImageCreateArgs& args)
+{
+    ImageFormat      format     = (args.Format == Image_None) ? GetFormat() : args.Format;
+    ImageUpdateSync* updateSync = args.GetUpdateSync();
+    MemoryHeap*      heap       = args.pHeap ? args.pHeap : Memory::GetGlobalHeap();
+
+    unsigned imageUse    = args.Use;
+    unsigned mipmapCount = ((ImageSource*)this)->GetMipmapCount();
+    if (mipmapCount > 1)
+        imageUse &= ~ImageUse_GenMipmaps;
+
+    if (args.pManager)
+    {
+        unsigned caps = args.pManager->GetTextureUseCaps(format);
+        if ((args.Use & ImageUse_Map_Mask) == (args.Use & caps & ImageUse_Map_Mask))
+        {
+            if (caps & ImageUse_NoDataLoss)
+            {
+                if (args.pManager->CanCreateTextureCurrentThread())
+                {
+                    imageUse |= ImageUse_InitOnly;
+                    Ptr<Texture> texture =
+                        *args.pManager->CreateTexture(format, mipmapCount, GetSize(), imageUse, this);
+                    if (texture)
+                        return SF_HEAP_NEW(heap)
+                            TextureImage(format, GetSize(), imageUse, texture, updateSync,
+                                         (TextureImage::InlineCtorTag*)0);
+                    return 0;
+                }
+                imageUse |= ImageUse_InitOnly;
+            }
+        }
+    }
+
+    RawImage* rawImage = RawImage::Create(format, mipmapCount, GetSize(), imageUse, heap, updateSync);
+    if (rawImage)
+    {
+        ImageData rawData;
+        rawImage->GetImageData(&rawData);
+        rawImage->Release();
+    }
+    return 0;
+}
+#endif  // MS2_GMS2
 
 // ---------------------------------------------------------------------------------------------------------------
 // FileReader
@@ -451,11 +573,15 @@ Input* FileReader::CreateInput(File* pin) const
 {
     if (!pin || !pin->IsValid())
         return 0;
+#ifndef MS2_GMS2
     LibPNGInput* input = SF_NEW LibPNGInput(pin);
     if (input && input->IsValid())
         return input;
     delete input;
     return 0;
+#else   // MS2_GMS2
+    return SF_NEW LibPNGInput(pin);
+#endif  // !MS2_GMS2
 }
 
 FileReader FileReader::Instance;

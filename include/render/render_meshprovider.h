@@ -17,7 +17,11 @@ namespace Scaleform { namespace Render {
 
 class MeshBase;
 class VertexOutput;
+#ifndef MS2_GMS2
 class StrokeGenerator;
+#else   // MS2_GMS2
+struct StrokeGenerator;     // as render_tessgen.h defines it: one name for each virtual function in all units
+#endif  // !MS2_GMS2
 class FillData;
 class MeshKeyManager;
 class MeshKeySet;
