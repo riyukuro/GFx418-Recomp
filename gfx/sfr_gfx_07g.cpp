@@ -178,6 +178,10 @@ static const char* FontFlagsToString(unsigned matchFontFlags)
 typedef Render::Text::FontManagerBase::FontSearchPathInfo FontSearchPathInfo;
 
 // One indented line of the search report.
+
+#ifdef MS2_GMS2
+inline
+#endif  // MS2_GMS2
 void AddSearchInfo(FontSearchPathInfo* psearchInfo, const char* line)
 {
     if (!psearchInfo)
@@ -415,7 +419,11 @@ retry_font_lookup:
         }
         // the embedded font replaces the cached device one
         pfoundNode->pNode->pFontManager = 0;
+#ifndef MS2_GMS2
         CreatedFonts.Remove(pfoundNode->pNode);
+#else   // MS2_GMS2
+        CreatedFonts.Remove(*pfoundNode);
+#endif  // !MS2_GMS2
         pfoundNode = CreatedFonts.Get(phandle);
         if (pfoundNode)
         {
@@ -451,7 +459,11 @@ retry_font_lookup:
                 {
                     if (psetNode->pNode->FontScaleFactor != scaleFactor)
                     {
+#ifndef MS2_GMS2
                         phandle = new FontHandle(searchInfo ? 0 : this, psetNode->pNode->pFont, pfontName,
+#else   // MS2_GMS2
+                        phandle = new FontHandle(searchInfo ? 0 : this, psetNode->pNode->GetFont(), pfontName,
+#endif  // !MS2_GMS2
                                                  matchFontFlags,
                                                  static_cast<MovieDef*>(psetNode->pNode->pSourceMovieDef.GetPtr()));
                         phandle->FontScaleFactor = scaleFactor;
@@ -468,7 +480,11 @@ retry_font_lookup:
                 {
                     if (psetNode->pNode->FontScaleFactor != scaleFactor)
                     {
+#ifndef MS2_GMS2
                         phandle = new FontHandle(searchInfo ? 0 : this, psetNode->pNode->pFont, pfontName,
+#else   // MS2_GMS2
+                        phandle = new FontHandle(searchInfo ? 0 : this, psetNode->pNode->GetFont(), pfontName,
+#endif  // !MS2_GMS2
                                                  matchFontFlags,
                                                  static_cast<MovieDef*>(psetNode->pNode->pSourceMovieDef.GetPtr()));
                         phandle->FontScaleFactor = scaleFactor;

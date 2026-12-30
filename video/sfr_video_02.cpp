@@ -209,6 +209,10 @@ extern void* DAT_143b275b8;
 extern void* DAT_143b275c0;
 extern void* DAT_143b27678;
 extern void* DAT_143b27680;
+
+#ifdef MS2_GMS2
+#include "ms2_gms2_videopmf.h"   // the DAT_143b27438..DAT_143b277a0 pairs as the member pointers they are
+#endif  // MS2_GMS2
 extern void* FUN_1400105b0(void*);
 // The RefCount base destructors, called directly as the exe calls them (0x14257db50 / 0x14257db40).
 static inline void RawRefCountNTSCoreDtor(void* p) { static_cast<Scaleform::RefCountNTSImplCore*>(p)->Scaleform::RefCountNTSImplCore::~RefCountNTSImplCore(); }
@@ -3358,6 +3362,7 @@ void FUN_140011ac0(Scaleform::GFx::AS2::Object* object, Scaleform::GFx::AS2::Env
 // Leaf slot targets of the video vtables (data_rdata_sf_video): getters, forwarders and the AS3 NetStream method
 // thunks. A thunk calls the native through the member-pointer static the exe keeps in .bss ({function, this
 // adjustment}, built by sfr_gfx_13's dynamic initialisers), on the object of the `this` Value (+0x10).
+#ifndef MS2_GMS2
 extern void* DAT_143b276f8;
 extern int DAT_143b27700;
 extern void* DAT_143b274a8;
@@ -3370,6 +3375,7 @@ extern void* DAT_143b275d8;
 extern int DAT_143b275e0;
 extern void* DAT_143b27668;
 extern int DAT_143b27670;
+#endif  // !MS2_GMS2
 // (GASPrototypeBase::AddInterface is called through Video02PrototypeAccess; the slot keeps its bool form)
 
 typedef void (*Video02ArgsNative)(void*, void*, unsigned, const void*);

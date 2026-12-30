@@ -298,6 +298,22 @@ void RefCountCollector<Stat>::AddRoot(const BaseType* root)
     }
 }
 
+
+#ifdef MS2_GMS2
+// The weak proxy of an object that dies: told, released and taken out of the table.
+template <int Stat>
+inline void Sfr01ForgetProxy(RefCountCollector<Stat>* prcc, RefCountBaseGC<Stat>* p)
+{
+    WeakProxy* pproxy;
+    if (prcc->WProxyHash.Get(static_cast<const RefCountBaseGC<Stat>*>(p), &pproxy) && pproxy)
+    {
+        pproxy->NotifyObjectDied();
+        pproxy->Release();
+        prcc->WProxyHash.Remove(static_cast<const RefCountBaseGC<Stat>*>(p));
+    }
+}
+
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: written from the exe's control flow; register allocation and block order not checked yet.
 // @0x1423de770
 template <int Stat>
@@ -316,17 +332,31 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
     StatsObserver* pobserver = (pstat ? pstat->pObserver : Ptr<StatsObserver>()).GetPtr();
     Flags |= Flags_InCollect;
 
+#ifndef MS2_GMS2
     unsigned rootsNumber = 0;
     unsigned freed = 0;
     for (;;)
+#else   // MS2_GMS2
+    UPInt rootsNumber = 0;
+    UPInt freed = 0;
+    do
+#endif  // !MS2_GMS2
     {
         Flags |= Flags_Collecting;
         UPInt n = Roots.GetSize();
         rootsNumber += (unsigned)n;
         pLastPtr = &ListRoot;
+#ifndef MS2_GMS2
         ListRoot.pPrev = &ListRoot;
         ListRoot.pNext = &ListRoot;
+#else   // MS2_GMS2
+        ListRoot.pNext = ListRoot.pPrev = &ListRoot;
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
         ListRoot.RefCount |= BaseType::Flag_InList;
+#else   // MS2_GMS2
+        ListRoot.SetInList();
+#endif  // !MS2_GMS2
 
         // 1. mark the roots and what they reach
         Flags |= Flags_MarkInCycle;
@@ -363,17 +393,29 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
         bool hasFinalizers = false;
         for (const BaseType* p = ListRoot.pNext; p != &ListRoot; p = p->pNext)
         {
+#ifndef MS2_GMS2
             if (p->IsRefCntZero())
+#else   // MS2_GMS2
+            if (p->GetRefCount() > 0)
+            {
+                p->SetState(BaseType::State_InUse);
+                pLastPtr = p;
+                p->ForEachChild_GC(this, ScanInUseCall);
+            }
+            else
+#endif  // !MS2_GMS2
             {
                 if (p->HasFinalize())
                     hasFinalizers = true;
                 p->SetState(BaseType::State_Garbage);
+#ifndef MS2_GMS2
             }
             else
             {
                 p->SetState(BaseType::State_InUse);
                 pLastPtr = p;
                 p->ForEachChild_GC(this, ScanInUseCall);
+#endif  // !MS2_GMS2
             }
         }
 
@@ -416,7 +458,11 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
                     if (p->HasWeakRef())
                     {
                         p->RefCount &= ~BaseType::Flag_HasWeakRef;
+#ifndef MS2_GMS2
                         RemoveWeakProxy(p);
+#else   // MS2_GMS2
+                        Sfr01ForgetProxy(this, const_cast<BaseType*>(p));
+#endif  // !MS2_GMS2
                     }
                     p->ForEachChild_GC(this, KillChildCall);
                     delete p;
@@ -424,24 +470,63 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
                 }
                 continue;
             }
+#ifndef MS2_GMS2
             UInt32 rc = p->RefCount;
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
             p->RemoveFromList();
+#else   // MS2_GMS2
+            const_cast<BaseType*>(p->pPrev)->pNext = p->pNext;
+            const_cast<BaseType*>(p->pNext)->pPrev = p->pPrev;
+            p->RefCount &= ~(BaseType::Flag_InList | BaseType::Flag_InRootList);
+#endif  // !MS2_GMS2
             p->pRCC = this;
+
+#ifdef MS2_GMS2
+            p->RootIndex = ~0u;
+#endif  // MS2_GMS2
             if (p->IsDelayedRelease())
             {
                 p->RefCount &= ~BaseType::Flag_DelayedRelease;
+#ifndef MS2_GMS2
                 if ((rc & BaseType::Mask_RefCount) == 0)
+#else   // MS2_GMS2
+                if (p->IsRefCntZero())
+#endif  // !MS2_GMS2
                 {
                     if (p->HasFinalize())
                         const_cast<BaseType*>(p)->Finalize_GC();
+#ifndef MS2_GMS2
                     if (!p->IsInList())
+#else   // MS2_GMS2
+                    if (p->IsInList())
+                        p->RefCount |= BaseType::Flag_DelayedRelease;
+                    else
+#endif  // !MS2_GMS2
                     {
                         p->SetState(BaseType::State_InUse);
+#ifndef MS2_GMS2
                         if (p->IsInRootList())
+#else   // MS2_GMS2
+                        if (!p->IsInRootList())
+#endif  // !MS2_GMS2
                         {
+
+#ifdef MS2_GMS2
+                            if (p->IsInList())
+                                p->RemoveFromList();
+                        }
+                        else
+                        {
+                            RefCountCollector* prcc = p->pRCC;
+#endif  // MS2_GMS2
                             if (!p->IsInList())
                             {
+#ifndef MS2_GMS2
                                 p->pRCC->RemoveFromRoots(p);
+#else   // MS2_GMS2
+                                prcc->RemoveFromRoots(p);
+#endif  // !MS2_GMS2
                                 p->RefCount &= ~BaseType::Flag_InRootList;
                                 if (!p->IsInList())
                                     p->RootIndex = ~0u;
@@ -449,22 +534,41 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
                             else
                                 p->RemoveFromList();
                         }
+#ifndef MS2_GMS2
                         else if (p->IsInList())
                             p->RemoveFromList();
+#endif  // !MS2_GMS2
                         delete p;
                     }
+#ifndef MS2_GMS2
                     else
                         p->RefCount |= BaseType::Flag_DelayedRelease;
+#endif  // !MS2_GMS2
                 }
+#ifndef MS2_GMS2
                 else if (((rc >> BaseType::Shift_State) & BaseType::Mask_State) != BaseType::State_Root)
+#else   // MS2_GMS2
+                else if (!p->IsInState(BaseType::State_Root))
+#endif  // !MS2_GMS2
                 {
                     p->SetState(BaseType::State_Root);
                     AddRoot(p);
                 }
             }
+#ifndef MS2_GMS2
             else if (p->IsToBeFinalized() ||
                      ((rc >> BaseType::Shift_State) & BaseType::Mask_State) == BaseType::State_Root)
+#else   // MS2_GMS2
+            else if (p->IsToBeFinalized())
                 AddRoot(p);
+            else if (p->IsInState(BaseType::State_Root))
+#endif  // !MS2_GMS2
+                AddRoot(p);
+
+#ifdef MS2_GMS2
+            else
+                p->RefCount &= ~BaseType::Flag_InRootList;
+#endif  // MS2_GMS2
         }
         // objects that must die last
         for (const BaseType* p = ListRoot.pNext; p != &ListRoot; p = pnext)
@@ -473,16 +577,25 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
             if (p->HasWeakRef())
             {
                 p->RefCount &= ~BaseType::Flag_HasWeakRef;
+#ifndef MS2_GMS2
                 RemoveWeakProxy(p);
+#else   // MS2_GMS2
+                Sfr01ForgetProxy(this, const_cast<BaseType*>(p));
+#endif  // !MS2_GMS2
             }
             p->ForEachChild_GC(this, KillChildCall);
             delete p;
             ++freed;
         }
         pLastPtr = &ListRoot;
+#ifndef MS2_GMS2
         ListRoot.RefCount &= ~(BaseType::Flag_InList | BaseType::Flag_InRootList);
         ListRoot.pRCC = 0;
         ListRoot.RootIndex = ~0u;
+#else   // MS2_GMS2
+        ListRoot.ClearListFlags();
+        ListRoot.ClearList();
+#endif  // !MS2_GMS2
         Flags &= ~Flags_Collecting;
         FirstFreeRootIndex = SF_MAX_UPINT;
 
@@ -502,19 +615,32 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
                 }
             }
         }
+#ifndef MS2_GMS2
         if (Roots.GetSize() == 0)
             break;
     }
+#else   // MS2_GMS2
+    } while (Roots.GetSize() > 0);
+#endif  // !MS2_GMS2
 
     if (pstat)
     {
+#ifndef MS2_GMS2
         pstat->RootsNumber = rootsNumber;
         if (rootsNumber < freed)
             freed = rootsNumber;
         pstat->RootsFreedTotal = freed;
+#else   // MS2_GMS2
+        pstat->RootsNumber = (unsigned)rootsNumber;
+        pstat->RootsFreedTotal = ((unsigned)rootsNumber < (unsigned)freed) ? (unsigned)rootsNumber : (unsigned)freed;
+#endif  // !MS2_GMS2
         if (pobserver)
         {
+#ifndef MS2_GMS2
             pobserver->SetRootsNumber(rootsNumber);
+#else   // MS2_GMS2
+            pobserver->SetRootsNumber((unsigned)rootsNumber);
+#endif  // !MS2_GMS2
             pobserver->SetRootsFreedTotal(pstat->RootsFreedTotal);
         }
     }
@@ -526,13 +652,19 @@ bool RefCountCollector<Stat>::Collect(Stats* pstat)
     if (pproxy)
     {
         Flags |= Flags_RequireMoreCollect;
+#ifndef MS2_GMS2
         for (;;)
+#else   // MS2_GMS2
+        while (pproxy)
+#endif  // !MS2_GMS2
         {
             Ptr<PtrReleaseProxy> pnextProxy = pproxy->pNext;
             pproxy->pNext = 0;
             pproxy = pnextProxy;
+#ifndef MS2_GMS2
             if (!pproxy)
                 break;
+#endif  // !MS2_GMS2
         }
     }
     return true;

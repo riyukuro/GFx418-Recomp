@@ -51,6 +51,79 @@
 #include "ms2/scaleform/include/gfx/as3/as3_userdefinedfunction.h"
 #include "ms2/scaleform/include/gfx/as3/as3_support.h"
 #include "ms2/scaleform/include/render/render_statebag.h"
+
+#ifdef MS2_GMS2
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) void VTable::SetMethodName(AbsoluteIndex ind, SlotInfo::BindingType dt, const ASString& name)
+{
+    if (ind.Get() >= static_cast<SPInt>(Names.GetSize()))
+        Names.Resize(static_cast<UInt32>(ind.Get() + 1));
+    switch (dt)
+    {
+    case SlotInfo::BT_Code:
+        Names[ind.Get()] = name;
+        break;
+    case SlotInfo::BT_Get:
+    {
+        String s = String("get ") + String(name.ToCStr(), name.GetSize());
+        ASString& d = Names[ind.Get()];
+        d.AssignNode(d.GetManager()->CreateStringNode(s.ToCStr(), s.GetSize()));
+        break;
+    }
+    case SlotInfo::BT_Set:
+    {
+        if (static_cast<UInt32>(ind.Get()) + 1 >= Names.GetSize())
+            Names.Resize(static_cast<UInt32>(ind.Get()) + 1 + 1);
+        String s = String("set ") + String(name.ToCStr(), name.GetSize());
+        ASString& d = Names[static_cast<UInt32>(ind.Get()) + 1];
+        d.AssignNode(d.GetManager()->CreateStringNode(s.ToCStr(), s.GetSize()));
+        break;
+    }
+    default:
+        break;
+    }
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) SF_NOINLINE AbsoluteIndex VTable::AddMethod(const Value& m, SlotInfo::BindingType dt, const ASString& name)
+{
+    UPInt ind;
+    switch (dt)
+    {
+    case SlotInfo::BT_Code:
+        ind = VTMethods.GetSize();
+        VTMethods.PushDefault();
+        break;
+    case SlotInfo::BT_Get:
+        ind = VTMethods.GetSize();
+        VTMethods.PushDefault();
+        VTMethods.PushDefault();
+        break;
+    case SlotInfo::BT_Set:
+        VTMethods.PushDefault();
+        ind = VTMethods.GetSize();
+        VTMethods.PushDefault();
+        break;
+    default:
+        ind = 0;
+        break;
+    }
+    SetMethodName(AbsoluteIndex(ind), dt, name);
+    if (m.GetKind() == Value::kInt)
+        VTMethods[ind] = Value(m.AsInt(), GetTraits(), Value::kMethodInd);
+    else
+        VTMethods[ind] = m;
+    return AbsoluteIndex(VTMethods.GetSize() - (dt == SlotInfo::BT_Code ? 1 : 2));
+}
+}}}
+#endif  // MS2_GMS2
+
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#include "ms2/scaleform/include/kernel/sf_simd.h"
+#include "ms2/scaleform/include/gfx/gfx_placeobject.h"
+#include "ms2/scaleform/include/gfx/gfx_moviedef.h"
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { class ASSoundIntf; }
 // 0x1425dcaf0, a bare ret: the exe folds the empty body the callers below call out of line into this instance.
 // Declared as a specialization, so cl calls it by name instead of inlining the header's empty body.
@@ -90,7 +163,7 @@ template <> ArrayDataDH<GFx::AS3::Value, AllocatorDH<GFx::AS3::Value, 2>, ArrayD
 // from EventChains::AddToChain's PushBack.
 template<> SF_NOINLINE void ArrayDataBase<WeakPtr<GFx::DisplayObject>, AllocatorLH<WeakPtr<GFx::DisplayObject>, Stat_Default_Mem>,
     ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);
-typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2>, ArrayDefaultPolicy> SfrAdbStr;
+typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2 /*GMS2 340*/>, ArrayDefaultPolicy> SfrAdbStr;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, 340>, ArrayDefaultPolicy> SfrAdbNsSet;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits>, 340>, ArrayDefaultPolicy> SfrAdbCtr;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::VMAbcFile>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::VMAbcFile>, 340>, ArrayDefaultPolicy> SfrAdbFile;
@@ -444,7 +517,39 @@ void MovieRoot::ASValue2GFxValue(const Value& v, GFx::Value* pdestVal) const
 
 // The loaded-movie-def hash (+0x6e8): the value an identity-hashed key maps to, and the add of a new node.
 void* Sfr33IdWordHashGet(const UByte* self, const UPInt& key);       // 0x1425059f0
+#ifndef MS2_GMS2
 static inline void* FUN_1425059f0(const void* self, const UPInt& key) { return Sfr33IdWordHashGet(static_cast<const UByte*>(self), key); }
+#else   // MS2_GMS2
+// The body is in view of the caller, which therefore keeps the key in a register over the call.
+static inline SPInt LoadedMovieDefFind(const UPInt* table, const UPInt& key)
+{
+    if (!table)
+        return -1;
+    const UPInt hash = key;
+    const UPInt home = hash & table[1];
+    SPInt index = static_cast<SPInt>(home);
+    const UPInt* e = table + 2 + index * 4;
+    if (e[0] == UPInt(-2) || (e[1] & table[1]) != home)
+        return -1;
+    for (;;)
+    {
+        const UPInt v = e[1];
+        if ((table[1] & v) == home && v == hash)
+            return index;
+        index = static_cast<SPInt>(e[0]);
+        if (index == -1)
+            return -1;
+        e = table + 2 + index * 4;
+    }
+}
+static __declspec(noinline) void* FUN_1425059f0(const void* self, const UPInt& key)
+{
+    const UPInt* table = *static_cast<UPInt* const*>(self);
+    const SPInt index = LoadedMovieDefFind(table, key);
+    const UPInt* pair = index >= 0 ? table + 3 + index * 4 : NULL;
+    return pair ? const_cast<UPInt*>(pair + 1) : NULL;
+}
+#endif  // !MS2_GMS2
 }}} // namespace Scaleform::GFx::AS3
 // The LoadedMovieDefs hash's node/set types (as in sfr_as3_15, which holds the add<NodeRef> instance, 0x1424d4220).
 namespace Scaleform {
@@ -476,14 +581,20 @@ void MovieRoot::AddLoadedMovieDef(MovieDefImpl* pdefImpl)
     struct NodeRef { MovieDefImpl* const* pFirst; const Info* pSecond; };
     // the key is the pointer itself: the lookup gets the parameter's address. The exe's lookup is a template
     // instance cl could see did not write the key; ours is an address call, so the copy keeps it in a register.
+#ifndef MS2_GMS2
     MovieDefImpl* const def = pdefImpl;
+#endif  // !MS2_GMS2
     Info* pinfo = static_cast<Info*>(FUN_1425059f0(&LoadedMovieDefs, reinterpret_cast<const UPInt&>(pdefImpl)));
     if (pinfo)
     {
         ++pinfo->UseCnt;
         return;
     }
+#ifndef MS2_GMS2
     Info info = { def, 1 };
+#else   // MS2_GMS2
+    Info info = { pdefImpl, 1 };
+#endif  // !MS2_GMS2
     NodeRef ref = { &pdefImpl, &info };
     reinterpret_cast<MS2_LoadedMovieDefSet&>(LoadedMovieDefs)
         .Add(&LoadedMovieDefs, reinterpret_cast<const MS2_LoadedMovieDefNode::NodeRef&>(ref));
@@ -732,13 +843,25 @@ static __forceinline AbsoluteIndex Sfr21FindSlotInfoIndex(const Slots& s, const 
 {
     if (const UInt32* values = s.FindSlotValues(name))
     {
+
+#ifdef MS2_GMS2
+        const Abc::NamespaceKind kind = ns.GetKind();
+#endif  // MS2_GMS2
         for (SPInt ind = *values; ind >= 0; )
         {
             const AbsoluteIndex index(ind);
             const Instances::Namespace& cur_ns = *Sfr21GetSlotInfo(s, index).pNs;
+#ifndef MS2_GMS2
             if (cur_ns.GetKind() == ns.GetKind())
+#else   // MS2_GMS2
+            if (cur_ns.GetKind() == kind)
+#endif  // !MS2_GMS2
             {
+#ifndef MS2_GMS2
                 switch (ns.GetKind())
+#else   // MS2_GMS2
+                switch (kind)
+#endif  // !MS2_GMS2
                 {
                 case Abc::NS_Protected:
                     return index;
@@ -756,6 +879,44 @@ static __forceinline AbsoluteIndex Sfr21FindSlotInfoIndex(const Slots& s, const 
                 ind = s.Parent->GetPrevSlotIndex(ind);
             else
                 ind = s.VArray[static_cast<UPInt>(ind) - s.FirstOwnSlotNum].Prev;
+
+#ifdef MS2_GMS2
+        }
+    }
+    return AbsoluteIndex(-1);
+}
+static __forceinline AbsoluteIndex Sfr21FindOwnedSlotIndex(const Slots& s, const ASString& name,
+                                                          const Instances::Namespace& ns)
+{
+    if (const UInt32* values = s.FindSlotValues(name))
+    {
+        const UPInt first = s.FirstOwnSlotNum;
+        const Abc::NamespaceKind kind = ns.GetKind();
+        for (SPInt ind = *values; ind >= 0; )
+        {
+            const AbsoluteIndex index(ind);
+            const Instances::Namespace& cur_ns = *(index < first ? s.Parent->GetSlotInfo(index) : s.VArray[static_cast<UInt32>(ind) - first].Value).pNs;
+            if (cur_ns.GetKind() == kind)
+            {
+                switch (kind)
+                {
+                case Abc::NS_Protected:
+                    return index;
+                case Abc::NS_Private:
+                    if (&ns == &cur_ns)
+                        return index;
+                    break;
+                default:
+                    if (cur_ns.GetUri().GetNode() == ns.GetUri().GetNode())
+                        return index;
+                    break;
+                }
+            }
+            if (static_cast<UPInt>(ind) < first)
+                ind = s.Parent->GetPrevSlotIndex(ind);
+            else
+                ind = s.VArray[static_cast<UPInt>(ind) - first].Prev;
+#endif  // MS2_GMS2
         }
     }
     return AbsoluteIndex(-1);
@@ -784,6 +945,57 @@ struct Sfr21SlotIter
     const Slots*  Parent;
 };
 
+
+#ifdef MS2_GMS2
+static __forceinline const Abc::Multiname& Sfr21InterfaceName(const Abc::ConstPool& pool,
+                                                              const Abc::Instance::Interfaces& ifaces, UPInt i)
+{
+    return pool.GetMultiname(ifaces.info[static_cast<UInt32>(i)]);
+}
+// The class of that name the machine has already registered, or NULL.
+static __forceinline ClassTraits::Traits* Sfr21RegisteredTraits(VM& vm, const Multiname& mn)
+{
+    ClassTraits::Traits* ctr;
+    if (Sfr21IsAnyType(mn))
+        ctr = vm.TraitsClassClass;
+    else if (ClassTraits::Traits** pctr = Sfr33ClassTraitsCacheGet(&vm.ClassTraitsSet, mn))
+        ctr = *pctr;
+    else
+        ctr = NULL;
+    return ctr;
+}
+// The class of that name out of the global objects of the file that defines the name.
+static __forceinline ClassTraits::Traits* Sfr21SearchTraits(VM& fileVM, const Multiname& mn)
+{
+    ClassTraits::Traits* ctr = NULL;
+    const Traits* const owner = reinterpret_cast<const Traits*>(FUN_14250d760(fileVM, mn));
+    const VMAbcFile* ownerFile = NULL;
+    if (owner)
+        ownerFile = owner->GetFilePtr();
+    for (UPInt g = fileVM.GlobalObjects.GetSize(); g != 0; --g)
+    {
+        const Traits& scope = reinterpret_cast<Object*>(fileVM.GlobalObjects[g - 1])->GetTraits();
+        if (owner && ownerFile != scope.GetFilePtr())
+            continue;
+        ctr = static_cast<ClassTraits::Traits*>(::FUN_142501310(fileVM, const_cast<Traits*>(&scope), mn));
+        if (ctr)
+            break;
+    }
+    return ctr;
+}
+static __forceinline ClassTraits::Traits* Sfr21ResolveTraits(const Traits& self, VM& vm, const Multiname& mn)
+{
+    ClassTraits::Traits* ctr = Sfr21RegisteredTraits(vm, mn);
+    if (!ctr)
+        ctr = Sfr21SearchTraits(self.GetVM(), mn);
+    return ctr;
+}
+static __forceinline void Sfr21RaiseVerifyError(VM& vm, const VM::Error& error)
+{
+    Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&error),
+                      reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+}
+#endif  // MS2_GMS2
 // Traits::AddInterfaceSlots: for every interface the ABC class implements (its instance traits, then the parent
 // interfaces), each interface slot not yet present gets an alias of the public slot of that name, or for an
 // interface class a copy bound to the interface's methods. VerifyError 1014 for an unknown interface, 1122 when a
@@ -795,12 +1007,19 @@ struct Sfr21SlotIter
 void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo& info)
 {
     VM& vm = self->GetVM();
+#ifndef MS2_GMS2
     Sfr21SlotsAccess& slots = static_cast<Sfr21SlotsAccess&>(static_cast<Slots&>(*self));
+#endif  // !MS2_GMS2
     const Abc::Instance::Interfaces& ifaces = info.inst_info.implemented_interfaces;
     for (UPInt i = 0; i < ifaces.info.GetSize(); ++i)
     {
+#ifndef MS2_GMS2
         Multiname mn(file, file.GetAbcFile().Const_Pool.GetMultiname(ifaces.info[i]));
+#else   // MS2_GMS2
+        Multiname mn(file, Sfr21InterfaceName(file.GetAbcFile().Const_Pool, ifaces, i));
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
         ClassTraits::Traits* ctr = NULL;
         if (Sfr21IsAnyType(mn))
             ctr = vm.TraitsClassClass;
@@ -824,16 +1043,30 @@ void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo&
             }
         }
         InstanceTraits::Traits* itr = ctr ? ctr->ITraits.GetPtr() : NULL;
+#else   // MS2_GMS2
+        ClassTraits::Traits* const ctr = Sfr21ResolveTraits(*self, vm, mn);
+        InstanceTraits::Traits* itr = NULL;
+        if (ctr)
+            itr = ctr->ITraits.GetPtr();
+#endif  // !MS2_GMS2
         if (!itr)
         {
+#ifndef MS2_GMS2
             VM::Error err(static_cast<VM::ErrorID>(1014), vm, mn.Name);
             Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&err),
                               reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+#else   // MS2_GMS2
+            Sfr21RaiseVerifyError(self->GetVM(), VM::Error(static_cast<VM::ErrorID>(1014), self->GetVM(), mn.Name));
+#endif  // !MS2_GMS2
             return;
         }
 
         for (Sfr21SlotIter it(*itr); !it.IsEnd(); it.Next())
         {
+
+#ifdef MS2_GMS2
+            Sfr21SlotsAccess& slots = static_cast<Sfr21SlotsAccess&>(static_cast<Slots&>(*self));
+#endif  // MS2_GMS2
             ASString interfaceSlotName(Sfr21GetSlotNameNode(*it.Parent, it.Ind));
             const SlotInfo& interfaceSlot = Sfr21GetSlotInfo(*it.Parent, it.Ind);
 
@@ -860,7 +1093,11 @@ void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo&
                         *reinterpret_cast<UPInt*>(reinterpret_cast<char*>(
                             const_cast<Instances::Namespace*>(interfaceSlot.pNs.GetPtr())) + 0x20) |= 0x10;
 
+#ifndef MS2_GMS2
                         ind = Sfr21FindSlotInfoIndex(slots, interfaceSlotName, *interfaceSlot.pNs);
+#else   // MS2_GMS2
+                        ind = Sfr21FindOwnedSlotIndex(slots, interfaceSlotName, *interfaceSlot.pNs);
+#endif  // !MS2_GMS2
                         if (!ind.IsValid())
                             ind = slots.Add(interfaceSlotName, interfaceSlot);
                         SlotInfo& si = self->GetOwnSlotInfo(ind);
@@ -870,14 +1107,24 @@ void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo&
                         case SlotInfo::BT_Code:
                         case SlotInfo::BT_Get:
                             {
+#ifndef MS2_GMS2
                                 const Value& vt_value = itr->GetVT().VTMethods[interfaceSlot.ValueInd];
+#else   // MS2_GMS2
+                                const AbsoluteIndex method(static_cast<UInt32>(interfaceSlot.ValueInd));
+                                const Value& vt_value = itr->GetVT().VTMethods[static_cast<UInt32>(method.Get())];
+#endif  // !MS2_GMS2
                                 si.Bind(binding_type, self->GetVT().AddMethod(vt_value, binding_type,
                                                                               ASString(si.Name.GetPtr())));
                             }
                             break;
                         case SlotInfo::BT_Set:
                             {
+#ifndef MS2_GMS2
                                 const Value& vt_value = itr->GetVT().VTMethods[interfaceSlot.ValueInd + 1];
+#else   // MS2_GMS2
+                                const AbsoluteIndex method(interfaceSlot.ValueInd + 1);
+                                const Value& vt_value = itr->GetVT().VTMethods[static_cast<UInt32>(method.Get())];
+#endif  // !MS2_GMS2
                                 si.Bind(binding_type, self->GetVT().AddMethod(vt_value, binding_type,
                                                                               ASString(si.Name.GetPtr())));
                             }
@@ -885,13 +1132,23 @@ void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo&
                         case SlotInfo::BT_GetSet:
                             {
                                 binding_type = SlotInfo::BT_Get;
+#ifndef MS2_GMS2
                                 const Value& vt_value = itr->GetVT().VTMethods[interfaceSlot.ValueInd];
+#else   // MS2_GMS2
+                                const AbsoluteIndex method(static_cast<UInt32>(interfaceSlot.ValueInd));
+                                const Value& vt_value = itr->GetVT().VTMethods[static_cast<UInt32>(method.Get())];
+#endif  // !MS2_GMS2
                                 si.Bind(binding_type, self->GetVT().AddMethod(vt_value, binding_type,
                                                                               ASString(si.Name.GetPtr())));
                             }
                             {
                                 binding_type = SlotInfo::BT_Set;
+#ifndef MS2_GMS2
                                 const Value& vt_value = itr->GetVT().VTMethods[interfaceSlot.ValueInd + 1];
+#else   // MS2_GMS2
+                                const AbsoluteIndex method(interfaceSlot.ValueInd + 1);
+                                const Value& vt_value = itr->GetVT().VTMethods[static_cast<UInt32>(method.Get())];
+#endif  // !MS2_GMS2
                                 si.Bind(binding_type, self->GetVT().AddMethod(vt_value, binding_type,
                                                                               ASString(si.Name.GetPtr())));
                             }
@@ -902,9 +1159,14 @@ void Sfr21AddInterfaceSlots(Traits* self, VMAbcFile& file, const Abc::ClassInfo&
                     }
                     else
                     {
+#ifndef MS2_GMS2
                         VM::Error err(static_cast<VM::ErrorID>(1122), vm, interfaceSlotName.ToCStr());
                         Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&err),
                                           reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+#else   // MS2_GMS2
+                        Sfr21RaiseVerifyError(self->GetVM(), VM::Error(static_cast<VM::ErrorID>(1122), self->GetVM(),
+                                                                       interfaceSlotName.ToCStr()));
+#endif  // !MS2_GMS2
                         return;
                     }
                 }
@@ -1044,7 +1306,11 @@ void* FUN_1424e6aa0(Tracer* self, const void* st, UPInt from, int type, bool che
 
     // The heap is read from the tracer at each use (no local), as in the exe.
     Sfr21TrState* state = new (*reinterpret_cast<MemoryHeap**>(t + 0x18)) Sfr21TrState(*static_cast<const Sfr21TrState*>(st));
+#ifndef MS2_GMS2
     reinterpret_cast<ArrayDH<void*>*>(t + 0xf0)->PushBack(state);
+#else   // MS2_GMS2
+    reinterpret_cast<ArrayDH<void*, StatMV_VM>*>(t + 0xf0)->PushBack(state);
+#endif  // !MS2_GMS2
 
     if (type == 1 && !is_dead)
         type = 0;
@@ -1151,14 +1417,14 @@ static void Sfr21GFree(void* p, unsigned flags, UPInt size)
         if (!(flags & 4))
             Memory::pGlobalHeap->Free(p);
         else
-            ::operator delete(p, size);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, size);
     }
 }
 // the in-place Avm* objects: their class operator delete does nothing, so only a ::delete frees them
 static void Sfr21GInPlaceFree(void* p, unsigned flags, UPInt size)
 {
     if ((flags & 5) == 5)
-        ::operator delete(p, size);
+        ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, size);
 }
 static void Sfr21GPtr(void* p, UPInt off)    { if (void* m = Sfr21Mem(p, off)) reinterpret_cast<Scaleform::RefCountImpl*>(m)->Release(); }
 static void Sfr21GPtrNTS(void* p, UPInt off) { if (void* m = Sfr21Mem(p, off)) reinterpret_cast<const Scaleform::RefCountNTSImpl*>(m)->Release(); }
@@ -1475,8 +1741,44 @@ Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v, const S
 namespace Scaleform { namespace GFx { namespace AS3 {
 void Sfr27MultinameFromQName(Multiname* mn, const Value* v);   // 0x1425273b0 (sfr_as3_19)
 
+
+#ifdef MS2_GMS2
+void Sfr34_ModifyOptimizedPlayList(InteractiveObject* p);
+struct ValueAssignCopies
+{
+    static SF_INLINE void AssignUnsafeCopy16z(Value& v, const Value& other)
+    {
+        if (&other != &v)
+        {
+            SIMD::PrefetchObj(&other);
+            memcpy(&v, &other, sizeof(Value));
+            v.AddRef();
+        }
+    }
+    static SF_INLINE void AssignString19(Value& to, const ASString& v)
+    {
+        to.Release();
+        if (v.GetNode() == v.GetNode()->GetManager()->GetNullStringNode())
+        {
+            to.value = (ASStringNode*)NULL;
+            to.SetKind(Value::kObject);
+        }
+        else
+        {
+            to.SetKind(Value::kString);
+            to.value = v.GetNode();
+            to.AddRefString();
+        }
+    }
+};
+}}} // namespace Scaleform::GFx::AS3
+inline SF_NOINLINE Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v,
+    const Scaleform::GFx::ASString& str) { Scaleform::GFx::AS3::ValueAssignCopies::AssignString19(v, str); return v; }
+namespace Scaleform { namespace GFx { namespace AS3 {
+#endif  // MS2_GMS2
 // Multiname::PostProcessName(false) (0x14251cef0), as the exe inlines it into the constructor below.
 static __forceinline void Sfr16zPostProcessName(Multiname& mn)
+#ifndef MS2_GMS2
 {
     if (!mn.Name.IsString())
         return;
@@ -1494,7 +1796,49 @@ static __forceinline void Sfr16zPostProcessName(Multiname& mn)
             FUN_1424e0d40(mn.Name, ASString(n.SubstringNode(1, n.GetSize())));
     }
 }
+#else   // MS2_GMS2
+{
+    if (!mn.Name.IsString())
+        return;
+    const ASString n = mn.Name.AsString();
+    if (!n.IsEmpty())
+    {
+        ASStringManager* const sm = n.GetManager();
+        switch (n[0])
+        {
+        case '@':
+            mn.Kind = static_cast<Abc::MultinameKind>(mn.Kind | 8);
+            if (n.GetSize() == 2 && n[1] == '*')
+                FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+            else
+                FUN_1424e0d40(mn.Name, ASString(n.SubstringNode(1, n.GetSize())));
+            break;
+        case '*':
+            FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+            break;
+        default:
+            break;
+        }
+    }
+}
+#endif  // !MS2_GMS2
 
+
+#ifdef MS2_GMS2
+inline __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
+{
+    const UPInt q = reinterpret_cast<UPInt>(v->GetGASRefCountBase());
+    FUN_1424e0d40(mn->Name, *reinterpret_cast<const ASString*>(q + 0x38));
+    if (mn->Name.IsString())
+    {
+        ASString n = mn->Name.AsString();
+        if (n.GetSize() != 0 && n[0] == '*')
+            FUN_1424e0d40(mn->Name, ASString(n.GetManager()->GetEmptyStringNode()));
+    }
+    mn->Obj = reinterpret_cast<GASRefCountBase*>(*reinterpret_cast<UPInt*>(q + 0x40));
+    *reinterpret_cast<UInt32*>(mn) &= 0xfffffff9;
+}
+#endif  // MS2_GMS2
 // Multiname(Namespace&, const Value&) (0x1424d8a90) with SetRTNameUnsafe and PostProcessName, as the exe inlines
 // them into AddDisplayObject (the same body as sfr_as3_19's copy).
 __forceinline Multiname::Multiname(Instances::Namespace& ns, const Value& name, InlineCtorTag)
@@ -1511,10 +1855,25 @@ __forceinline Multiname::Multiname(Instances::Namespace& ns, const Value& name, 
             return;
         }
     }
+#ifndef MS2_GMS2
     Name.AssignUnsafe(name);
     Sfr16zPostProcessName(*this);
+#else   // MS2_GMS2
+    ValueAssignCopies::AssignUnsafeCopy16z(Name, name);
+    Sfr16zPostProcessName(*this);
+#endif  // !MS2_GMS2
 }
 
+
+#ifdef MS2_GMS2
+SF_FORCEINLINE Value::Value(Object* v, InlineObjType)
+    : Flags(kObject)
+    , value(v)
+{
+    if (v)
+        v->AddRef();
+}
+#endif  // MS2_GMS2
 // Value(const ASString&) (0x1424dbf70) as the exe inlines it here (the sfr_as3_17d copy).
 SF_FORCEINLINE Value::Value(const ASString& v, InlineStrType)
     : Flags(kString)
@@ -1549,6 +1908,7 @@ DisplayObjectBase* AvmSprite::AddDisplayObject(const CharPosInfo& pos, const ASS
                                                const ArrayLH<SwfEvent*, StatMD_Tags_Mem>*, const void*,
                                                unsigned createFrame, unsigned long addFlags,
                                                CharacterCreateInfo* pcharCreateOverride, InteractiveObject* origChar)
+#ifndef MS2_GMS2
 {
     const char* P        = reinterpret_cast<const char*>(&pos);
     void*       pdefImpl = Sfr21Mem(pDispObj, 0xb0);
@@ -1763,6 +2123,246 @@ DisplayObjectBase* AvmSprite::AddDisplayObject(const CharPosInfo& pos, const ASS
     reinterpret_cast<const Scaleform::RefCountNTSImpl*>(ch)->Release();
     return reinterpret_cast<DisplayObjectBase*>(ch);
 }
+#else   // MS2_GMS2
+{
+    char*       thisSpr  = reinterpret_cast<char*>(pDispObj);
+    void*       pdefImpl = Sfr21Mem(thisSpr, 0xb0);
+    bool placeObject              = (addFlags & 4) != 0;
+    bool replaceIfDepthIsOccupied = (addFlags & 1) != 0;
+
+    int    type = 0;
+    CharacterCreateInfo ccinfo = pcharCreateOverride ? *pcharCreateOverride :
+        static_cast<Scaleform::GFx::MovieDefImpl*>(pdefImpl)->GetCharacterCreateInfo(pos.CharacterId);
+    if (!ccinfo.pCharDef)
+    {
+        if (pos.Flags.HasClassName())
+        {
+            struct { void* pResource; void* pBinding; } resBindData = { NULL, NULL };
+            bool found;
+            {
+                String className(pos.ClassName);
+                found = static_cast<MovieImpl*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20),
+                    0x10))->FindExportedResource(static_cast<MovieDefImpl*>(pdefImpl),
+                    reinterpret_cast<ResourceBindData*>(&resBindData), className);
+            }
+            if (found)
+            {
+                // Resource::RT_CharacterDef_Bit
+                if (Sfr21VCall<unsigned>(resBindData.pResource, 0x10) & 0x8000)
+                    ccinfo.pCharDef = static_cast<CharacterDef*>(static_cast<Scaleform::GFx::Resource*>(
+                        resBindData.pResource));
+                else
+                    ccinfo.pResource = static_cast<Scaleform::GFx::Resource*>(resBindData.pResource);
+                ccinfo.pBindDefImpl = static_cast<Scaleform::GFx::MovieDefImpl*>(Sfr21Mem(resBindData.pBinding,
+                    0x48));
+            }
+            if (resBindData.pResource)
+                reinterpret_cast<Scaleform::GFx::Resource*>(resBindData.pResource)->Release();
+        }
+        if (!ccinfo.pCharDef)
+        {
+            // An image resource placed on the stage becomes a Bitmap character.
+            if (ccinfo.pResource && (Sfr21VCall<unsigned>(ccinfo.pResource, 0x10) & 0xff00) == 0x100)
+            {
+                type = 8;
+                if (!ccinfo.pBindDefImpl)
+                    ccinfo.pBindDefImpl = static_cast<Scaleform::GFx::MovieDefImpl*>(pdefImpl);
+            }
+            else
+            {
+                reinterpret_cast<DisplayObjectBase*>(pDispObj)->LogError(
+                    "Sprite::AddDisplayObject(): unknown cid = %d\n",
+                    unsigned(static_cast<UInt16>(pos.CharacterId.GetIdValue())));
+                return NULL;
+            }
+        }
+    }
+
+    bool  markedForRemove = false;
+    DisplayObjectBase* pexistingChar = (reinterpret_cast<Scaleform::GFx::DisplayList*>(
+        thisSpr + 0xd8)->GetDisplayObjectAtDepth(
+        pos.Depth, &markedForRemove));
+
+    unsigned frame = (createFrame == ~0u) ? Sfr21VCall<unsigned>(thisSpr, 0x328) : createFrame;   // GetCurrentFrame
+    if (placeObject)
+    {
+        // AcceptAnimMoves +0x178, ContinueAnimation +0x180, SetAcceptAnimMoves +0x188
+        if (pexistingChar)
+        {
+            if (!pexistingChar->GetAcceptAnimMoves() && pexistingChar->GetContinueAnimationFlag())
+                pexistingChar->SetAcceptAnimMoves(true);
+        }
+        if (!markedForRemove && pexistingChar && !pexistingChar->GetAcceptAnimMoves())
+            return NULL;
+
+        if (pexistingChar && pexistingChar->Depth >= -1 &&
+            pexistingChar->Id == pos.CharacterId.GetIdValue())
+        {
+            ASString originalName(static_cast<ASStringNode*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20),
+                0x160)));   // builtin ""
+            if ((UByte)(pexistingChar->Flags >> 7) & 1)
+                originalName = reinterpret_cast<Scaleform::GFx::DisplayObject*>(pexistingChar)->GetOriginalName();
+
+            if (!((UByte)(pexistingChar->Flags >> 7) & 1) ||
+                (name.IsEmpty() && originalName.IsEmpty()) ||
+                (name.IsEmpty() && ((UByte)(static_cast<DisplayObject*>(
+                    pexistingChar)->Flags >> 1) & 1)) ||   // instance-based name
+                (!name.IsEmpty() && originalName.GetNode() == name.GetNode()))
+            {
+                if (pexistingChar->CreateFrame == frame)
+                {
+                    CharPosInfo newPos = pos;
+                    if (!((UByte)(pos.Flags.Flags >> 7) & 1) && pexistingChar->GetBlendMode() != 0)
+                    {
+                        newPos.Flags.SetBlendModeFlag();
+                        newPos.BlendMode = 0;
+                    }
+                    if (!((UByte)(pos.Flags.Flags >> 3) & 1) && !pexistingChar->GetCxform().IsIdentity())
+                    {
+                        newPos.Flags.SetCxFormFlag();
+                        newPos.ColorTransform.SetIdentity();
+                    }
+                    reinterpret_cast<Scaleform::GFx::DisplayObjContainer*>(thisSpr)->MoveDisplayObject(newPos);
+
+                    // The object is reused: its name property on the AS3 parent is set again.
+                    if (*reinterpret_cast<UByte*>(reinterpret_cast<char*>(pexistingChar) + 0x6b) & 1)
+                    {
+                        AvmDisplayObj* avmEexistObj = reinterpret_cast<AvmDisplayObj*>(Sfr21Avm(pexistingChar));
+                        Instances::fl_display::DisplayObject* as3existObjParent = avmEexistObj->GetAS3Parent();
+                        if (!((UByte)(static_cast<DisplayObject*>(
+                            pexistingChar)->Flags >> 1) & 1) && as3existObjParent)
+                        {
+                            const ASString& nm = reinterpret_cast<Scaleform::GFx::DisplayObject*>(
+                                pexistingChar)->GetName();
+                            const Value nameVal(nm, Value::InlineStr);
+                            const Value objVal(reinterpret_cast<Object*>(avmEexistObj->GetAS3Obj()),
+                                Value::InlineObj);
+                            reinterpret_cast<Object*>(as3existObjParent)->SetProperty(Multiname(static_cast<VM*>(
+                                Sfr21Mem(Sfr21Mem(pDispObj, 0x20), 0x48))->GetPublicNamespace(), nameVal,
+                                    Multiname::InlineCtorTag()), objVal);
+                        }
+                    }
+                    return NULL;
+                }
+                replaceIfDepthIsOccupied = true;
+            }
+        }
+    }
+    else
+        replaceIfDepthIsOccupied = true;
+    ::Scaleform::ConstructorMov<::Scaleform::GFx::ASSoundIntf*>::Construct(thisSpr);   // SetDirtyFlag
+
+    Ptr<DisplayObjectBase> ch = *(static_cast<ASSupport*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20),
+        0x18))->CreateCharacterInstance(
+        static_cast<MovieImpl*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20), 0x10)), ccinfo,
+            reinterpret_cast<InteractiveObject*>(thisSpr),
+        pos.CharacterId, static_cast<CharacterDef::CharacterDefType>(type)));
+    DisplayObjectBase* const chObj = ch;
+    InteractiveObject* intObj = ((UByte)(chObj->Flags >> 7) & 1) ? static_cast<InteractiveObject*>(chObj) : NULL;
+    bool  nameSet = false;
+    ch->Flags &= ~1;   // SetScale9GridExists(false)
+    if (intObj)
+    {
+        if (!name.IsEmpty())
+        {
+            intObj->SetOriginalName(name);
+            nameSet = true;
+        }
+        if (origChar)
+            intObj->CloneInternalData(origChar);
+    }
+    if (!(addFlags & 4))
+        ch->SetAcceptAnimMoves(false);
+    else
+        static_cast<DisplayObject*>(ch.GetPtr())->Flags |= 1;   // timeline object
+    ch->CreateFrame = frame;
+
+    addFlags &= ~1u;
+    if (replaceIfDepthIsOccupied)
+        addFlags |= 1;
+    if (pos.Flags.HasClassName())
+    {
+        const char*    className = pos.ClassName;
+        AvmDisplayObj* avm = reinterpret_cast<AvmDisplayObj*>(Sfr21Avm(ch.GetPtr()));
+        if (!avm->pClassName)
+        {
+            const UPInt len = SFstrlen(className);
+            char*       p   = (char*)SF_HEAP_AUTO_ALLOC(avm->pDispObj, len + 1);
+            memcpy(p, className, len + 1);
+            avm->pClassName = p;
+        }
+    }
+    reinterpret_cast<DisplayList*>(thisSpr + 0xd8)->AddDisplayObject(reinterpret_cast<DisplayObjectBase*>(pDispObj),
+        pos,
+        ch.GetPtr(), addFlags);
+
+    AvmDisplayObj* avmObj = ToAvmDisplayObj(ch);
+    bool (AvmDisplayObj::*const createNoCtor)() = reinterpret_cast<bool (AvmDisplayObj::*)()>(
+        &AvmDisplayObj::CreateASInstanceNoCtor);
+    if ((avmObj->*createNoCtor)())
+    {
+        if (!((UByte)(static_cast<DisplayObject*>(ch.GetPtr())->Flags >> 1) & 1) && avmObj->GetAS3Parent())
+        {
+            // init name property before calling ctor
+            {
+                const Value nameVal(name, Value::InlineStr);
+                Object*     self = reinterpret_cast<Object*>(GetAS3Obj());
+                const Value objVal(reinterpret_cast<Object*>(avmObj->GetAS3Obj()), Value::InlineObj);
+                self->SetProperty(Multiname(static_cast<VM*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20),
+                    0x48))->GetPublicNamespace(), nameVal, Multiname::InlineCtorTag()), objVal);
+            }
+            if (static_cast<VM*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20), 0x48))->IsException())
+            {
+                static_cast<VM*>(Sfr21Mem(Sfr21Mem(pDispObj, 0x20), 0x48))->OutputAndIgnoreException();
+                *reinterpret_cast<UInt16*>(reinterpret_cast<char*>(pDispObj) + 0x88) |= 0x20;   // execution aborted
+            }
+        }
+        avmObj->CallCtor(true);
+
+        // A sprite gets its children now.
+        if ((UByte)(ch->Flags >> 10) & 1)
+        {
+            char* a = Sfr21Avm(ch.GetPtr());
+            if (!(a[0x60] & AvmSprite::Flag_ChildrenCreated))
+            {
+                char* sp = static_cast<char*>(Sfr21Mem(a, 0x18));
+                if (!reinterpret_cast<InteractiveObject*>(sp)->IsInPlayList() && Sfr21Mem(sp, 0x38) &&
+                    static_cast<InteractiveObject*>(Sfr21Mem(sp, 0x38))->IsInPlayList())
+                {
+                    if (Sfr21Mem(sp, 0x38))
+                        reinterpret_cast<AvmDisplayObj*>(a)->GetAvmParent()->InsertChildToPlayList(
+                            reinterpret_cast<InteractiveObject*>(sp));
+                    else
+                        reinterpret_cast<InteractiveObject*>(sp)->AddToPlayList();
+                    Sfr34_ModifyOptimizedPlayList(reinterpret_cast<InteractiveObject*>(sp));
+                }
+                if (!(sp[0x140] & 8))
+                    reinterpret_cast<Sprite*>(sp)->DefaultOnEventLoad();
+                if (*reinterpret_cast<UByte*>(sp + 0x6d))
+                {
+                    void* x = Sfr21VCall<void*>(Sfr21Avm(sp), 0x10);
+                    Sfr21VCall<void, bool>(x, 0xe0, false);
+                }
+                a[0x60] |= AvmSprite::Flag_ChildrenCreated;
+            }
+        }
+    }
+
+    if (nameSet)
+        Sfr21VCall<void, void*>(Sfr21Mem(pDispObj, 0x20), 0xf0, intObj);   // ResolveStickyVariables
+    if (intObj && nameSet)
+    {
+        if (name.GetNode() == Sfr21Mem(Sfr21Mem(pDispObj, 0x20), 0x1c8))   // builtin "hitArea"
+            reinterpret_cast<Sprite*>(thisSpr)->SetHitArea(reinterpret_cast<Sprite*>(intObj));
+    }
+    if (intObj)
+    {
+        char* base = Sfr21VCall<char*>(Sfr21Avm(intObj), 8);         // ToAvmInteractiveObjBase
+        Sfr21VCall<void, bool>(base ? base - 0x30 : NULL, 0x98, true);   // OnAdded
+    }
+    return ch.GetPtr();
+}
+#endif  // !MS2_GMS2
 
 }}} // namespace Scaleform::GFx::AS3
 

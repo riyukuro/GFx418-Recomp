@@ -312,6 +312,7 @@ UPInt PlaceObject2Tag::ComputeDataSize(Stream* pin, unsigned movieVersion)
     int tagEnd   = pin->GetTagEndPosition();
     int len      = tagEnd - tagStart;
 
+#ifndef MS2_GMS2
     if (pin->IsVerboseParse())
     {
         UByte  po2Flags = pin->ReadU8();
@@ -392,6 +393,7 @@ UPInt PlaceObject2Tag::ComputeDataSize(Stream* pin, unsigned movieVersion)
 
         pin->SetPosition(tagStart);
     }
+#endif  // !MS2_GMS2
     return (UPInt)len;
 }
 
@@ -402,6 +404,7 @@ UPInt PlaceObject3Tag::ComputeDataSize(Stream* pin)
     int tagEnd   = pin->GetTagEndPosition();
     int len      = tagEnd - tagStart;
 
+#ifndef MS2_GMS2
     if (pin->IsVerboseParse())
     {
         UByte  po2Flags  = pin->ReadU8();
@@ -506,6 +509,7 @@ UPInt PlaceObject3Tag::ComputeDataSize(Stream* pin)
 
         pin->SetPosition(tagStart);
     }
+#endif  // !MS2_GMS2
     return (UPInt)len;
 }
 
@@ -516,6 +520,7 @@ UPInt PlaceObjectTag::ComputeDataSize(Stream* pin)
     int tagEnd   = pin->GetTagEndPosition();
     int len      = tagEnd - tagStart;
 
+#ifndef MS2_GMS2
     if (pin->IsVerboseParse())
     {
         CharPosInfo pos;
@@ -535,6 +540,7 @@ UPInt PlaceObjectTag::ComputeDataSize(Stream* pin)
         }
         pin->SetPosition(tagStart);
     }
+#endif  // !MS2_GMS2
     return (UPInt)len;
 }
 

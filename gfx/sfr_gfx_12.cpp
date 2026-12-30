@@ -21,6 +21,7 @@
 
 // the exe calls the CRT strcpy_s import thunk (0x14280f246) directly rather than through the import table, so the
 // thunk goes by its own name
+#ifndef MS2_GMS2
 #ifdef MS2_HOOK_DLL
 extern "C" errno_t __cdecl sfr_strcpy_s_thunk(char* dest, rsize_t size, const char* src);
 #else
@@ -28,6 +29,9 @@ extern "C" errno_t __cdecl sfr_strcpy_s_thunk(char* dest, rsize_t size, const ch
 extern "C" errno_t __cdecl __identifier("strcpy_s")(char* dest, rsize_t size, const char* src);
 #define sfr_strcpy_s_thunk __identifier("strcpy_s")
 #endif
+#else   // MS2_GMS2
+#define sfr_strcpy_s_thunk strcpy_s
+#endif  // !MS2_GMS2
 // the full exe resolves the thunk name to the CRT strcpy_s (the real dllimport decl would call [__imp_] and lose 0x142747cf0)
 
 // The exe functions and globals this unit uses but does not define, declared by their FUN_<va> / DAT_<va> names: the

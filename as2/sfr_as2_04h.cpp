@@ -28,6 +28,10 @@
 #include "../include/gfx/as2/as2_refcountcollector.h"
 #include "../include/kernel/sf_arraypaged.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 void FUN_14257dcd0(void* p);  // global in the exe
 
 void FUN_1424a9ed0(void*);   // global, defined in sfr_as3_12
@@ -96,7 +100,7 @@ void* DeleteAs2_142928c70(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -114,7 +118,7 @@ void* DeleteAs2_142928dc0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x98);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x98);
     }
     return p;
 }
@@ -155,7 +159,7 @@ void* DeleteAs2_142928e90(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x40);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x40);
     }
     return p;
 }
@@ -174,7 +178,7 @@ void* DeleteAs2_142929400(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xd0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xd0);
     }
     return p;
 }
@@ -186,7 +190,7 @@ void* DeleteAs2_1429294f0(void* p, unsigned flags)
     reinterpret_cast<AvmDisplayObjBase*>((char*)p+0x30)->AvmDisplayObjBase::~AvmDisplayObjBase();
     static_cast<AvmCharacter*>(p)->AvmCharacter::~AvmCharacter();
     if ((flags & 5) == 5)
-        ::operator delete(p, 0x40);
+        ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x40);
     return p;
 }
 
@@ -195,7 +199,7 @@ void* DeleteAs2_142929590(void* p, unsigned flags)
 {
     static_cast<AvmCharacter*>(p)->AvmCharacter::~AvmCharacter();
     if ((flags & 5) == 5)
-        ::operator delete(p, 0x30);
+        ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x30);
     return p;
 }
 
@@ -204,7 +208,7 @@ void* DeleteAs2_142929600(void* p, unsigned flags)
 {
     static_cast<AvmSprite*>(p)->AvmSprite::~AvmSprite();
     if ((flags & 5) == 5)
-        ::operator delete(p, 0x200);
+        ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x200);
     return p;
 }
 
@@ -217,7 +221,7 @@ void* DeleteAs2_1429296e0(void* p, unsigned flags)
     reinterpret_cast<AvmDisplayObjBase*>((char*)p+0x30)->AvmDisplayObjBase::~AvmDisplayObjBase();
     static_cast<AvmCharacter*>(p)->AvmCharacter::~AvmCharacter();
     if ((flags & 5) == 5)
-        ::operator delete(p, 0x68);
+        ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x68);
     return p;
 }
 
@@ -232,7 +236,7 @@ void* DeleteAs2_14292a0e0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x48);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x48);
     }
     return p;
 }
@@ -246,7 +250,7 @@ void* DeleteAs2_14292b4e0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x78);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x78);
     }
     return p;
 }
@@ -265,7 +269,7 @@ void* DeleteAs2_14292ba00(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x88);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x88);
     }
     return p;
 }

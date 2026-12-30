@@ -28,6 +28,10 @@
 // MS2-RANGE: 0x142509850-0x142509d40 .text$mn
 // MS2-RANGE: 0x142cc92b0-0x142cc92c1 .text$yd
 #define SF_AS3_AVMBUTTON_MODEL
+
+#ifdef MS2_GMS2
+#define MS2_AS3_CALLFRAME_PARAMS   // CallFrame's constructor reads its arguments, not the members (as3_callframe.h)
+#endif  // MS2_GMS2
 #define SF_AS3_SHAPEOBJECT_MODEL   // ShapeObject / AvmBitmap from the SDK MI layout (as3_avm.h)
 #define MS2_AS3_ASSIGN_NOALIAS
 #define MS2_AS3_ADDFRAME_RAISE   // AddFrame's overflow throw inlined to ThrowErrorInternal (as3_callframe.h)
@@ -337,7 +341,11 @@ static __forceinline AvmInteractiveObj* Sfr33ToAvmIntObjInline(InteractiveObject
 // @0x1424f2400
 unsigned AvmDisplayObj::CreateASInstance(bool execute)
 {
+#ifndef MS2_GMS2
     if (!pAS3RawPtr && !pAS3CollectiblePtr && CreateASInstanceNoCtor(execute))
+#else   // MS2_GMS2
+    if (!pAS3RawPtr && !pAS3CollectiblePtr && CreateASInstanceNoCtor())
+#endif  // !MS2_GMS2
         return CallCtor(execute);
     return 0;
 }
@@ -1538,9 +1546,23 @@ struct Sfr17ObjectValue
 // StringDataPtr::GetTrimRight: the view without its last size bytes.
 static inline StringDataPtr Sfr17TrimRight(const StringDataPtr& s, UPInt size)
 {
+#ifndef MS2_GMS2
     size = s.GetSize() < size ? s.GetSize() : size;
     return StringDataPtr(s.ToCStr(), s.GetSize() - size);
+#else   // MS2_GMS2
+    const UPInt trim = Alg::Min<UPInt>(s.GetSize(), size);
+    return StringDataPtr(s.ToCStr(), s.GetSize() - trim);
+#endif  // !MS2_GMS2
 }
+
+#ifdef MS2_GMS2
+// StringDataPtr::GetTrimLeft: the view without its first size bytes.
+static inline StringDataPtr Sfr17TrimLeft(const StringDataPtr& s, UPInt size)
+{
+    const UPInt trim = Alg::Min<UPInt>(s.GetSize(), size);
+    return StringDataPtr(s.ToCStr() + trim, s.GetSize() - trim);
+}
+#endif  // MS2_GMS2
 
 // "Vector.<T>" resolves T and applies it to Vector; any other name is looked up as a global class.
 // MS2-FUNCTIONAL 0x142507be0: the exe re-reads the name size after the empty test and computes the head trim unfolded before the pointer test; same results
@@ -1558,7 +1580,11 @@ Class* VM::GetClass(const StringDataPtr& gname)
             SPInt end = gname.FindLastChar('>');
             if (end > 0)
             {
+#ifndef MS2_GMS2
                 const StringDataPtr subtype_name(Sfr17TrimRight(gname.GetTrimLeft(vecPref.GetSize()), gname.GetSize() - end));
+#else   // MS2_GMS2
+                const StringDataPtr subtype_name(Sfr17TrimRight(Sfr17TrimLeft(gname, vecPref.GetSize()), gname.GetSize() - end));
+#endif  // !MS2_GMS2
                 Class* subtype_class = GetClass(subtype_name);
 
                 if (subtype_class)
@@ -2391,8 +2417,12 @@ struct Sfr18ValueSwap
 static __forceinline bool Sfr33GetSlotValueUnsafe(Scaleform::GFx::AS3::Object& obj, const Scaleform::GFx::ASString& name,
                                                   Scaleform::GFx::AS3::Instances::Namespace& ns, Scaleform::GFx::AS3::Value& value)
 {
+#ifndef MS2_GMS2
     Scaleform::UByte ok;
     return *FUN_14250dd20(&obj, &ok, &name, &ns, &value) != 0;
+#else   // MS2_GMS2
+    return obj.GetProperty(name, ns, value);
+#endif  // !MS2_GMS2
 }
 static __forceinline void Sfr33ExecuteValueUnsafe(Scaleform::GFx::AS3::Object& obj, Scaleform::GFx::AS3::Value& value,
                                                   Scaleform::GFx::AS3::Value& result)
@@ -2537,6 +2567,10 @@ template<> SPtr<GASRefCountBase>& SPtr<GASRefCountBase>::SetPtr(GASRefCountBase*
 template<> SPtr<GASRefCountBase>& SPtr<GASRefCountBase>::operator=(GASRefCountBase* p);
 }}
 }
+
+#ifdef MS2_GMS2
+// MS2_GMS2_BODIES: the image's file held the set's add as well (gms2/map/unitbody*.tsv)
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { namespace AS3 {
 const SlotInfo* FindFixedSlot(VM& vm, const Traits& tr, const Multiname& mn, UPInt& index, Object* obj);
 }}}
@@ -2828,7 +2862,11 @@ void* Sfr33LazyGet80b(void** self);
 }}}
 // The type of the slot si of the traits t as a tracer value (result); the return carries false (first byte) when
 // the slot type is not known yet.
+#ifndef MS2_GMS2
 namespace Scaleform { namespace GFx { namespace AS3 { namespace TR { struct Sfr33TRStateAccess17 { static SF_FORCEINLINE const char* PropType(void* s, char* ret, const void* t, const void* si, AS3::Value& v) { ::new (ret) CheckResult(static_cast<const State*>(s)->GetPropertyType(static_cast<const AS3::Traits*>(t), *static_cast<const SlotInfo*>(si), v)); return ret; } }; } } } }   // TR::State::GetPropertyType (0x14250cf20, private)
+#else   // MS2_GMS2
+namespace Scaleform { namespace GFx { namespace AS3 { namespace TR { struct Sfr33TRStateAccess17 { typedef CheckResult (State::*TypeFn)(const AS3::Traits*, const SlotInfo&, AS3::Value&) const; static constexpr TypeFn SlotType() { return &State::GetPropertyType; } static SF_FORCEINLINE const char* PropType(void* s, char* ret, const void* t, const void* si, AS3::Value& v) { ::new (ret) CheckResult(static_cast<const State*>(s)->GetPropertyType(static_cast<const AS3::Traits*>(t), *static_cast<const SlotInfo*>(si), v)); return ret; } }; } } } }   // TR::State::GetPropertyType (0x14250cf20, private)
+#endif  // !MS2_GMS2
 
 // Tracer: emits the get op (0x66 getproperty, 4 getsuper, ...) of the name mn on a receiver of the traits t and
 // pushes the result type on the state's op stack (+0x38): a class name of a global as its class, a data slot as
@@ -2839,6 +2877,7 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace TR { struct Sfr3
 // it into one push tail. The exe keeps op in r13d and a zero in r12, and the slot index in a frame local where
 // ours reuses a parameter home.
 // @0x1424f8b00
+#ifndef MS2_GMS2
 bool FUN_1424f8b00(void* tr, int op, void* state, const Scaleform::GFx::AS3::Traits* t,
                    const Scaleform::GFx::AS3::Multiname* pmn, int ind)
 {
@@ -2972,6 +3011,136 @@ object_result:
     FUN_14251fb90(self, op, static_cast<UPInt>(static_cast<SPInt>(ind)));
     return true;
 }
+#else   // MS2_GMS2
+// A late name: its name comes from the stack.
+static inline bool Sfr17IsLateName(const Scaleform::GFx::AS3::Multiname& mn)
+{
+    return (static_cast<Scaleform::UInt32>(mn.Kind) & 4) != 0;
+}
+
+static Scaleform::ArrayDH<Scaleform::GFx::AS3::Value>& Sfr17OpStack(void* state);
+
+// The tracer and the state are used through the parameters: copies in locals of their own would free the parameters'
+// stack homes for the two slot indices.
+static SF_FORCEINLINE Scaleform::GFx::AS3::Tracer& Sfr17TracerOf(void* tr)
+{
+    return *static_cast<Scaleform::GFx::AS3::Tracer*>(tr);
+}
+
+// Pushes a value of the Object traits, null or not.
+static SF_FORCEINLINE void Sfr17PushObjectTyped(void* tr, void* state)
+{
+    using namespace Scaleform::GFx::AS3;
+    Sfr17OpStack(state).PushBack(Value(Sfr17TracerOf(tr).GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NullOrNot));
+}
+
+bool FUN_1424f8b00(void* tr, int op, void* state, const Scaleform::GFx::AS3::Traits* t,
+                   const Scaleform::GFx::AS3::Multiname* pmn, int ind)
+{
+    using namespace Scaleform;
+    using namespace Scaleform::GFx::AS3;
+    const Multiname& mn = *pmn;
+    const unsigned kind = static_cast<UInt32>(mn.Kind) & 3;
+    UPInt slot_ind;
+    UPInt data_ind;
+    if (kind == 1 || Sfr17IsLateName(mn) || (kind == 0 && !mn.Obj) || !t)
+        goto object_result;
+    {
+        VM& vm = Sfr17TracerOf(tr).GetVM();
+        slot_ind = 0;
+        if (mn.Name.IsTraits())
+        {
+            Sfr17PushObjectTyped(tr, state);
+            FUN_14251fb90(tr, op, static_cast<UPInt>(static_cast<SPInt>(ind)));
+            return true;
+        }
+        if (!t->IsInterface() && !Sfr17TracerOf(tr).IsPrimitiveType(t))
+        {
+            if (t->IsGlobal() && FUN_1424f8910(tr, state, mn, true, false))
+                return true;
+            const SlotInfo* si = FindFixedSlot(vm, *t, mn, slot_ind, NULL);
+            if (si)
+            {
+                const int bt = si->BindType;
+                if (bt > 10)   // a method slot
+                {
+                    if (!((*reinterpret_cast<const unsigned*>(si) >> 0x1a) & 1) && (bt != SlotInfo::BT_Code || op == 0x66))
+                    {
+                        if (bt == SlotInfo::BT_Code)
+                        {
+                            FUN_14251fb90(tr, 0xb6, static_cast<unsigned>(static_cast<int>(slot_ind) + 1));   // getslot
+                            const AbsoluteIndex ai(si->ValueInd);
+                            const InstanceTraits::Traits& ret = reinterpret_cast<const TR::State*>(state)->GetFunctType(t->GetVT().GetValue(ai));
+                            Sfr17OpStack(state).PushBack(Value(const_cast<InstanceTraits::Traits&>(ret), Sfr17TracerOf(tr).CanBeNull(ret)));
+                            return true;
+                        }
+                        if (Sfr17IsLateName(mn))
+                            FUN_14251f930(tr, 0x29);   // pop
+                        FUN_14251fa10(tr, op == 4 ? 0xb9 : 0x43, static_cast<UPInt>(static_cast<SPInt>(si->ValueInd)), 0);
+                        const AbsoluteIndex ai(si->ValueInd);
+                        const InstanceTraits::Traits& ret = FUN_14250a060(Sfr17TracerOf(tr).GetVM(), t->GetVT().GetValue(ai));
+                        Sfr17OpStack(state).PushBack(Value(const_cast<InstanceTraits::Traits&>(ret), Sfr17TracerOf(tr).CanBeNull(ret)));
+                        return true;
+                    }
+                }
+                else
+                {
+                    {
+                        Value v;
+                        if (!(static_cast<const TR::State*>(state)->*TR::Sfr33TRStateAccess17::SlotType())(t, *si, v))
+                            return false;
+                        Sfr17OpStack(state).PushBack(v);
+                    }
+                    if (Sfr17IsLateName(mn))
+                        FUN_14251f930(tr, 0x29);   // pop
+                    FUN_14251fb90(tr, 0xb6, static_cast<unsigned>(static_cast<int>(slot_ind) + 1));   // getslot
+                    return true;
+                }
+            }
+        }
+
+        data_ind = 0;
+        const SlotInfo* si = FindFixedSlot(Sfr17TracerOf(tr).GetVM(), *t, mn, data_ind, NULL);
+        if (si)
+        {
+            {
+                Value v;
+                if (!(static_cast<const TR::State*>(state)->*TR::Sfr33TRStateAccess17::SlotType())(t, *si, v))
+                    return false;
+                Sfr17OpStack(state).PushBack(v);
+            }
+            FUN_14251fb90(tr, op, static_cast<UPInt>(static_cast<SPInt>(ind)));
+            return true;
+        }
+        const ClassTraits::Traits* ct;
+        if (t == &vm.TraitsVector_int->GetInstanceTraits())
+            ct = &vm.GetClassTraitsSInt();
+        else if (t == &vm.TraitsVector_uint->GetInstanceTraits())
+            ct = &vm.GetClassTraitsUInt();
+        else if (t == &vm.TraitsVector_double->GetInstanceTraits())
+            ct = &vm.GetClassTraitsNumber();
+        else if (t == &vm.TraitsVector_String->GetInstanceTraits())
+            ct = &vm.GetClassTraitsString();
+        else
+        {
+            if (t->GetTraitsType() != Traits_Vector_object || !t->IsInstanceTraits())
+                goto object_result;
+            // the element class behind the vector's class traits
+            ct = *reinterpret_cast<ClassTraits::Traits* const*>(reinterpret_cast<const UByte*>(&t->GetConstructor().GetTraits()) + 0xc8);
+        }
+        const InstanceTraits::Traits* const et = &ct->GetInstanceTraits();
+        if (!et)
+            goto object_result;
+        Sfr17OpStack(state).PushBack(Value(const_cast<InstanceTraits::Traits&>(*et), Sfr17TracerOf(tr).CanBeNull(*et)));
+        FUN_14251fb90(tr, op, static_cast<UPInt>(static_cast<SPInt>(ind)));
+        return true;
+    }
+object_result:
+    Sfr17PushObjectTyped(tr, state);
+    FUN_14251fb90(tr, op, static_cast<UPInt>(static_cast<SPInt>(ind)));
+    return true;
+}
+#endif  // !MS2_GMS2
 
 namespace Scaleform { namespace GFx { namespace AS3 { void FUN_142501e80(void* state, void* propRef, void* multiname, void* stypeOut, void* scopeIndexOut); }}}   // State::FindProp
 
@@ -3014,7 +3183,11 @@ static SF_FORCEINLINE bool Sfr33TrPropTag(Scaleform::UPInt p, unsigned bit)
 static SF_FORCEINLINE bool Sfr33TrPropFound(const Scaleform::GFx::AS3::PropRef& prop)
 {
     const Scaleform::UPInt p = reinterpret_cast<Scaleform::UPInt>(prop.pValue);
+#ifndef MS2_GMS2
     return !(prop.This.IsUndefined() || p == 1 || (Sfr33TrPropTag(p, 2) && (p & ~Scaleform::UPInt(2)) == 0));
+#else   // MS2_GMS2
+    return !(prop.This.IsUndefined() || p == 1 || ((static_cast<Scaleform::UByte>(p >> 1) & 1) != 0 && (p & ~Scaleform::UPInt(2)) == 0));
+#endif  // !MS2_GMS2
 }
 
 // Tracer::GetValueTraits as the exe inlines it: re-reads the VM through the tracer at each use.
@@ -3049,6 +3222,34 @@ static SF_FORCEINLINE bool Sfr33TrMnRunTime(Scaleform::UInt32 kw)
     return ns == 1 || (late & 1) != 0;
 }
 
+
+#ifdef MS2_GMS2
+// Emits the constant v; false when it has no push form of its own.
+static SF_FORCEINLINE bool Sfr33TrEmitConst(Scaleform::GFx::AS3::Tracer* self, const Scaleform::GFx::AS3::Value& v)
+{
+    switch (static_cast<unsigned>(v.GetKind()))
+    {
+    case 0:
+        FUN_14251f930(self, 0x21);   // pushundefined
+        return true;
+    case 1:
+        FUN_14251f930(self, v.AsBool() ? 0x26 : 0x27);   // pushtrue / pushfalse
+        return true;
+    case 4:
+        if (!v.IsNaN())
+            return false;
+        FUN_14251f930(self, 0x28);   // pushnan
+        return true;
+    case 0xc:
+        return FUN_1424f86d0(self, v, false);
+    case 0xd:
+        return FUN_1424f86d0(self, v, false);
+    default:
+        return false;
+    }
+}
+
+#endif  // MS2_GMS2
 struct Sfr33TrSlotEntry { Scaleform::GFx::ASStringNode* Name; Scaleform::UByte Rest[0x38]; };
 
 // The slot's name lives in a parent's table.
@@ -3085,7 +3286,11 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
     Multiname mn(*reinterpret_cast<VMAbcFile*>(file), amn);
     UPInt scope_ind = 0;
     int stype;
+#ifndef MS2_GMS2
     if (Sfr33TrMnRunTime(*reinterpret_cast<const UInt32*>(&mn)))
+#else   // MS2_GMS2
+    if ((mn.Kind & 3) == 1 || (static_cast<UByte>(static_cast<UInt32>(mn.Kind) >> 2) & 1) != 0)
+#endif  // !MS2_GMS2
         return false;
     PropRef prop;
     FUN_142501e80(state, &prop, &mn, &stype, &scope_ind);
@@ -3145,13 +3350,25 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
                 FUN_14251fb90(self, 0xb6, static_cast<unsigned>(slot_ind + 1));   // getslot
                 if (gp)
                 {
+
+#ifdef MS2_GMS2
+                    {
+#endif  // MS2_GMS2
                     Value type;
+#ifndef MS2_GMS2
                     char ok;
                     if (!*TR::Sfr33TRStateAccess17::PropType(state, &ok, tr, si, type))
+#else   // MS2_GMS2
+                    if (!(static_cast<const TR::State*>(state)->*TR::Sfr33TRStateAccess17::SlotType())(tr, *si, type))
+#endif  // !MS2_GMS2
                         return false;
                     if (altered)
                         type.SetArtificialClass();
                     Sfr17OpStack(state).PushBack(type);
+
+#ifdef MS2_GMS2
+                    }
+#endif  // MS2_GMS2
                     return true;
                 }
             }
@@ -3171,8 +3388,13 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
                     if (static_cast<unsigned>(_this.GetKind()) - 0xc <= 3 && obj == *reinterpret_cast<Object* const*>(reinterpret_cast<const UByte*>(&self->GetVM()) + 0x298))
                     {
                         const Slots& slots = *tr;
+#ifndef MS2_GMS2
                         const bool inherited = Sfr33TrSlotInherited(slots, slot_ind);
                         const GFx::ASString name(inherited ? slots.Parent->GetSlotNameNode(AbsoluteIndex(slot_ind))
+#else   // MS2_GMS2
+                        const AbsoluteIndex index(slot_ind);
+                        const GFx::ASString name(index < slots.FirstOwnSlotNum ? slots.Parent->GetSlotNameNode(index)
+#endif  // !MS2_GMS2
                                                       : reinterpret_cast<const Sfr33TrSlotEntry*>(slots.VArray.GetDataPtr())[static_cast<UPInt>(static_cast<UInt32>(slot_ind)) - slots.FirstOwnSlotNum].Name);
                         int e = 1;
                         if (!(name == "undefined"))
@@ -3188,8 +3410,12 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
                     {
                         {
                             Value type;
+#ifndef MS2_GMS2
                             char ok;
                             if (!*TR::Sfr33TRStateAccess17::PropType(state, &ok, Sfr33TracerTraitsOf(self, prop.This, prop.This.GetObject()), si, type))
+#else   // MS2_GMS2
+                            if (!(static_cast<const TR::State*>(state)->*TR::Sfr33TRStateAccess17::SlotType())(Sfr33TracerTraitsOf(self, prop.This, prop.This.GetObject()), *si, type))
+#endif  // !MS2_GMS2
                                 return false;
                             if (altered)
                                 type.SetArtificialClass();
@@ -3203,12 +3429,19 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
             else
             {
                 const Value& value = prop.This;
+#ifndef MS2_GMS2
                 bool rc = true;
                 switch (static_cast<unsigned>(value.GetKind()))
                 {
                 case 8:
                 case 9:
+#else   // MS2_GMS2
+                bool rc;
+                if (static_cast<unsigned>(value.GetKind()) - 8 <= 1)
+                {
+#endif  // !MS2_GMS2
                     FUN_14251fb90(self, 0xb6, static_cast<unsigned>(slot_ind + 1));   // getslot
+#ifndef MS2_GMS2
                     break;
                 case 0:
                     FUN_14251f930(self, 0x21);   // pushundefined
@@ -3226,8 +3459,16 @@ bool FUN_1424f7cc0(Scaleform::UPInt tracer, void* state, int idx, bool get_prop,
                     rc = FUN_1424f86d0(self, value, false);
                     break;
                 default:
+#else   // MS2_GMS2
+                    rc = true;
+                }
+                else
+                    rc = Sfr33TrEmitConst(self, value);
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
                     return false;
                 }
+#endif  // !MS2_GMS2
                 if (rc)
                     Sfr17OpStack(state).PushBack(value);
                 return rc;
@@ -3363,6 +3604,15 @@ static __forceinline Scaleform::GFx::AS3::ClassTraits::Traits* Sfr17Resolve2CT(S
     return ctr;
 }
 
+
+#ifdef MS2_GMS2
+static __forceinline bool Sfr17IsQNameR(const Scaleform::GFx::AS3::Multiname& mn)
+{
+    const Scaleform::UInt8 kind = mn.Kind & 3;
+    return kind == 0 || kind == 1;
+}
+
+#endif  // MS2_GMS2
 // The class traits for mn as seen from the scope traits t (SDK FindFixedTraits(vm, t, mn, appDomain)).
 // MS2-FUNCTIONAL 0x142501310: raw namespace-set and VM offsets. The frame (push r14, 0x80), the if/else layout and the
 // 32-bit slot index now match the exe, but cl hoists the FindSlotValues call that both branches start with above the
@@ -3373,31 +3623,55 @@ void* FUN_142501310(Scaleform::GFx::AS3::VM& vm, void* scope, const Scaleform::G
     using namespace Scaleform;
     using namespace Scaleform::GFx;
     using namespace Scaleform::GFx::AS3;
+#ifndef MS2_GMS2
     const Traits& t = *static_cast<const Traits*>(scope);
+#else   // MS2_GMS2
+#define t (*static_cast<const Traits*>(scope))
+#endif  // !MS2_GMS2
     const AS3::Value& vn = mn.Name;
     const UByte* sm = *reinterpret_cast<UByte* const*>(*reinterpret_cast<UByte* const*>(reinterpret_cast<UByte*>(&vm) + 0x10) + 0x1e8);
     ASString name(reinterpret_cast<ASStringNode*>(const_cast<UByte*>(sm) + 0x40));
     if (!vn.Convert2String(name))
         return NULL;
     const ClassTraits::Traits* result = NULL;
+#ifndef MS2_GMS2
     if (Sfr17IsQNameFI(mn))
+#else   // MS2_GMS2
+    if (Sfr17IsQNameR(mn))
+#endif  // !MS2_GMS2
     {
         UPInt index = 0;
         const Instances::Namespace& ns = *reinterpret_cast<const Instances::Namespace*>(mn.Obj.GetPtr());
         const SlotInfo* si = Sfr17FindFixedSlotInl(t, name, ns, index);
         if (si)
             result = Sfr33SlotDataType(si, *reinterpret_cast<VM* const*>(reinterpret_cast<const UByte*>(&t) + 0x78));
+
+#ifdef MS2_GMS2
+        return const_cast<ClassTraits::Traits*>(result);
+#endif  // MS2_GMS2
     }
     else
     {
         const ClassTraits::Traits* ctr = NULL;
+#ifndef MS2_GMS2
         const UByte* obj = reinterpret_cast<const UByte*>(mn.Obj.GetPtr());
+#else   // MS2_GMS2
+        const ArrayLH<SPtr<Instances::Namespace> >& nss = reinterpret_cast<const NamespaceSet*>(mn.Obj.GetPtr())->GetNamespaces();
+#endif  // !MS2_GMS2
         const UInt32* values = t.FindSlotValues(name);
+#ifndef MS2_GMS2
         const UPInt size = *reinterpret_cast<const UPInt*>(obj + 0x28);
+#else   // MS2_GMS2
+        const UPInt size = nss.GetSize();
+#endif  // !MS2_GMS2
         for (UPInt i = 0; i < size; ++i)
         {
+#ifndef MS2_GMS2
             const Instances::Namespace& ns =
                 **reinterpret_cast<Instances::Namespace* const*>(*reinterpret_cast<const UPInt*>(obj + 0x20) + i * 8);
+#else   // MS2_GMS2
+            const Instances::Namespace& ns = *nss[i];
+#endif  // !MS2_GMS2
             if (values != NULL)
             {
                 const Abc::NamespaceKind kind = ns.GetKind();
@@ -3436,6 +3710,10 @@ void* FUN_142501310(Scaleform::GFx::AS3::VM& vm, void* scope, const Scaleform::G
         result = ctr;
     }
     return const_cast<ClassTraits::Traits*>(result);
+
+#ifdef MS2_GMS2
+#undef t
+#endif  // MS2_GMS2
 }
 
 namespace Scaleform { namespace GFx { namespace AS3 {
@@ -5109,7 +5387,11 @@ static SF_FORCEINLINE VM& Sfr17TrGetVM(UPInt tracer)
 }
 // Tracer::GetValueTraits(v, false) (0x14250ff00) as the exe inlines it here.
 // The exe reads v's flags word once, before the call, for both the kind and the with test that follows.
+#ifndef MS2_GMS2
 static SF_FORCEINLINE const Traits* Sfr17TrGetValueTraits(UPInt tracer, const Value& v, UInt32 vflags)
+#else   // MS2_GMS2
+static SF_FORCEINLINE const Traits* Sfr17TrGetValueTraits(UPInt tracer, const Value& v)
+#endif  // !MS2_GMS2
 {
     const Traits* result = NULL;
     switch (v.GetKind())
@@ -5149,10 +5431,18 @@ void FUN_142501e80(void* state, void* propRef, void* multiname, void* stypeOut, 
     {
         scope_index = i - 1;
         const Value& v = reinterpret_cast<const Value*>(st[0xb])[scope_index];
+#ifndef MS2_GMS2
         const UInt32 vflags = *reinterpret_cast<const UInt32*>(&v);
         const Traits* tr = Sfr17TrGetValueTraits(st[0], v, vflags);
+#else   // MS2_GMS2
+        const Traits* tr = Sfr17TrGetValueTraits(st[0], v);
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
         if (static_cast<UByte>(vflags >> 8) & 1)
+#else   // MS2_GMS2
+        if (v.GetWith())
+#endif  // !MS2_GMS2
             return;
 
         if (tr && !tr->IsGlobal())
@@ -5531,6 +5821,25 @@ bool Sfr33GetClassValue(VM& vm, const StringDataPtr& gname, Value& result)
 // The out-of-line Value::Assign/AssignUnsafe copies for functions and namespaces (sfr_as3_03 defines them).
 struct ValueAssignCopies
 {
+
+#ifdef MS2_GMS2
+    // Value::Assign(const ASString&) as the image's operator= (0x1424e0d40) expands it.
+    static SF_INLINE void AssignString17(Value& to, const ASString& v)
+    {
+        to.Release();
+        if (v.GetNode() == v.GetNode()->GetManager()->GetNullStringNode())
+        {
+            to.value = (ASStringNode*)NULL;
+            to.SetKind(Value::kObject);
+        }
+        else
+        {
+            to.SetKind(Value::kString);
+            to.value = v.GetNode();
+            to.AddRefString();
+        }
+    }
+#endif  // MS2_GMS2
     static void AssignFunction(Value& v, Instances::Function* p);          // 0x1424052a0
     static void AssignUnsafeFunction(Value& v, Instances::Function* p);    // 0x1424053f0
     static void AssignUnsafeNamespace(Value& v, Instances::Namespace* p);  // 0x142405420
@@ -6154,26 +6463,73 @@ Value VMAbcFile::GetDetailValue(const Abc::ValueDetail& d)
 }}}
 
 // Value::operator=(const ASString&), out of line in the exe (defined in sfr_as3_19).
+#ifndef MS2_GMS2
 Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v, const Scaleform::GFx::ASString& str);
+#else   // MS2_GMS2
+inline SF_NOINLINE Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v, const Scaleform::GFx::ASString& str) { Scaleform::GFx::AS3::ValueAssignCopies::AssignString17(v, str); return v; }
+#endif  // !MS2_GMS2
 
 namespace Scaleform { namespace GFx { namespace AS3 {
+
+#ifdef MS2_GMS2
+inline __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
+{
+    const UPInt q = reinterpret_cast<UPInt>(v->GetGASRefCountBase());
+    mn->Name.Assign(*reinterpret_cast<const ASString*>(q + 0x38));
+    if (mn->Name.GetKind() == Value::kString)
+    {
+        ASString name(mn->Name.AsString());
+        if (name.GetSize() != 0 && name.GetBuffer()[0] == '*')
+            mn->Name.Assign(name.GetManager()->CreateEmptyString());
+    }
+    mn->Obj = reinterpret_cast<GASRefCountBase*>(*reinterpret_cast<UPInt*>(q + 0x40));
+    *reinterpret_cast<UInt32*>(mn) &= 0xfffffff9;
+}
+#endif  // MS2_GMS2
 // Multiname::PostProcessName(false) (0x14251cef0, sfr_as3_18), as the exe inlines it into DeleteMember.
 static __forceinline void Sfr17PostProcessName(Multiname& mn)
 {
     if (!mn.Name.IsString())
         return;
+#ifndef MS2_GMS2
     ASString n = mn.Name.AsString();
     if (n.GetSize() == 0)
+#else   // MS2_GMS2
+    const ASString n = mn.Name.AsString();
+    if (n.IsEmpty())
+#endif  // !MS2_GMS2
         return;
+#ifndef MS2_GMS2
     if (n[0] == '*')
         FUN_1424e0d40(mn.Name, ASString(n.GetManager()->GetEmptyStringNode()));
     else if (n[0] == '@')
+#else   // MS2_GMS2
+    ASStringManager* const sm = n.GetManager();
+    switch (n[0])
+#endif  // !MS2_GMS2
     {
+
+#ifdef MS2_GMS2
+    case '@':
+#endif  // MS2_GMS2
         mn.Kind = static_cast<Abc::MultinameKind>(mn.Kind | 8);
         if (n.GetSize() == 2 && n[1] == '*')
+#ifndef MS2_GMS2
             FUN_1424e0d40(mn.Name, ASString(n.GetManager()->GetEmptyStringNode()));
+#else   // MS2_GMS2
+            FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+#endif  // !MS2_GMS2
         else
             FUN_1424e0d40(mn.Name, ASString(n.SubstringNode(1, n.GetSize())));
+
+#ifdef MS2_GMS2
+        break;
+    case '*':
+        FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+        break;
+    default:
+        break;
+#endif  // MS2_GMS2
     }
 }
 
@@ -6449,9 +6805,17 @@ static __forceinline void Sfr17ExecuteThunk(VM& vm, const ThunkInfo& thunk, cons
 static __forceinline void Sfr17AddSlotFrame(VM& vm, const Value& func, const Value& m, UPInt ind, const Value& _this,
                                              Value& result, unsigned argc, const Value* argv, bool result_on_stack)
 {
+
+#ifdef MS2_GMS2
+    const SPInt method_ind = m.GetMethodInd();
+#endif  // MS2_GMS2
     const Traits& ot = m.GetTraits();
     VMAbcFile& file = *ot.GetFilePtr();
+#ifndef MS2_GMS2
     const SInt32 mbi_ind = file.GetAbcFile().Methods.Info[m.GetMethodInd()]->MethodBodyInfoInd;
+#else   // MS2_GMS2
+    const SInt32 mbi_ind = file.GetAbcFile().Methods.Info[method_ind]->MethodBodyInfoInd;
+#endif  // !MS2_GMS2
     vm.AddFrame(func, file, mbi_ind, _this, argc, argv, false, ot.InitScope, ot, ot.GetVT().Names[ind]);
     if (!result_on_stack)
         Sfr33ExecuteAndPop(vm, result);
@@ -6462,6 +6826,7 @@ static __forceinline void Sfr17AddSlotFrame(VM& vm, const Value& func, const Val
 // result_on_stack the result goes onto the operand stack. Anything else is a TypeError (#1006).
 // MS2-FUNCTIONAL 0x1424fef00: 32 bytes long; the exe shares the kThunk call with the VTableInd thunk, ours does not
 // @0x1424fef00
+#ifndef MS2_GMS2
 void VM::ExecuteInternalUnsafe(const Value& func, const Value& _this, Value& result, unsigned argc, const Value* argv,
                                bool result_on_stack)
 {
@@ -6548,6 +6913,87 @@ void VM::ExecuteInternalUnsafe(const Value& func, const Value& _this, Value& res
         break;
     }
 }
+#else   // MS2_GMS2
+void VM::ExecuteInternalUnsafe(const Value& func, const Value& _this, Value& result, unsigned argc, const Value* argv,
+                               bool result_on_stack)
+{
+    Scaleform::SIMD::PrefetchObj(&func);
+    Scaleform::SIMD::PrefetchObj(&_this);
+    switch (func.GetKind())
+    {
+    case Value::kFunction:
+        if (result_on_stack)
+            const_cast<Instances::Function&>(func.AsFunction()).Execute(_this, argc, argv, false);
+        else
+            const_cast<Instances::Function&>(func.AsFunction()).ExecuteUnsafe(_this, result, argc, argv);
+        break;
+    case Value::kObject:
+    case Value::kClass:
+        if (Object* obj = func.GetObject())
+        {
+            obj->Call(_this, result, argc, argv);
+            if (!IsException() && result_on_stack)
+                Sfr33PushResult(*this, result);
+            break;
+        }
+        goto non_function;
+    case Value::kThunk:
+        Scaleform::SIMD::PrefetchObj(&func.AsThunk());
+        Sfr17ExecuteThunk(*this, func.AsThunk(), _this, result, argc, argv, result_on_stack);
+        break;
+    case Value::kThunkFunction:
+        const_cast<Instances::ThunkFunction&>(func.AsThunkFunction()).ExecuteUnsafe(_this, result, argc, argv);
+        if (!IsException() && result_on_stack)
+            Sfr33PushResult(*this, result);
+        break;
+    case Value::kThunkClosure:
+    {
+        const ThunkInfo* thunk = &func.AsThunk();
+        Scaleform::SIMD::PrefetchObj(thunk);
+        const Value closure(func.GetClosure(), Value::InlineObj);
+        Sfr17ExecuteThunk(*this, *thunk, closure, result, argc, argv, result_on_stack);
+        break;
+    }
+    case Value::kVTableInd:
+    {
+        const VTable& vt = func.GetTraits().GetVT();
+        const UPInt ind = static_cast<UInt32>(func.GetVTableInd());
+        const Value& m = vt.VTMethods[ind];
+        Scaleform::SIMD::PrefetchObj(&m);
+        if (m.GetKind() == Value::kMethodInd)
+        {
+            Sfr17AddSlotFrame(*this, func, m, ind, _this, result, argc, argv, result_on_stack);
+            break;
+        }
+        const ThunkInfo* thunk = &m.AsThunk();
+        Scaleform::SIMD::PrefetchObj(thunk);
+        Sfr17ExecuteThunk(*this, *thunk, _this, result, argc, argv, result_on_stack);
+        break;
+    }
+    case Value::kVTableIndClosure:
+    {
+        const VTable& vt = func.GetClosure()->GetTraits().GetVT();
+        const UPInt ind = static_cast<UInt32>(func.GetVTableInd());
+        const Value& m = vt.VTMethods[ind];
+        Scaleform::SIMD::PrefetchObj(&m);
+        const Value closure(func.GetClosure(), Value::InlineObj);
+        if (m.GetKind() == Value::kMethodInd)
+        {
+            Sfr17AddSlotFrame(*this, func, m, ind, closure, result, argc, argv, result_on_stack);
+            break;
+        }
+        const ThunkInfo* thunk = &m.AsThunk();
+        Scaleform::SIMD::PrefetchObj(thunk);
+        Sfr17ExecuteThunk(*this, *thunk, closure, result, argc, argv, result_on_stack);
+        break;
+    }
+    default:
+    non_function:
+        Sfr17ThrowError(*this, VM::Error(VM::eCallOfNonFunctionError, *this, func), fl::TypeErrorCI);
+        break;
+    }
+}
+#endif  // !MS2_GMS2
 
 // Value(Object*) as the exe inlines it on a non-null object (no null test); released by ~Value.
 struct Sfr17ObjValue
@@ -6653,8 +7099,14 @@ void FUN_142500260(Scaleform::UPInt vmp, unsigned int ind, Scaleform::UPInt trai
     const Traits& tr = *reinterpret_cast<const Traits*>(traits);
     const Value& _this = *static_cast<const Value*>(value);
     const Value* argv = static_cast<const Value*>(args);
+#ifndef MS2_GMS2
     const Scaleform::UPInt uind = ind;
     const Value& m = tr.GetVT().VTMethods[uind];
+#else   // MS2_GMS2
+    const VTable& vt = tr.GetVT();
+    const Scaleform::UPInt uind = ind;
+    const Value& m = vt.VTMethods[uind];
+#endif  // !MS2_GMS2
     Scaleform::SIMD::PrefetchObj(&m);
     if (m.GetKind() == Value::kMethodInd)
     {
@@ -6671,6 +7123,7 @@ void FUN_142500260(Scaleform::UPInt vmp, unsigned int ind, Scaleform::UPInt trai
         const ThunkInfo& thunk = m.AsThunk();
         Scaleform::SIMD::PrefetchObj(&thunk);
         Value result;
+#ifndef MS2_GMS2
         const unsigned maxArgs = thunk.GetMaxArgNum();
         if (maxArgs != 0x3ff && (argc > maxArgs || argc < thunk.GetMinArgNum()))
         {
@@ -6683,6 +7136,9 @@ void FUN_142500260(Scaleform::UPInt vmp, unsigned int ind, Scaleform::UPInt trai
             if (!vm.IsException())
                 Sfr33PushResult(vm, result);
         }
+#else   // MS2_GMS2
+        Sfr17ExecuteThunk(vm, thunk, _this, result, argc, argv, true);
+#endif  // !MS2_GMS2
     }
 }
 
@@ -7032,8 +7488,14 @@ void MovieRoot::GenerateMouseEvents(unsigned mouseIndex)
     UInt8    checkCount = pAVM->ExtensionsEnabled ? 16 : 1;
     unsigned changeMask = ms.GetPrevButtonsState() ^ ms.GetButtonsState();
 
+#ifndef MS2_GMS2
     GFx::InteractiveObject* topmostEntitySafe =
         (TopmostEntity) ? TopmostEntity.GetPtr() : static_cast<GFx::InteractiveObject*>(pStage);
+#else   // MS2_GMS2
+    GFx::InteractiveObject* topmostEntitySafe = TopmostEntity.GetPtr();
+    if (!topmostEntitySafe)
+        topmostEntitySafe = static_cast<GFx::InteractiveObject*>(pStage);
+#endif  // !MS2_GMS2
 
     if (ms.GetPrevButtonsState() & GFx::MouseState::MouseButton_Left)
     {
@@ -7160,7 +7622,12 @@ void MovieRoot::GenerateMouseEvents(unsigned mouseIndex)
                         dci.PrevClickTime = 0;
                     else
                         dci.PrevClickTime = tm;
+#ifndef MS2_GMS2
                     dci.PrevPosition = ms.GetLastPosition();
+#else   // MS2_GMS2
+                    const Render::PointF lastPosition = ms.GetLastPosition();
+                    dci.PrevPosition = lastPosition;
+#endif  // !MS2_GMS2
                 }
                 ms.SetMouseButtonDownEntity(buttonIdx, NULL);
             }
@@ -7449,6 +7916,35 @@ struct Sfr17PathMultiname
     Abc::MultinameKind      Kind;
     SPtr<GASRefCountBase>   Obj;
     Value                   Name;
+
+#ifdef MS2_GMS2
+    // PostProcessName, expanded at both places.
+    __forceinline void PostProcessName(bool isAttr)
+    {
+        if (!Name.IsString())
+            return;
+        const ASString n = Name.AsString();
+        if (n.IsEmpty())
+            return;
+        ASStringManager* sm = n.GetManager();
+        switch (n[0])
+        {
+        case '@':
+            if (!isAttr)
+            {
+                Kind = static_cast<Abc::MultinameKind>(Kind | 8);
+                if (n.GetSize() == 2 && n[1] == '*')
+                    FUN_1424e0d40(Name, ASString(sm->GetEmptyStringNode()));
+                else
+                    FUN_1424e0d40(Name, ASString(n.SubstringNode(1, n.GetSize())));
+            }
+            break;
+        case '*':
+            FUN_1424e0d40(Name, ASString(sm->GetEmptyStringNode()));
+            break;
+        }
+    }
+#endif  // MS2_GMS2
     __forceinline Sfr17PathMultiname(Instances::Namespace& ns, const Value& name)
         : Kind(static_cast<Abc::MultinameKind>(0))
         , Obj(&ns)
@@ -7461,12 +7957,16 @@ struct Sfr17PathMultiname
             {
                 const UPInt q = reinterpret_cast<UPInt>(name.GetGASRefCountBase());
                 FUN_1424e0d40(Name, *reinterpret_cast<const ASString*>(q + 0x38));
+#ifndef MS2_GMS2
                 if (Name.IsString())
                 {
                     ASString n = Name.AsString();
                     if (n.GetSize() != 0 && n[0] == '*')
                         FUN_1424e0d40(Name, ASString(n.GetManager()->GetEmptyStringNode()));
                 }
+#else   // MS2_GMS2
+                PostProcessName(true);
+#endif  // !MS2_GMS2
                 // SPtr::SetPtr, inlined
                 GASRefCountBase* p = reinterpret_cast<GASRefCountBase*>(*reinterpret_cast<UPInt*>(q + 0x40));
                 GASRefCountBase*& raw = Obj.GetRawRef();
@@ -7488,6 +7988,7 @@ struct Sfr17PathMultiname
             }
         }
         Name.AssignUnsafe(name);
+#ifndef MS2_GMS2
         // PostProcessName(false); the three renames share one assignment
         if (!Name.IsString())
             return;
@@ -7508,12 +8009,38 @@ struct Sfr17PathMultiname
         else
             return;
         FUN_1424e0d40(Name, ASString(node));
+#else   // MS2_GMS2
+        PostProcessName(false);
+#endif  // !MS2_GMS2
     }
     Multiname& Get() { return *reinterpret_cast<Multiname*>(this); }
     const Multiname& Get() const { return *reinterpret_cast<const Multiname*>(this); }
+
+#ifdef MS2_GMS2
+};
+// The name of one path token; released by the class's own destructor.
+struct Sfr17PathMnBox
+{
+    union { Sfr17PathMultiname Name; };
+    __forceinline Sfr17PathMnBox(Instances::Namespace& ns, const Value& name) : Name(ns, name) {}
+    __forceinline ~Sfr17PathMnBox() { Name.Get().~Multiname(); }
+    const Multiname& Get() const { return Name.Get(); }
+#endif  // MS2_GMS2
 };
 }}} // namespace Scaleform::GFx::AS3
 
+
+#ifdef MS2_GMS2
+// The AVM part of a container, NULL for none.
+static __forceinline Scaleform::GFx::AS3::AvmDisplayObjContainer* Sfr17ToAvmContainer(Scaleform::GFx::DisplayObjectBase* p)
+{
+    using namespace Scaleform::GFx::AS3;
+    if (!p)
+        return NULL;
+    return static_cast<AvmDisplayObjContainer*>(p->GetAvmObjImpl()->ToAvmDispContainerBase());
+}
+
+#endif  // MS2_GMS2
 // MovieRoot::GetASVariableAtPath: the value at the dotted path ppathToVar. A global object property of that name
 // comes first; otherwise the path is walked from the stage, or from root1 under a "_root", "_level0" or "root"
 // prefix, one property (else named display child) per token. A token in the middle that is not an object is logged
@@ -7530,25 +8057,50 @@ bool FUN_142506000(const Scaleform::GFx::AS3::MovieRoot* proot, Scaleform::GFx::
     MovieRoot* root = const_cast<MovieRoot*>(proot);
     root->CheckAvm();
     pval->SetUndefined();
+#ifndef MS2_GMS2
     VM& vm = *root->pAVM;
+#endif  // !MS2_GMS2
     GFx::InteractiveObject* pmain = root->GetMovieImpl()->pMainMovie;
     AvmDisplayObjContainer* pstage =
+#ifndef MS2_GMS2
         pmain ? AvmDisplayObjContainer::FromBase(pmain->GetAvmObjImpl()->ToAvmDispContainerBase()) : NULL;
+#else   // MS2_GMS2
+        Sfr17ToAvmContainer(pmain);
+#endif  // !MS2_GMS2
     Value resolvedVal;
     Sfr17ValueInline::Assign(resolvedVal, Value(pstage->GetAS3Obj(), Value::InlineObj));
 
     // a global first
+#ifndef MS2_GMS2
     const Multiname gname(vm, StringDataPtr(ppathToVar));
+#else   // MS2_GMS2
+    const Multiname gname(*root->pAVM, StringDataPtr(ppathToVar));
+#endif  // !MS2_GMS2
     PropRef globalProp;
+#ifndef MS2_GMS2
     Sfr33FindGOProperty(globalProp, vm, *reinterpret_cast<const ArrayLH<Instances::fl::GlobalObject*>*>(&vm.GlobalObjects),
                         gname, FUN_14250d760(vm, gname));
+#else   // MS2_GMS2
+    const auto ptraits = FUN_14250d760(*root->pAVM, gname);
+    Sfr33FindGOProperty(globalProp, *root->pAVM, *reinterpret_cast<const ArrayLH<Instances::fl::GlobalObject*>*>(&root->pAVM->GlobalObjects),
+                        gname, ptraits);
+#endif  // !MS2_GMS2
     if (Sfr33PropFound(globalProp))
     {
         Value v;
+#ifndef MS2_GMS2
         if (!Sfr17GetSlotValueUnsafe(globalProp, vm, v))
             return false;
         Sfr18ValueSwap::Swap(*pval, v);
         return true;
+#else   // MS2_GMS2
+        if (Sfr17GetSlotValueUnsafe(globalProp, *root->pAVM, v))
+        {
+            Sfr18ValueSwap::Swap(*pval, v);
+            return true;
+        }
+        return false;
+#endif  // !MS2_GMS2
     }
 
     // the known prefixes: all but "stage" start from root1
@@ -7584,16 +8136,29 @@ bool FUN_142506000(const Scaleform::GFx::AS3::MovieRoot* proot, Scaleform::GFx::
     Sfr33PathTokenizer pt(ppath);
     while (pt.HasToken())
     {
+#ifndef MS2_GMS2
         const StringDataPtr& token = pt.NextToken();
+#else   // MS2_GMS2
+        const StringDataPtr token = pt.NextToken();
+#endif  // !MS2_GMS2
         GFx::ASString propName = root->BuiltinsMgr.CreateString(token.ToCStr(), token.GetSize());
+#ifndef MS2_GMS2
         const Sfr17PathMultiname prop(vm.GetPublicNamespace(), Value(propName, Value::InlineStr));
+#else   // MS2_GMS2
+        const Sfr17PathMnBox prop(root->pAVM->GetPublicNamespace(), Value(propName, Value::InlineStr));
+#endif  // !MS2_GMS2
         Value subVal;
         Object* pobj = resolvedVal.GetObject();
         if (!pobj)
         {
             pval->SetUndefined();
+#ifndef MS2_GMS2
             if (vm.IsException())
                 vm.OutputAndIgnoreException();
+#else   // MS2_GMS2
+            if (root->pAVM->IsException())
+                root->pAVM->OutputAndIgnoreException();
+#endif  // !MS2_GMS2
             return false;
         }
         if (!pobj->GetProperty(prop.Get(), subVal))
@@ -7605,24 +8170,44 @@ bool FUN_142506000(const Scaleform::GFx::AS3::MovieRoot* proot, Scaleform::GFx::
                 tr.IsInstanceTraits())
             {
                 GFx::DisplayObject* pdo = static_cast<Instances::fl_display::DisplayObject*>(pobj)->pDispObj;
+#ifndef MS2_GMS2
                 AvmDisplayObjContainer* pcurr = pdo->IsDisplayObjContainer()
                     ? AvmDisplayObjContainer::FromBase(pdo->GetAvmObjImpl()->ToAvmDispContainerBase()) : NULL;
+#else   // MS2_GMS2
+                AvmDisplayObjContainer* pcurr = Sfr17ToAvmContainer(pdo->IsDisplayObjContainer() ? pdo : NULL);
+#endif  // !MS2_GMS2
                 Instances::fl_display::DisplayObject* pchild = pcurr->GetAS3ChildByName(propName);
                 if (!pchild)
                 {
+#ifndef MS2_GMS2
                     if (vm.IsException())
                         vm.OutputAndIgnoreException();
+#else   // MS2_GMS2
+                    if (root->pAVM->IsException())
+                        root->pAVM->OutputAndIgnoreException();
+#endif  // !MS2_GMS2
                     return false;
                 }
                 subVal = Value(pchild, Value::InlineObj);
             }
         }
         resolvedVal = subVal;
+#ifndef MS2_GMS2
         if (pt.HasToken() && !resolvedVal.IsObject())
+#else   // MS2_GMS2
+        if (!pt.HasToken())
+            break;
+        if (!resolvedVal.IsObject())
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             if (Log* plog = root->GetMovieImpl()->GetLog().GetPtr())
+#else   // MS2_GMS2
+            if (Log* plog = root->GetMovieImpl()->GetStateBag()->GetLog().GetPtr())
+#endif  // !MS2_GMS2
             {
                 StringBuffer s(Memory::GetGlobalHeap());
+#ifndef MS2_GMS2
                 MsgFormat f((MsgFormat::Sink(s)));
                 f.Parse("Token '{0}' in path '{1}' was not resolved to a valid Object! This may be caused by a property "
                         "that is not of Object type, or by using reserved words/properties for MovieClip names in the "
@@ -7630,6 +8215,13 @@ bool FUN_142506000(const Scaleform::GFx::AS3::MovieRoot* proot, Scaleform::GFx::
                 f.FormatD1(token);
                 f.FormatD1(ppathToVar);
                 f.FinishFormatD();
+#else   // MS2_GMS2
+                Format(MsgFormat::Sink(s),
+                       "Token '{0}' in path '{1}' was not resolved to a valid Object! This may be caused by a property "
+                       "that is not of Object type, or by using reserved words/properties for MovieClip names in the "
+                       "display tree.",
+                       token, ppathToVar);
+#endif  // !MS2_GMS2
                 plog->LogError(s.ToCStr());
             }
             resolvedVal.SetNull();

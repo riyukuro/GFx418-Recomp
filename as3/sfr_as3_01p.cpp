@@ -6,6 +6,10 @@
 
 #include "ms2/scaleform/include/gfx/as3/as3_obj.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS3 {
 
 // The compiler emits ??_GInstance only next to the Instance vftable (the ctor/dtor units sfr_as3_15/16), so it is
@@ -21,7 +25,7 @@ void* InstanceScalarDeletingDtor(Instance* self, unsigned flags)
         if (!(flags & 4))
             Instance::operator delete(self);
         else
-            ::operator delete(self, 0x38);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(self, 0x38);
     }
     return self;
 }

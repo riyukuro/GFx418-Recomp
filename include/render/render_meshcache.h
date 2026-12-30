@@ -159,7 +159,12 @@ public:
 
     bool Equals(const StrideArray<MeshBase*>& meshes) const
     {
+#ifndef MS2_GMS2
         if (MeshCount != (unsigned)meshes.GetSize())
+#else   // MS2_GMS2
+        const unsigned count = (unsigned)meshes.GetSize();
+        if (MeshCount != count)
+#endif  // !MS2_GMS2
             return false;
         for (unsigned i = 0; i < MeshCount; ++i)
             if (pMeshes[i] != meshes[i])

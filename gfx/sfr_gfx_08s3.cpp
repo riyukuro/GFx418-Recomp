@@ -299,6 +299,7 @@ void MorphCharacterDef::ReadMorphFillStyle(LoadProcess* p, TagType tagType, Fill
 
         // The 32768-twip gradient square onto the unit square, as for a plain fill.
         Render::Matrix2F gradientMatrix1, gradientMatrix2;
+#ifndef MS2_GMS2
         gradientMatrix1.AppendScaling(1.0f / 32768.0f);
         gradientMatrix1.Tx() += 0.5f;
         gradientMatrix2.AppendScaling(1.0f / 32768.0f);
@@ -312,6 +313,21 @@ void MorphCharacterDef::ReadMorphFillStyle(LoadProcess* p, TagType tagType, Fill
         {
             gradientMatrix1.Ty() = 0.5f;
             gradientMatrix2.Ty() = 0.5f;
+#else   // MS2_GMS2
+        if (type == 0x10)
+        {
+            gradientMatrix1.AppendScaling(1.0f / 32768.0f);
+            gradientMatrix1.AppendTranslation(0.5f, 0.0f);
+            gradientMatrix2.AppendScaling(1.0f / 32768.0f);
+            gradientMatrix2.AppendTranslation(0.5f, 0.0f);
+        }
+        else
+        {
+            gradientMatrix1.AppendScaling(1.0f / 32768.0f);
+            gradientMatrix1.AppendTranslation(0.5f, 0.5f);
+            gradientMatrix2.AppendScaling(1.0f / 32768.0f);
+            gradientMatrix2.AppendTranslation(0.5f, 0.5f);
+#endif  // !MS2_GMS2
         }
         gradientMatrix1.Prepend(matrix1.GetInverse());
         gradientMatrix2.Prepend(matrix2.GetInverse());
@@ -330,16 +346,24 @@ void MorphCharacterDef::ReadMorphFillStyle(LoadProcess* p, TagType tagType, Fill
         Render::GradientType gradType;
         switch (type)
         {
+#ifndef MS2_GMS2
         case 0x10: gradType = Render::GradientLinear; break;
         case 0x12: gradType = Render::GradientRadial; break;
         case 0x13: gradType = Render::GradientFocalPoint; break;
         default:   gradType = Render::GradientLinear; break;
+#else   // MS2_GMS2
+        default:
+        case 0x10: gradType = Render::GradientLinear; break;
+        case 0x12: gradType = Render::GradientRadial; break;
+        case 0x13: gradType = Render::GradientFocalPoint; break;
+#endif  // !MS2_GMS2
         }
         fs1.pFill->pGradient = *SF_NEW Render::GradientData(gradType, (UInt16)spec, linearRGB);
         fs2.pFill->pGradient = *SF_NEW Render::GradientData(gradType, (UInt16)spec, linearRGB);
 
         for (unsigned i = 0; i < spec; i++)
         {
+#ifndef MS2_GMS2
             UByte         ratio1 = p->ReadU8();
             Render::Color color1;
             p->ReadRgbaTag(&color1, tagType);
@@ -351,6 +375,18 @@ void MorphCharacterDef::ReadMorphFillStyle(LoadProcess* p, TagType tagType, Fill
             p->ReadRgbaTag(&color2, tagType);
             fs2.pFill->pGradient->At(i).ColorV = color2;
             fs2.pFill->pGradient->At(i).Ratio  = ratio2;
+#else   // MS2_GMS2
+            Render::Color color;
+            UByte         ratio = p->ReadU8();
+            p->ReadRgbaTag(&color, tagType);
+            fs1.pFill->pGradient->At(i).ColorV = color;
+            fs1.pFill->pGradient->At(i).Ratio  = ratio;
+
+            ratio = p->ReadU8();
+            p->ReadRgbaTag(&color, tagType);
+            fs2.pFill->pGradient->At(i).ColorV = color;
+            fs2.pFill->pGradient->At(i).Ratio  = ratio;
+#endif  // !MS2_GMS2
         }
         in->LogParse("morph fsr: numGradients = %d\n", spec);
 
@@ -400,7 +436,11 @@ void MorphCharacterDef::ReadMorphFillStyle(LoadProcess* p, TagType tagType, Fill
         }
         else
         {
+#ifndef MS2_GMS2
             fs2.Color = fs1.Color = 0xFFA7DD39;
+#else   // MS2_GMS2
+            fs1.Color = fs2.Color = 0xFFA7DD39;
+#endif  // !MS2_GMS2
             if (handle.IsIndex())
             {
                 fs1.pFill->BindIndex = handle.GetBindIndex();

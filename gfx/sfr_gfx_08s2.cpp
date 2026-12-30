@@ -14,6 +14,10 @@
 // MS2-RANGE: 0x14265c730-0x14265d007 .text$mn
 // MS2-RANGE: 0x14265d210-0x14265d69a .text$mn
 // MS2-RANGE: 0x14265d900-0x14265da79 .text$mn
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA
+#endif  // MS2_GMS2
 #include "../include/gfx/gfx_imageresource.h"
 #include "../include/gfx/gfx_loadproc.h"
 #include "../include/gfx/gfx_moviedef.h"

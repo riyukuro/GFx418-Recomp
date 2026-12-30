@@ -308,8 +308,12 @@ float FocalRadialGradient::Calculate(float x, float y) const
 {
     float dx = x - FocusX;
     float dy = y - FocusY;
+#ifndef MS2_GMS2
     float d2 = dx * FocusY - dy * FocusX;
     float d3 = Radius2 * (dx * dx + dy * dy) - d2 * d2;
+#else   // MS2_GMS2
+    float d3 = Radius2 * (dx * dx + dy * dy) - (dx * FocusY - dy * FocusX) * (dx * FocusY - dy * FocusX);
+#endif  // !MS2_GMS2
     return (dx * FocusX + dy * FocusY + sqrtf((float)fabs(d3))) * Multiplier;
 }
 

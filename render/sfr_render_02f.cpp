@@ -427,8 +427,7 @@ public:
 #ifdef MS2_GMS2
     Image* CreateTextureOnlyImage(const ImageCreateArgs& args);
 
-    // Unlike IsDecodeOnlyImageCompatible: a missing manager, or one that cannot map as asked, also gives the
-    // memory image when mapping was asked for.
+    // Unlike IsDecodeOnlyImageCompatible, asking for mapping never gives the memory image.
     bool NeedsMemoryImage(const ImageCreateArgs& args) const
     {
         if (args.pManager)
@@ -438,10 +437,10 @@ public:
             {
                 if (caps & ImageUse_NoDataLoss)
                     return false;
-                if (args.Use & ImageUse_Map_Mask)
-                    return false;
             }
         }
+        if (args.Use & ImageUse_Map_Mask)
+            return false;
         return true;
     }
 #endif  // MS2_GMS2
@@ -494,7 +493,8 @@ Image* PNGFileImageSource::CreateCompatibleImage(const ImageCreateArgs& args)
 
 #ifdef MS2_GMS2
 // ImageSource::CreateCompatibleImage without the decode step: only a texture made at once is returned. Where the
-// library version decodes into a raw image, this one makes the raw image, drops it and returns 0.
+// library version decodes into a raw image, this one asks the base class, which has no decode step: the raw image is
+// made, dropped, and 0 comes back.
 Image* PNGFileImageSource::CreateTextureOnlyImage(const ImageCreateArgs& args)
 {
     ImageFormat      format     = (args.Format == Image_None) ? GetFormat() : args.Format;
@@ -534,6 +534,8 @@ Image* PNGFileImageSource::CreateTextureOnlyImage(const ImageCreateArgs& args)
     {
         ImageData rawData;
         rawImage->GetImageData(&rawData);
+        if (ImageSource::Decode(&rawData))
+            return rawImage;
         rawImage->Release();
     }
     return 0;

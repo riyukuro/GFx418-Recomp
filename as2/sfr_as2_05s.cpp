@@ -90,7 +90,9 @@ bool AvmCharacter::ExecuteEvent(const EventId& id)
     Ptr<InteractiveObject> thisPtr(GetDispObj());
     Environment*           env = GetASEnvironment();
     Ptr<InteractiveObject> targetPtr(env->GetTarget());
+#ifndef MS2_GMS2
     int handlerFoundCnt = 0;
+#endif  // !MS2_GMS2
 
     if (id.Id == EventId::Event_KeyDown || id.Id == EventId::Event_KeyUp)
     {
@@ -99,6 +101,10 @@ bool AvmCharacter::ExecuteEvent(const EventId& id)
             proot->GetKeyboardState(id.KeyboardIndex)->UpdateListeners(id);
     }
 
+
+#ifdef MS2_GMS2
+    int handlerFoundCnt = 0;
+#endif  // MS2_GMS2
     Value method;
 
     if (HasClipEventHandler(id) && id.RollOverCnt == 0)
@@ -107,8 +113,14 @@ bool AvmCharacter::ExecuteEvent(const EventId& id)
         ++handlerFoundCnt;
     }
 
+#ifndef MS2_GMS2
     ASString methodName(env->GetBuiltin(EventId_GetFunctionNameBuiltinType(id)));
     if (methodName.GetSize() > 0 && GetMemberRaw(env->GetSC(), methodName, &method))
+#else   // MS2_GMS2
+    ASStringContext* psc = env->GetSC();
+    ASString methodName(psc->GetBuiltin(EventId_GetFunctionNameBuiltinType(id)));
+    if (methodName.GetSize() > 0 && GetMemberRaw(psc, methodName, &method))
+#endif  // !MS2_GMS2
     {
         if (method.IsProperty())
         {

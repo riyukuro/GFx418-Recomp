@@ -20,6 +20,7 @@ CStringW FUN_14016a730(const char* sz, int nCodePage);    // a multi-byte text a
 
 using namespace Scaleform;
 
+#ifndef MS2_GMS2
 // This unit is built without optimisation, so its copies of the Log / RefCount base classes differ from the shared
 // optimised COMDATs of the same names elsewhere in the exe. Stand-in chain with its own mangled names, same layout.
 class Unk_RefCountImpl : public RefCountImplCore
@@ -46,6 +47,11 @@ public:
     virtual ~Unk_GfxLogBase() {}
     virtual void LogMessageVarg(LogMessageId messageId, const char* fmt, va_list argList);
 };
+#else   // MS2_GMS2
+// Here the unit is optimised like every other one and derives from the library's log directly: its destructor takes the
+// log out of the global pointer.
+typedef Log Unk_GfxLogBase;
+#endif  // !MS2_GMS2
 
 // The game's GFx log: LogMessageVarg (vftable slot 1) formats the message and writes it to the game log.
 class GFxLogger : public Unk_GfxLogBase

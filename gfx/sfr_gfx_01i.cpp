@@ -109,7 +109,11 @@ class AutoTabSortFunctor
 public:
     // Rows are 20 twips high: two characters whose tops, bottoms or centers are that close are on one row and go
     // left to right; otherwise the higher one comes first.
+#ifndef MS2_GMS2
     bool operator()(const InteractiveObject* a, const InteractiveObject* b) const
+#else   // MS2_GMS2
+    bool operator()(InteractiveObject* a, InteractiveObject* b) const
+#endif  // !MS2_GMS2
     {
         Render::Matrix2F ma;
         a->GetLevelMatrix(&ma);
@@ -117,11 +121,19 @@ public:
         b->GetLevelMatrix(&mb);
         RectF ra = ma.EncloseTransform(a->GetFocusRect());
         RectF rb = mb.EncloseTransform(b->GetFocusRect());
+#ifndef MS2_GMS2
         float cxa = (ra.x1 + ra.x2) * 0.5f, cya = (ra.y1 + ra.y2) * 0.5f;
         float cxb = (rb.x1 + rb.x2) * 0.5f, cyb = (rb.y1 + rb.y2) * 0.5f;
         if (Alg::Abs(ra.y1 - rb.y1) <= 20 || Alg::Abs(ra.y2 - rb.y2) <= 20 || Alg::Abs(cya - cyb) <= 20)
             return cxa < cxb;
         return cya < cyb;
+#else   // MS2_GMS2
+        PointF ca = ra.Center();
+        PointF cb = rb.Center();
+        if (Alg::Abs(ra.y1 - rb.y1) <= 20 || Alg::Abs(ra.y2 - rb.y2) <= 20 || Alg::Abs(ca.y - cb.y) <= 20)
+            return ca.x < cb.x;
+        return ca.y < cb.y;
+#endif  // !MS2_GMS2
     }
 };
 // The sorts take the comparers by value from these (the exe loads them from .data).
@@ -985,9 +997,14 @@ void MovieImpl::UpdateFocusRectRenderNodes()
     {
         FocusGroupDescr& focusGroup = FocusGroups[i];
         Ptr<InteractiveObject> curFocused = focusGroup.LastFocused;
+#ifndef MS2_GMS2
         if (!curFocused || !focusGroup.FocusRectShown || !curFocused->IsFocusRectEnabled())
             continue;
 
+#else   // MS2_GMS2
+        if (curFocused && focusGroup.FocusRectShown && curFocused->IsFocusRectEnabled())
+        {
+#endif  // !MS2_GMS2
         Render::RectF focusLocalRect = curFocused->GetFocusRect();
         if (focusLocalRect.IsNull())
             return;
@@ -1049,6 +1066,10 @@ void MovieImpl::UpdateFocusRectRenderNodes()
         shapeNode->SetShape(meshProv);
         FocusRectContainerNode->Insert(FocusRectContainerNode->GetSize(), shapeNode);
         focusGroup.FocusRectNode = shapeNode;
+
+#ifdef MS2_GMS2
+        }
+#endif  // MS2_GMS2
     }
     FocusRectChanged = false;
 }
@@ -1339,8 +1360,15 @@ unsigned MovieImpl::HandleEvent(const Event& event)
         const SetFocusEvent& fevent = static_cast<const SetFocusEvent&>(event);
         for (unsigned i = 0; i < 4; ++i)
         {
+#ifndef MS2_GMS2
             if (fevent.KeysStates[i].States != 0)
                 SetToggleKeys(GetKeyboardState(i), fevent.KeysStates[i]);
+#else   // MS2_GMS2
+            const KeyModifiers& mods = fevent.KeysStates[i];
+            KeyboardState*      pstate = &KeyboardStates[i];
+            if (mods.States != 0)
+                SetToggleKeys((i >= 4) ? NULL : pstate, mods);
+#endif  // !MS2_GMS2
         }
         OnMovieFocus(true);
         return HE_Handled;
@@ -3320,8 +3348,13 @@ InteractiveObject* MovieImpl::GetTopMostEntity(const Render::PointF& mousePos, u
     InteractiveObject* ptopMouseCharacter = NULL;
 
     // The 3D hit tests map the mouse through the view and projection: the position in -1..1 of the visible frame.
+#ifndef MS2_GMS2
     float w = VisibleFrameRect.x2 - VisibleFrameRect.x1;
     float h = VisibleFrameRect.y2 - VisibleFrameRect.y1;
+#else   // MS2_GMS2
+    float w = VisibleFrameRect.Width();
+    float h = VisibleFrameRect.Height();
+#endif  // !MS2_GMS2
     float nsx = 2.f * ((mousePos.x - ViewOffsetX * 20.f) / w) - 1.f;
     float nsy = 2.f * ((mousePos.y - ViewOffsetY * 20.f) / h) - 1.f;
     ScreenToWorld.SetNormalizedScreenCoords(nsx, nsy);
@@ -3412,6 +3445,7 @@ void MovieImpl::UpdateViewport()
                     VisibleFrameRect.x1 = SnapToPixel(frameWidth / 2 - width / 2);
                     VisibleFrameRect.y1 = SnapToPixel(frameHeight / 2 - height / 2);
                     break;
+#ifndef MS2_GMS2
                 case Align_TopCenter:
                     VisibleFrameRect.y1 = 0;
                     VisibleFrameRect.x1 = SnapToPixel(frameWidth / 2 - width / 2);
@@ -3443,10 +3477,48 @@ void MovieImpl::UpdateViewport()
                 case Align_BottomRight:
                     VisibleFrameRect.x1 = frameWidth - width;
                     VisibleFrameRect.y1 = frameHeight - height;
+#else   // MS2_GMS2
+                case Align_TopLeft:
+                    VisibleFrameRect.x1 = 0;
+                    VisibleFrameRect.y1 = 0;
+                    break;
+                case Align_TopCenter:
+                    VisibleFrameRect.x1 = SnapToPixel(frameWidth / 2 - width / 2);
+                    VisibleFrameRect.y1 = 0;
+                    break;
+                case Align_TopRight:
+                    VisibleFrameRect.x1 = frameWidth - width;
+                    VisibleFrameRect.y1 = 0;
+                    break;
+                case Align_BottomLeft:
+                    VisibleFrameRect.x1 = 0;
+                    VisibleFrameRect.y1 = frameHeight - height;
+                    break;
+                case Align_BottomCenter:
+                    VisibleFrameRect.x1 = SnapToPixel(frameWidth / 2 - width / 2);
+                    VisibleFrameRect.y1 = frameHeight - height;
+                    break;
+                case Align_BottomRight:
+                    VisibleFrameRect.x1 = frameWidth - width;
+                    VisibleFrameRect.y1 = frameHeight - height;
+                    break;
+                case Align_CenterLeft:
+                    VisibleFrameRect.x1 = 0;
+                    VisibleFrameRect.y1 = SnapToPixel(frameHeight / 2 - height / 2);
+                    break;
+                case Align_CenterRight:
+                    VisibleFrameRect.x1 = frameWidth - width;
+                    VisibleFrameRect.y1 = SnapToPixel(frameHeight / 2 - height / 2);
+#endif  // !MS2_GMS2
                     break;
                 }
+#ifndef MS2_GMS2
                 VisibleFrameRect.x2 = width + VisibleFrameRect.x1;
                 VisibleFrameRect.y2 = height + VisibleFrameRect.y1;
+#else   // MS2_GMS2
+                VisibleFrameRect.SetWidth(width);
+                VisibleFrameRect.SetHeight(height);
+#endif  // !MS2_GMS2
                 ViewOffsetX = Render::TwipsToPixels(VisibleFrameRect.x1);
                 ViewOffsetY = Render::TwipsToPixels(VisibleFrameRect.y1);
                 ViewScaleX  = mViewport.Scale * mViewport.AspectRatio;
@@ -3460,14 +3532,24 @@ void MovieImpl::UpdateViewport()
                 // The whole stage (show all) or the whole viewport (no border), the stage's aspect kept: the other
                 // dimension is centered.
                 float viewWidthAR = viewWidth * mViewport.AspectRatio;
+#ifndef MS2_GMS2
                 if ((ViewScaleMode == SM_ShowAll && viewHeight / frameHeight > viewWidthAR / frameWidth) ||
+#else   // MS2_GMS2
+                if ((ViewScaleMode == SM_ShowAll && viewWidthAR / frameWidth < viewHeight / frameHeight) ||
+#endif  // !MS2_GMS2
                     (ViewScaleMode == SM_NoBorder && viewWidthAR / frameWidth > viewHeight / frameHeight))
                 {
                     float visibleHeight = frameWidth * viewHeight / viewWidthAR;
                     VisibleFrameRect.x1 = 0;
+#ifndef MS2_GMS2
                     VisibleFrameRect.x2 = frameWidth + VisibleFrameRect.x1;
                     VisibleFrameRect.y1 = frameHeight / 2 - visibleHeight / 2;
                     VisibleFrameRect.y2 = visibleHeight + VisibleFrameRect.y1;
+#else   // MS2_GMS2
+                    VisibleFrameRect.y1 = frameHeight / 2 - visibleHeight / 2;
+                    VisibleFrameRect.SetWidth(frameWidth);
+                    VisibleFrameRect.SetHeight(visibleHeight);
+#endif  // !MS2_GMS2
                     ViewOffsetX = 0;
                     ViewOffsetY = Render::TwipsToPixels(VisibleFrameRect.y1);
                     ViewScaleX  = viewWidth ? (frameWidth / viewWidth) : 0.0f;
@@ -3478,8 +3560,13 @@ void MovieImpl::UpdateViewport()
                     float visibleWidth = viewWidthAR * frameHeight / viewHeight;
                     VisibleFrameRect.y1 = 0;
                     VisibleFrameRect.x1 = frameWidth / 2 - visibleWidth / 2;
+#ifndef MS2_GMS2
                     VisibleFrameRect.x2 = VisibleFrameRect.x1 + visibleWidth;
                     VisibleFrameRect.y2 = frameHeight + VisibleFrameRect.y1;
+#else   // MS2_GMS2
+                    VisibleFrameRect.SetWidth(visibleWidth);
+                    VisibleFrameRect.SetHeight(frameHeight);
+#endif  // !MS2_GMS2
                     ViewOffsetX = Render::TwipsToPixels(VisibleFrameRect.x1);
                     ViewOffsetY = 0;
                     ViewScaleY  = viewHeight ? (frameHeight / viewHeight) : 0.0f;
@@ -3492,8 +3579,13 @@ void MovieImpl::UpdateViewport()
             // The stage stretched over the viewport.
             VisibleFrameRect.x1 = 0;
             VisibleFrameRect.y1 = 0;
+#ifndef MS2_GMS2
             VisibleFrameRect.x2 = frameWidth + VisibleFrameRect.x1;
             VisibleFrameRect.y2 = frameHeight + VisibleFrameRect.y1;
+#else   // MS2_GMS2
+            VisibleFrameRect.SetWidth(frameWidth);
+            VisibleFrameRect.SetHeight(frameHeight);
+#endif  // !MS2_GMS2
             ViewOffsetX = 0;
             ViewOffsetY = 0;
             ViewScaleX  = viewWidth ? (VisibleFrameRect.Width() / viewWidth) : 0.0f;
@@ -4046,7 +4138,11 @@ float MovieImpl::Advance(float deltaT, unsigned frameCatchUpCount, bool capture)
             }
         }
         for (UPInt i = 0; i < finished.GetSize(); ++i)
+#ifndef MS2_GMS2
             RemoveVideoProvider(finished[i]);
+#else   // MS2_GMS2
+            VideoProviders.Remove(finished[i]);
+#endif  // !MS2_GMS2
     }
 
     if (pSoundRenderer)
@@ -4093,7 +4189,11 @@ float MovieImpl::Advance(float deltaT, unsigned frameCatchUpCount, bool capture)
                 }
             }
             for (UPInt i = 0; i < finished.GetSize(); ++i)
+#ifndef MS2_GMS2
                 RemoveVideoProvider(finished[i]);
+#else   // MS2_GMS2
+                VideoProviders.Remove(finished[i]);
+#endif  // !MS2_GMS2
         }
 
             AsRootSlots(pASMovieRoot)->DoActions();

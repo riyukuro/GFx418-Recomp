@@ -153,15 +153,29 @@ StaticTextCharacter::StaticTextCharacter(StaticTextDef* pdef, MovieDefImpl* pbin
             // the snapshot selection needs.
             Double fontScale = prec->TextHeight / 1024;
             offset.y -= prec->TextHeight;
+#ifndef MS2_GMS2
             offset.x += -r.x1;
             offset.y += -r.y1;
+#else   // MS2_GMS2
+            const float dx = -r.x1;
+            const float dy = -r.y1;
+            offset.x += dx;
+            offset.y += dy;
+#endif  // !MS2_GMS2
             pline->SetBaseLineOffset(prec->TextHeight);
             lineHeight = float(prec->TextHeight + pfont->GetFont()->GetDescent() * fontScale);
         }
         else
         {
+#ifndef MS2_GMS2
             offset.x += -r.x1;
             offset.y += -r.y1;
+#else   // MS2_GMS2
+            const float dx = -r.x1;
+            const float dy = -r.y1;
+            offset.x += dx;
+            offset.y += dy;
+#endif  // !MS2_GMS2
             lineHeight = 0;
         }
         pline->SetOffset(RoundTwips(offset.x), RoundTwips(offset.y));
@@ -188,8 +202,13 @@ StaticTextCharacter::StaticTextCharacter(StaticTextDef* pdef, MovieDefImpl* pbin
         {
             pline->SetDimensions(Alg::Max(0, advance), Alg::IRound(lineHeight));
             pline->SetTextLength(glyphsCount);
+#ifndef MS2_GMS2
             r.ExpandToPoint(Render::PointF(float(pline->GetOffsetX() + pline->GetWidth()),
                                            float(pline->GetOffsetY() + pline->GetHeight())));
+#else   // MS2_GMS2
+            r.ExpandToPoint(float(pline->GetOffsetX() + pline->GetWidth()),
+                            float(pline->GetOffsetY() + pline->GetHeight()));
+#endif  // !MS2_GMS2
         }
     }
     TextGlyphRecords.SetVisibleRect(r);
@@ -233,6 +252,7 @@ void StaticTextSnapshotData::Add(StaticTextCharacter* pstChar)
         else if (bfirst)
             xoffset = lineXOffset;
         LineBuffer::GlyphIterator glyphIt = line.Begin();
+#ifndef MS2_GMS2
         Render::Font*             pfont   = glyphIt.GetFont();
         if (pfont)
         {
@@ -247,6 +267,22 @@ void StaticTextSnapshotData::Add(StaticTextCharacter* pstChar)
             }
             bfirst = false;
         }
+#else   // MS2_GMS2
+        Render::Text::FontHandle* pfontHandle = glyphIt.GetFontHandle();
+        Render::Font*             pfont;
+        if (!pfontHandle || !(pfont = pfontHandle->GetFont()))
+            continue;
+        for (; !glyphIt.IsFinished(); ++glyphIt)
+        {
+            LineBuffer::GlyphEntry& glyph = glyphIt.GetGlyph();
+            int                     ucs2  = pfont->GetCharValue(glyph.GetIndex());
+            if (ucs2 == -1)
+                continue;
+            cRef.CharCount++;
+            SnapshotString.AppendChar(ucs2);
+        }
+        bfirst = false;
+#endif  // !MS2_GMS2
     }
 
     StaticTextCharRefs.PushBack(cRef);

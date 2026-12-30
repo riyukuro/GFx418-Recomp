@@ -134,12 +134,30 @@ public:
     UInt16      Flags;
 };
 
+#ifndef MS2_GMS2
 const EntryData* Entry::GetReadOnlyDataBase() const
 {
     EntryPage* page  = (EntryPage*)((UPInt)this & ~(UPInt)0xFFF);
     unsigned   index = unsigned(this - &page->Entries[0]);
     return page->pSnapshotPage->pData[index];
 }
+#else   // MS2_GMS2
+// Page and index of an entry, found from its address (as in render_context.h).
+class EntryRef
+{
+    EntryPage* pPage;
+    unsigned   Index;
+
+public:
+    inline EntryRef(const Entry* entry)
+    {
+        pPage = (EntryPage*)((UPInt)entry & ~(UPInt)0xFFF);
+        Index = unsigned(entry - &pPage->Entries[0]);
+    }
+    inline EntryData* GetData() const { return (EntryData*)pPage->pSnapshotPage->pData[Index]; }
+};
+const EntryData* Entry::GetReadOnlyDataBase() const { return EntryRef(this).GetData(); }
+#endif  // !MS2_GMS2
 
 // The advance-thread side of a render context: the heap the node data comes from and the entry factory.
 class Context

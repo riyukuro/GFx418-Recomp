@@ -1676,7 +1676,12 @@ void GlyphCache::copyAndTransformShape(VectorGlyphShape* glyphShape, const Shape
             if (path.Count > 2)
             {
                 const VertexBasic& v1 = vp->GetVertex(path.Start);
+#ifndef MS2_GMS2
                 glyphShape->pShape->StartPath(&dstPos, (np == 0) ? Shape_NewLayer : Shape_NewPath, 1, 0, 0, v1.x, v1.y);
+#else   // MS2_GMS2
+                const ShapePathType newPath = (np == 0) ? Shape_NewLayer : Shape_NewPath;
+                glyphShape->pShape->StartPath(&dstPos, newPath, 1, 0, 0, v1.x, v1.y);
+#endif  // !MS2_GMS2
                 for (j = 1; j < path.Count; ++j)
                 {
                     const VertexBasic& v2 = vp->GetVertex(path.Start + j);

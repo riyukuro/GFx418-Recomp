@@ -365,10 +365,17 @@ uint criAdxDec_DecodeHeader(cri_u8, uint, longlong);
 uint criAdxDec_DecodeHeaderEx(cri_u8, cri_u4, longlong);
 void DCT_Isse2Init();
 void DCT_Isse2Trans(V16 *, V16 *, int);
+#ifndef MS2_GMS2
 longlong FUN_14006b0d0(longlong);
 longlong FUN_140073c80(longlong);
 longlong FUN_14007ba60(longlong);
 longlong FUN_140083350(longlong);
+#else   // MS2_GMS2
+int FUN_14006b0d0(longlong);
+int FUN_140073c80(longlong);
+int FUN_14007ba60(longlong);
+int FUN_140083350(longlong);
+#endif  // !MS2_GMS2
 void m2vsl_DecSliceOne(longlong, cri_u8, cri_u4 *);
 void * m2vsl_DuplicateObj(void *, int);
 void M2VSL_DecPicture(longlong, cri_u8);
@@ -431,11 +438,20 @@ void DCT_AcIdctDouble(void *, void *);
 void DCT_AcFdctShort(longlong, cri_u2 *);
 void DCT_AcIdctShort(longlong, cri_u2 *);
 void FUN_140095b20();
+#ifndef MS2_GMS2
 uint FUN_140095b40(longlong, uint *);
 uint FUN_14009a3d0(longlong, uint *);
 uint FUN_14009ec40(longlong, uint *);
 uint FUN_1400a3920(longlong, uint *);
 uint FUN_1400a8ad0(longlong, uint *);
+#else   // MS2_GMS2
+struct cri07_m1v;
+uint FUN_140095b40(cri07_m1v *, uint *);
+uint FUN_14009a3d0(cri07_m1v *, uint *);
+uint FUN_14009ec40(cri07_m1v *, uint *);
+uint FUN_1400a3920(cri07_m1v *, uint *);
+uint FUN_1400a8ad0(cri07_m1v *, uint *);
+#endif  // !MS2_GMS2
 uint FUN_1400adc50(longlong, uint *);
 void MPVABDEC_Init();
 void svm_lock(uint);
@@ -1723,9 +1739,31 @@ void mpvumct_IncreMbadr(longlong arg1)
   return;
 }
 
+
+#ifdef MS2_GMS2
+// The motion compensation part of a decoder (at 0x1448): the source and destination of the six 8x8 blocks, the picture
+// that is written and the function selection.
+struct cri07_pic { byte* Cb; byte* Cr; byte* Y; short ChromaPitch; short LumaPitch; };
+struct cri07_blk { byte* Src; byte* Dst; };
+struct cri07_mc {
+  longlong Unknown0[2];
+  longlong Ref[2];       // 0x10, 0x18: the two reference pictures
+  cri07_blk Block[6];    // 0x20
+  char Unknown80[0x1f0 - 0x80];
+  longlong RefPic[2][4]; // 0x1f0, 0x210
+  char Unknown230[0x268 - 0x230];
+  cri07_pic Pic;         // 0x268
+  char Unknown288[0x304 - 0x288];
+  char Vector[2][0x24];  // 0x304, 0x328
+  char Unknown34c[0x360 - 0x34c];
+  uint Func;             // 0x360
+};
+__forceinline cri07_mc* cri07_Mc(longlong ply) { return (cri07_mc*)((char*)ply + 0x1448); }
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140068990
 void MPVUMCT_Intra(longlong arg1)
+#ifndef MS2_GMS2
 {
   longlong l_v1;
   int local_res[2];  // mpvumct_CalcOfs writes the chroma and luma offsets as one int pair
@@ -1744,6 +1782,22 @@ void MPVUMCT_Intra(longlong arg1)
   mpvumct_OutputIntra6blk((short *)arg1,(int *)((char *)arg1 + 0x1468),*(cri_u8 *)((char *)arg1 + 0x12f8));
   return;
 }
+#else   // MS2_GMS2
+{
+  int ofs[2];  // of the chroma and the luma block
+  cri07_pic* pic = &cri07_Mc(arg1)->Pic;
+  cri07_blk* blk = cri07_Mc(arg1)->Block;
+  mpvumct_CalcOfs(arg1, (longlong)&cri07_Mc(arg1)->Pic, ofs);
+  int pitch = pic->LumaPitch;
+  blk[0].Dst = pic->Cb + ofs[0];
+  blk[1].Dst = pic->Cr + ofs[0];
+  blk[2].Dst = pic->Y + ofs[1];
+  blk[3].Dst = blk[2].Dst + 1;
+  blk[4].Dst = blk[2].Dst + pitch;
+  blk[5].Dst = blk[4].Dst + 1;
+  mpvumct_OutputIntra6blk((short*)arg1, (int*)blk, *(cri_u8*)((char*)arg1 + 0x12f8));
+}
+#endif  // !MS2_GMS2
 
 // @0x140068a40
 void mpvumct_OneReadMb(longlong arg1, longlong arg2, int *arg3, longlong *arg4, longlong arg5)
@@ -1877,6 +1931,7 @@ void MPVUMCT_BpicSkipped(longlong arg1, int arg2)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140068db0
 void FUN_140068db0(longlong arg1)
+#ifndef MS2_GMS2
 {
   longlong l_v1;
   int local_res[2];  // mpvumct_CalcOfs writes the chroma and luma offsets as one int pair
@@ -1896,10 +1951,26 @@ void FUN_140068db0(longlong arg1)
   FUN_140068590((longlong *)((char *)arg1 + 0x1448),arg1 + 0x1468,*(cri_u4 *)((char *)arg1 + 0x17a8));
   return;
 }
+#else   // MS2_GMS2
+{
+  int ofs[2];  // of the chroma and the luma block
+  cri07_mc* mc = cri07_Mc(arg1);
+  mpvumct_OneReadMb(arg1, mc->Ref[0], ofs, cri07_Mc(arg1)->RefPic[0], (longlong)cri07_Mc(arg1)->Vector[0]);
+  cri07_blk* blk = cri07_Mc(arg1)->Block;
+  blk[0].Dst = mc->Pic.Cb + ofs[0];
+  blk[1].Dst = mc->Pic.Cr + ofs[0];
+  blk[2].Dst = mc->Pic.Y + ofs[1];
+  blk[3].Dst = blk[2].Dst + 1;
+  blk[4].Dst = blk[2].Dst + mc->Pic.LumaPitch;
+  blk[5].Dst = blk[4].Dst + 1;
+  FUN_140068590((longlong*)mc, (longlong)blk, mc->Func);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140068e70
 void FUN_140068e70(longlong arg1)
+#ifndef MS2_GMS2
 {
   longlong l_v1;
   int local_res[2];  // mpvumct_CalcOfs writes the chroma and luma offsets as one int pair
@@ -1919,10 +1990,26 @@ void FUN_140068e70(longlong arg1)
   FUN_140068590((longlong *)((char *)arg1 + 0x1448),arg1 + 0x1468,*(cri_u4 *)((char *)arg1 + 0x17a8));
   return;
 }
+#else   // MS2_GMS2
+{
+  int ofs[2];  // of the chroma and the luma block
+  cri07_mc* mc = cri07_Mc(arg1);
+  mpvumct_OneReadMb(arg1, mc->Ref[0], ofs, cri07_Mc(arg1)->RefPic[1], (longlong)cri07_Mc(arg1)->Vector[1]);
+  cri07_blk* blk = cri07_Mc(arg1)->Block;
+  blk[0].Dst = mc->Pic.Cb + ofs[0];
+  blk[1].Dst = mc->Pic.Cr + ofs[0];
+  blk[2].Dst = mc->Pic.Y + ofs[1];
+  blk[3].Dst = blk[2].Dst + 1;
+  blk[4].Dst = blk[2].Dst + mc->Pic.LumaPitch;
+  blk[5].Dst = blk[4].Dst + 1;
+  FUN_140068590((longlong*)mc, (longlong)blk, mc->Func);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140068f30
 void MPVUMCT_BiDirect(longlong arg1)
+#ifndef MS2_GMS2
 {
   longlong l_v1;
   int local_res[2];  // mpvumct_CalcOfs writes the chroma and luma offsets as one int pair
@@ -1944,6 +2031,23 @@ void MPVUMCT_BiDirect(longlong arg1)
   mpvumct_BiMakeMb((longlong *)((char *)arg1 + 0x1448),arg1 + 0x1468,*(cri_u4 *)((char *)arg1 + 0x17a8));
   return;
 }
+#else   // MS2_GMS2
+{
+  int ofs[2];  // of the chroma and the luma block
+  cri07_mc* mc = cri07_Mc(arg1);
+  cri07_blk* blk = cri07_Mc(arg1)->Block;
+  mpvumct_OneReadMb(arg1, mc->Ref[0], ofs, cri07_Mc(arg1)->RefPic[0], (longlong)cri07_Mc(arg1)->Vector[0]);
+  mpvumct_OneReadMb(arg1, mc->Ref[1], ofs, cri07_Mc(arg1)->RefPic[1], (longlong)cri07_Mc(arg1)->Vector[1]);
+  cri07_pic* pic = &cri07_Mc(arg1)->Pic;
+  blk[0].Dst = pic->Cb + ofs[0];
+  blk[1].Dst = pic->Cr + ofs[0];
+  blk[2].Dst = pic->Y + ofs[1];
+  blk[3].Dst = blk[2].Dst + 1;
+  blk[4].Dst = blk[2].Dst + pic->LumaPitch;
+  blk[5].Dst = blk[4].Dst + 1;
+  mpvumct_BiMakeMb((longlong*)mc, (longlong)blk, cri07_Mc(arg1)->Func);
+}
+#endif  // !MS2_GMS2
 
 // @0x140069020
 void SJ_SplitChunk(longlong *arg1, int arg2, longlong *arg3, longlong *arg4)
@@ -2051,6 +2155,7 @@ char * SJ_SearchTag(longlong *arg1, char *arg2, char *arg3, cri_u8 *arg4)
 #pragma optimize("", off)                    // this exe CRI obj was built without optimization (/Od)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140069270
+#ifndef MS2_GMS2
 cri_u8 criMvPly_GetFrameYUVBuffers(longlong arg1, cri_u8 *arg2, cri_u8 arg3)
 {
   int i_v1;
@@ -2102,9 +2207,11 @@ cri_u8 criMvPly_GetFrameYUVBuffers(longlong arg1, cri_u8 *arg2, cri_u8 arg3)
   }
   return u_v2;
 }
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140069480
+#ifndef MS2_GMS2
 cri_u8 criMvPly_CopyFrameYUVBuffers(longlong arg1, cri_u8 *arg2, cri_u8 *arg3, cri_u8 *arg4)
 {
   uint u_v1;
@@ -2199,6 +2306,99 @@ cri_u8 criMvPly_CopyFrameYUVBuffers(longlong arg1, cri_u8 *arg2, cri_u8 *arg3, c
   }
   return u_v4;
 }
+#else   // MS2_GMS2
+// The object file of these two functions was compiled as C (criMvPly_GetFrameYUVBuffers is in sfr_cri_03d).
+// The locals' names keep the stack order of the image: it follows a hash of the names.
+struct CriMvPlyBuffer { void *Data; uint Size; int Pitch; };
+struct CriMvPlyBuffers { struct CriMvPlyBuffer Y; struct CriMvPlyBuffer U; struct CriMvPlyBuffer V; struct CriMvPlyBuffer Alpha; };
+struct CriMvPlyVideoFrame { void *Data; uint Words08[40]; uint FrameNo; uint Reservedac; };
+struct CriMvPlyAlphaFrame { void *Data; uint Words08[18]; };
+struct CriMvPlyAlphaInfo { void *Data; uint Words08[14]; };
+struct CriMvPlyFields
+{
+  cri_u1 Reserved000[0x5f0];
+  uint LastFrameNo;          // 0x5f0
+  cri_u1 Reserved5f4[0x20];
+  uint Width;                // 0x614
+  uint Height;               // 0x618
+  cri_u1 Reserved61c[0x258];
+  uint AlphaWidth;           // 0x874
+  uint AlphaHeight;          // 0x878
+  cri_u1 Reserved87c[0x58c];
+  void *VideoDecoder;       // 0xe08
+  cri_u1 Reservede10[0x30];
+  void *AlphaDecoder;       // 0xe40
+};
+struct CriMvPlyPlane { void *Data; uint Width; uint Height; int Pitch; int Reserved14; };
+extern "C" int criMvPly_CopyFrameYUVBuffers(CriMvPlyFields *player, CriMvPlyBuffers *buffers, CriMvPlyVideoFrame *source, CriMvPlyAlphaInfo *alphaSource)
+{
+  CriMvPlyPlane adst;
+  CriMvPlyVideoFrame picture;
+  CriMvPlyAlphaFrame alphaFrame;
+  CriMvPlyPlane pic[3];
+  int ok;
+  int withAlpha;
+  void *p;
+
+  withAlpha = player->AlphaDecoder != 0 ? 1 : 0;
+  pic[0].Data = buffers->Y.Data;
+  pic[0].Width = player->Width;
+  pic[0].Height = player->Height;
+  pic[0].Pitch = buffers->Y.Pitch;
+  pic[1].Data = buffers->U.Data;
+  pic[1].Width = (player->Width + 1) / 2;
+  pic[1].Height = (player->Height + 1) / 2;
+  pic[1].Pitch = buffers->U.Pitch;
+  pic[2].Data = buffers->V.Data;
+  pic[2].Width = (player->Width + 1) / 2;
+  pic[2].Height = (player->Height + 1) / 2;
+  pic[2].Pitch = buffers->V.Pitch;
+  if (withAlpha == 1 && buffers->Alpha.Data != 0) {
+    adst.Data = buffers->Alpha.Data;
+    adst.Width = player->AlphaWidth;
+    adst.Height = player->AlphaHeight;
+    adst.Pitch = buffers->Alpha.Pitch;
+    if (buffers->Alpha.Size < adst.Width * adst.Height) {
+      crimvply_occurUserError(player, "E09012804M : Yuv buffers is too small.", 0);
+      return 0;
+    }
+  }
+  if (buffers->Y.Size < pic[0].Width * pic[0].Height || buffers->U.Size < pic[1].Width * pic[1].Height ||
+      buffers->V.Size < pic[2].Width * pic[2].Height) {
+    crimvply_occurUserError(player, "E09012801M : Yuv buffers is too small.", 0);
+    return 0;
+  }
+  picture.Data = source->Data;
+  ok = criVdec_CopyFrameYuvBuffers(player->VideoDecoder, pic, &picture);
+  if (ok == 0) {
+    crimvply_occurFatalError(0, "E08082101M : Cannot copy the alpha frame buffer to user\x27""s buffer.", 0);
+    return 0;
+  }
+  if (withAlpha == 1) {
+    if (buffers->Alpha.Data != 0) {
+      alphaFrame.Data = alphaSource->Data;
+      ok = criAlphaDec_CopyAlphaFrameBuffer(player->AlphaDecoder, &adst, &alphaFrame);
+      if (ok == 0) {
+        criAlphaDec_ReleaseAlphaFramePointer((unsigned __int64 *)player->AlphaDecoder, &alphaFrame);
+        crimvply_occurFatalError(0, "E08082101M : Cannot copy the alpha frame buffer to user\x27""s buffer.", 0);
+        return 0;
+      }
+    }
+    else {
+      p = criAlphaDec_GetAlphaFramePointer(player->AlphaDecoder, &alphaFrame);
+      if (p != 0) {
+        criAlphaDec_ReleaseAlphaFramePointer((unsigned __int64 *)player->AlphaDecoder, &alphaFrame);
+      }
+    }
+  }
+  if (withAlpha == 0) {
+    buffers->Alpha.Data = 0;
+    buffers->Alpha.Size = 0;
+    buffers->Alpha.Pitch = 0;
+  }
+  return 1;
+}
+#endif  // !MS2_GMS2
 #pragma optimize("", on)
 
 #pragma optimize("s", on)                     // this exe CRI obj was built for size (/Os)
@@ -2922,6 +3122,7 @@ void DCT_Isse2Trans(V16 *arg1, V16 *arg2, int arg3);
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14006b0d0
+#ifndef MS2_GMS2
 longlong FUN_14006b0d0(longlong arg1)
 {
   int *pi_v1;
@@ -8559,9 +8760,1118 @@ LAB_140073248:
   }
   goto LAB_14006b140;
 }
+#else   // MS2_GMS2
+// What the block decoders of the MPEG-2 path share: the decoder's record, the bit reader and the escape code.
+struct cri07_code { signed char len; signed char value; };
+struct cri07_runlevel { signed char len; signed char run; signed char level; signed char pad; };
+struct cri07_m2v {
+  cri_u1 f0[0x2e0];
+  uint PictureType;
+  cri_u1 f2e4[0x32c - 0x2e4];
+  int IntraVlcFormat;
+  cri_u1 f330[0x6a0 - 0x330];
+  int DcSizeLuma;
+  int DcDiff;
+  int DcSizeChroma;
+  cri_u1 f6ac[0x71c - 0x6ac];
+  cri_u1 PatternCode;
+  cri_u1 f71d[0x724 - 0x71d];
+  int DcPred[3];
+  int DcScale;
+  signed char Scan[64];
+  signed char QuantScale;
+  cri_u1 f775[0xa80 - 0x775];
+  cri_u1 IntraMatrix[64];
+  cri_u1 NonIntraMatrix[64];
+  cri_u1 fb00[0xb80 - 0xb00];
+  int ErrorFlag;
+  cri_u1 fb84[0xc6c - 0xb84];
+  signed char Last[6];
+  cri_u1 fc72[0xc78 - 0xc72];
+  int Pos;
+  uint Buf;
+  uint Next;
+  cri_u1 fc84[0xc88 - 0xc84];
+  cri_u1 *Ptr;
+  cri_u1 fc90[0xcf8 - 0xc90];
+  int BlockCount[4];
+  cri_u1 fd08[0xd0c - 0xd08];
+  int Errors;
+  cri_u1 fd10[0xd80 - 0xd10];
+  float FloatBlock[6][64];
+  cri_u1 f1380[0x1980 - 0x1380];
+  short *Block[6];
+  signed char FloatLast[6];
+  cri_u1 f19b6[0x19e0 - 0x19b6];
+  uint Coded;
+};
+
+#define CRI07_READ32(value, p) \
+  { \
+    value = (signed char)*p++; \
+    value = value << 8 | *p++; \
+    value = value << 8 | *p++; \
+    value = value << 8 | *p++; \
+  }
+#define CRI07_PEEKBITS(value, n) \
+  { \
+    value = buf >> (32 - (n)); \
+    if (pos > 32 - (n)) value |= nxt >> (64 - (n) - pos); \
+  }
+#define CRI07_SKIPBITS(n) \
+  { \
+    pos += (n); \
+    if (pos >= 32) { \
+      pos -= 32; \
+      buf = nxt << pos; \
+      CRI07_READ32(nxt, p) \
+    } \
+    else { \
+      buf <<= (n); \
+    } \
+  }
+#define CRI07_GETBITS(value, n) \
+  { \
+    if (pos >= 32 - (n)) { \
+      pos -= 32 - (n); \
+      if (pos != 0) { \
+        value = (buf | nxt >> ((n) - pos)) >> (32 - (n)); \
+        buf = nxt << pos; \
+      } \
+      else { \
+        value = buf >> (32 - (n)); \
+        buf = nxt; \
+      } \
+      CRI07_READ32(nxt, p) \
+    } \
+    else { \
+      pos += (n); \
+      value = buf >> (32 - (n)); \
+      buf <<= (n); \
+    } \
+  }
+#define CRI07_GETVLC(dst, table, n, error) \
+  { \
+    CRI07_PEEKBITS(code, n) \
+    dst = ((cri07_code *)(table))[code].value; \
+    len = ((cri07_code *)(table))[code].len; \
+    if (dst == (error)) { \
+      M->Errors++; \
+    } \
+    else { \
+      CRI07_SKIPBITS(len) \
+    } \
+  }
+#define CRI07_RUN(run) \
+    scan += (run); \
+    if (scan > last) return -1; \
+    i = *scan;
+#define CRI07_ESCAPE(run, level) \
+  { \
+    CRI07_GETBITS(run, 6) \
+    CRI07_GETBITS(level, 12) \
+    level = level << 20 >> 20; \
+  }
+
+// Coefficients of a block with float output: the position goes through a table, and the value is scaled for the transform. The macros
+// with F are for the first coefficient, those with T and E for the first one from an escape code (table and direct).
+#define CRI07_FLT_PUT(coef) \
+  { \
+    int at = ((signed char *)&DAT_143fe83e0)[i]; \
+    block[at] = (float)coef * ((float *)&DAT_143fe82e0)[at]; \
+  }
+#define CRI07_FLT_POS(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    sum += coef; \
+    CRI07_FLT_PUT(coef) \
+  }
+#define CRI07_FLT_NEG(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    sum += coef; \
+    CRI07_FLT_PUT(coef) \
+  }
+#define CRI07_FLT_FPOS(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    sum = coef; \
+    CRI07_FLT_PUT(coef) \
+    first = i; \
+  }
+#define CRI07_FLT_FNEG(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    sum = coef; \
+    CRI07_FLT_PUT(coef) \
+    first = i; \
+  }
+#define CRI07_FLT_TPOS(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    first = i; \
+    CRI07_FLT_PUT(coef) \
+    sum = coef; \
+  }
+#define CRI07_FLT_TNEG(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    first = i; \
+    CRI07_FLT_PUT(coef) \
+    sum = coef; \
+  }
+#define CRI07_FLT_EPOS(run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    CRI07_FLT_PUT(coef) \
+    sum = coef; \
+  }
+#define CRI07_FLT_ENEG(run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    CRI07_FLT_PUT(coef) \
+    sum = coef; \
+  }
+
+// Block decoder for macroblocks that are not intra coded, float output: up to six blocks, table B-14.
+int FUN_14006b0d0(longlong arg1)
+{
+  cri07_m2v *M = (cri07_m2v *)arg1;
+  uint buf;
+  uint nxt;
+  int pos;
+  cri_u1 *p;
+  int scale;
+  unsigned char *matrix;
+  signed char *last;
+  signed char *scan;
+  float *block;
+  uint code;
+  int len;
+  uint run;
+  int level;
+  int sum;
+  int coef;
+  int i;
+  int first;
+  int n;
+  unsigned short coded;
+
+  scale = M->QuantScale;
+  buf = M->Buf;
+  nxt = M->Next;
+  pos = M->Pos;
+  p = M->Ptr;
+  last = &M->Scan[63];
+  coded = 0;
+  for (n = 0; n < 6; n++) {
+    if ((M->PatternCode & (&DAT_1431bc3e8)[n]) == 0) continue;
+    first = i = 0;
+    goto start;
+  done:
+    if (!(sum & 1)) {
+      if (i != 63) {
+        coef = 1;
+        i = 63;
+      }
+      else {
+        coef += (coef & 1) ? -1 : 1;
+      }
+      block[((signed char *)&DAT_143fe83e0)[63]] = (float)coef * ((float *)&DAT_143fe82e0)[((signed char *)&DAT_143fe83e0)[63]];
+    }
+    if (i == first) M->FloatLast[n] = i;
+    else M->FloatLast[n] = -i;
+    continue;
+  start:
+    M->BlockCount[M->PictureType]++;
+    coded |= (&DAT_1431bc3f8)[n];
+    block = M->FloatBlock[n];
+    memset(block, 0, 0x100);
+    matrix = M->NonIntraMatrix;
+    scan = M->Scan - 1;
+    sum = 0;
+    CRI07_PEEKBITS(code, 9)
+    switch (code) {
+      case 0x1fe: case 0x1ff:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x1fc: case 0x1fd:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x1f7:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x1f6:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3: case 0x1f4: case 0x1f5:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(5) break;
+      case 0x1ee: case 0x1ef:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x1ec: case 0x1ed:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x1e7:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x1e6:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(5) break;
+      case 0x1bf:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x1be:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(6) break;
+      case 0x1b7:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x1b6:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(6) break;
+      case 0x1ac: case 0x1ad: case 0x1af:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(7) break;
+      case 0x1a8: case 0x1a9: case 0x1ab:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(7) break;
+      case 0x1a4: case 0x1a5: case 0x1a7:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(7) break;
+      case 0x1a0: case 0x1a1: case 0x1a3:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(7) break;
+      case 0x19e: case 0x19f:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(8) break;
+      case 0x19c: case 0x19d:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(8) break;
+      case 0x19a: case 0x19b:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(8) break;
+      case 0x198: case 0x199:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(8) break;
+      case 0x196: case 0x197:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(8) break;
+      case 0x194: case 0x195:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(8) break;
+      case 0x18f:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(6, 1) CRI07_SKIPBITS(9) break;
+      case 0x18e:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(6, 1) CRI07_SKIPBITS(9) break;
+      case 0x18d:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(2, 2) CRI07_SKIPBITS(9) break;
+      case 0x18c:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(2, 2) CRI07_SKIPBITS(9) break;
+      case 0x18b:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(7, 1) CRI07_SKIPBITS(9) break;
+      case 0x18a:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(7, 1) CRI07_SKIPBITS(9) break;
+      case 0x189:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(8, 1) CRI07_SKIPBITS(9) break;
+      case 0x188:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(8, 1) CRI07_SKIPBITS(9) break;
+      case 0x180: case 0x181: case 0x184: case 0x185: case 0x186: case 0x187: case 0x190: case 0x191:
+      case 0x192: case 0x193:
+        CRI07_FLT_FNEG(1, 1) CRI07_SKIPBITS(2) break;
+      case 0x17e: case 0x17f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x17c: case 0x17d:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x177:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x176:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(5) break;
+      case 0x16e: case 0x16f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x16c: case 0x16d:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x167:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x166:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(5) break;
+      case 0x13f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x13e:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x138: case 0x139: case 0x13a: case 0x13b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(6) break;
+      case 0x137:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x136:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x130: case 0x131: case 0x132: case 0x133:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(6) break;
+      case 0x12c: case 0x12d: case 0x12f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(7) break;
+      case 0x128: case 0x129: case 0x12b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(7) break;
+      case 0x124: case 0x125: case 0x127:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(7) break;
+      case 0x120: case 0x121: case 0x123:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(7) break;
+      case 0x11e: case 0x11f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(8) break;
+      case 0x11c: case 0x11d:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(8) break;
+      case 0x11a: case 0x11b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(8) break;
+      case 0x118: case 0x119:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(8) break;
+      case 0x116: case 0x117:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(8) break;
+      case 0x114: case 0x115:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(8) break;
+      case 0x10f:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(6, 1) CRI07_SKIPBITS(9) break;
+      case 0x10e:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(6, 1) CRI07_SKIPBITS(9) break;
+      case 0x10d:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(2, 2) CRI07_SKIPBITS(9) break;
+      case 0x10c:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(2, 2) CRI07_SKIPBITS(9) break;
+      case 0x10b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(7, 1) CRI07_SKIPBITS(9) break;
+      case 0x10a:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(7, 1) CRI07_SKIPBITS(9) break;
+      case 0x109:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(8, 1) CRI07_SKIPBITS(9) break;
+      case 0x108:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(8, 1) CRI07_SKIPBITS(9) break;
+      case 0x100: case 0x101: case 0x104: case 0x105: case 0x106: case 0x107: case 0x110: case 0x111:
+      case 0x112: case 0x113:
+        CRI07_FLT_FPOS(1, 1) CRI07_SKIPBITS(2) break;
+      case 0xfc: case 0xfd: case 0xff:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) break;
+      case 0xf8: case 0xf9: case 0xfb:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) break;
+      case 0xee: case 0xef:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) break;
+      case 0xec: case 0xed:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) break;
+      case 0xeb:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) break;
+      case 0xea:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) break;
+      case 0xe9:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) break;
+      case 0xe8:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) break;
+      case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+        CRI07_FLT_FNEG(2, 1) CRI07_SKIPBITS(4) break;
+      case 0xdc: case 0xdd: case 0xdf:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) break;
+      case 0xd8: case 0xd9: case 0xdb:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) break;
+      case 0xce: case 0xcf:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) break;
+      case 0xcc: case 0xcd:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) break;
+      case 0xcb:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) break;
+      case 0xca:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) break;
+      case 0xc9:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) break;
+      case 0xc8:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) break;
+      case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+        CRI07_FLT_FPOS(2, 1) CRI07_SKIPBITS(4) break;
+      case 0xbe: case 0xbf:
+        CRI07_FLT_FNEG(3, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0xbc: case 0xbd:
+        CRI07_FLT_FNEG(3, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0xb7:
+        CRI07_FLT_FNEG(3, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0xb6:
+        CRI07_FLT_FNEG(3, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+        CRI07_FLT_FNEG(3, 1) CRI07_SKIPBITS(5) break;
+      case 0xae: case 0xaf:
+        CRI07_FLT_FPOS(3, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0xac: case 0xad:
+        CRI07_FLT_FPOS(3, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0xa7:
+        CRI07_FLT_FPOS(3, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0xa6:
+        CRI07_FLT_FPOS(3, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+        CRI07_FLT_FPOS(3, 1) CRI07_SKIPBITS(5) break;
+      case 0x9e: case 0x9f:
+        CRI07_FLT_FNEG(1, 2) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x9c: case 0x9d:
+        CRI07_FLT_FNEG(1, 2) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x97:
+        CRI07_FLT_FNEG(1, 2) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x96:
+        CRI07_FLT_FNEG(1, 2) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+        CRI07_FLT_FNEG(1, 2) CRI07_SKIPBITS(5) break;
+      case 0x8e: case 0x8f:
+        CRI07_FLT_FPOS(1, 2) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x8c: case 0x8d:
+        CRI07_FLT_FPOS(1, 2) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) break;
+      case 0x87:
+        CRI07_FLT_FPOS(1, 2) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x86:
+        CRI07_FLT_FPOS(1, 2) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) break;
+      case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+        CRI07_FLT_FPOS(1, 2) CRI07_SKIPBITS(5) break;
+      case 0x7f:
+        CRI07_FLT_FNEG(4, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x7e:
+        CRI07_FLT_FNEG(4, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x78: case 0x79: case 0x7a: case 0x7b:
+        CRI07_FLT_FNEG(4, 1) CRI07_SKIPBITS(6) break;
+      case 0x77:
+        CRI07_FLT_FPOS(4, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x76:
+        CRI07_FLT_FPOS(4, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x70: case 0x71: case 0x72: case 0x73:
+        CRI07_FLT_FPOS(4, 1) CRI07_SKIPBITS(6) break;
+      case 0x6f:
+        CRI07_FLT_FNEG(5, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x6e:
+        CRI07_FLT_FNEG(5, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x68: case 0x69: case 0x6a: case 0x6b:
+        CRI07_FLT_FNEG(5, 1) CRI07_SKIPBITS(6) break;
+      case 0x67:
+        CRI07_FLT_FPOS(5, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x66:
+        CRI07_FLT_FPOS(5, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x60: case 0x61: case 0x62: case 0x63:
+        CRI07_FLT_FPOS(5, 1) CRI07_SKIPBITS(6) break;
+      case 0x5f:
+        CRI07_FLT_FNEG(1, 3) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x5e:
+        CRI07_FLT_FNEG(1, 3) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x58: case 0x59: case 0x5a: case 0x5b:
+        CRI07_FLT_FNEG(1, 3) CRI07_SKIPBITS(6) break;
+      case 0x57:
+        CRI07_FLT_FPOS(1, 3) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x56:
+        CRI07_FLT_FPOS(1, 3) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) break;
+      case 0x50: case 0x51: case 0x52: case 0x53:
+        CRI07_FLT_FPOS(1, 3) CRI07_SKIPBITS(6) break;
+      case 0x4f:
+        CRI07_FLT_FNEG(11, 1) CRI07_SKIPBITS(9) break;
+      case 0x4e:
+        CRI07_FLT_FPOS(11, 1) CRI07_SKIPBITS(9) break;
+      case 0x4d:
+        CRI07_FLT_FNEG(1, 5) CRI07_SKIPBITS(9) break;
+      case 0x4c:
+        CRI07_FLT_FPOS(1, 5) CRI07_SKIPBITS(9) break;
+      case 0x4b:
+        CRI07_FLT_FNEG(2, 3) CRI07_SKIPBITS(9) break;
+      case 0x4a:
+        CRI07_FLT_FPOS(2, 3) CRI07_SKIPBITS(9) break;
+      case 0x49:
+        CRI07_FLT_FNEG(4, 2) CRI07_SKIPBITS(9) break;
+      case 0x48:
+        CRI07_FLT_FPOS(4, 2) CRI07_SKIPBITS(9) break;
+      case 0x47:
+        CRI07_FLT_FNEG(12, 1) CRI07_SKIPBITS(9) break;
+      case 0x46:
+        CRI07_FLT_FPOS(12, 1) CRI07_SKIPBITS(9) break;
+      case 0x45:
+        CRI07_FLT_FNEG(13, 1) CRI07_SKIPBITS(9) break;
+      case 0x44:
+        CRI07_FLT_FPOS(13, 1) CRI07_SKIPBITS(9) break;
+      case 0x43:
+        CRI07_FLT_FNEG(1, 6) CRI07_SKIPBITS(9) break;
+      case 0x42:
+        CRI07_FLT_FPOS(1, 6) CRI07_SKIPBITS(9) break;
+      case 0x41:
+        CRI07_FLT_FNEG(14, 1) CRI07_SKIPBITS(9) break;
+      case 0x40:
+        CRI07_FLT_FPOS(14, 1) CRI07_SKIPBITS(9) break;
+      case 0x3c: case 0x3d: case 0x3f:
+        CRI07_FLT_FNEG(6, 1) CRI07_SKIPBITS(7) break;
+      case 0x38: case 0x39: case 0x3b:
+        CRI07_FLT_FPOS(6, 1) CRI07_SKIPBITS(7) break;
+      case 0x34: case 0x35: case 0x37:
+        CRI07_FLT_FNEG(2, 2) CRI07_SKIPBITS(7) break;
+      case 0x30: case 0x31: case 0x33:
+        CRI07_FLT_FPOS(2, 2) CRI07_SKIPBITS(7) break;
+      case 0x2c: case 0x2d: case 0x2f:
+        CRI07_FLT_FNEG(7, 1) CRI07_SKIPBITS(7) break;
+      case 0x28: case 0x29: case 0x2b:
+        CRI07_FLT_FPOS(7, 1) CRI07_SKIPBITS(7) break;
+      case 0x24: case 0x25: case 0x27:
+        CRI07_FLT_FNEG(8, 1) CRI07_SKIPBITS(7) break;
+      case 0x20: case 0x21: case 0x23:
+        CRI07_FLT_FPOS(8, 1) CRI07_SKIPBITS(7) break;
+      case 0x1e: case 0x1f:
+        CRI07_FLT_FNEG(9, 1) CRI07_SKIPBITS(8) break;
+      case 0x1c: case 0x1d:
+        CRI07_FLT_FPOS(9, 1) CRI07_SKIPBITS(8) break;
+      case 0x1a: case 0x1b:
+        CRI07_FLT_FNEG(1, 4) CRI07_SKIPBITS(8) break;
+      case 0x18: case 0x19:
+        CRI07_FLT_FPOS(1, 4) CRI07_SKIPBITS(8) break;
+      case 0x16: case 0x17:
+        CRI07_FLT_FNEG(10, 1) CRI07_SKIPBITS(8) break;
+      case 0x14: case 0x15:
+        CRI07_FLT_FPOS(10, 1) CRI07_SKIPBITS(8) break;
+      case 0x12: case 0x13:
+        CRI07_FLT_FNEG(3, 2) CRI07_SKIPBITS(8) break;
+      case 0x10: case 0x11:
+        CRI07_FLT_FPOS(3, 2) CRI07_SKIPBITS(8) break;
+      case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+        CRI07_PEEKBITS(code, 17)
+        run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+        level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+        len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+        if (level == -128) goto error;
+        if (level != -127) {
+          if (level == 0) goto error;
+          CRI07_SKIPBITS(len)
+        }
+        else {
+          CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+        }
+        if (level >= 0) {
+          CRI07_FLT_TPOS(run + 1, level) break;
+        }
+        CRI07_FLT_TNEG(run + 1, -level) break;
+      case 0x182: case 0x183:
+        CRI07_FLT_FNEG(1, 1) CRI07_SKIPBITS(8) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_FLT_POS(run + 1, level)
+        }
+        else {
+          CRI07_FLT_NEG(run + 1, -level)
+        }
+        break;
+      case 0x102: case 0x103:
+        CRI07_FLT_FPOS(1, 1) CRI07_SKIPBITS(8) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_FLT_POS(run + 1, level)
+        }
+        else {
+          CRI07_FLT_NEG(run + 1, -level)
+        }
+        break;
+      case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+        CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_FLT_EPOS(run + 1, level) break;
+        }
+        CRI07_FLT_ENEG(run + 1, -level) break;
+      case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) goto done;
+      case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) goto done;
+      case 0x1c0: case 0x1c1: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7:
+      case 0x1c8: case 0x1c9: case 0x1ca: case 0x1cb: case 0x1cc: case 0x1cd: case 0x1ce: case 0x1cf:
+      case 0x1d0: case 0x1d1: case 0x1d2: case 0x1d3: case 0x1d4: case 0x1d5: case 0x1d6: case 0x1d7:
+      case 0x1d8: case 0x1d9: case 0x1da: case 0x1db: case 0x1dc: case 0x1dd: case 0x1de: case 0x1df:
+        CRI07_FLT_FNEG(1, 1) CRI07_SKIPBITS(4) goto done;
+      case 0x1bc: case 0x1bd:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x1b4: case 0x1b5:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x1ae:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x1aa:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x1a6:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) goto done;
+      case 0x1a2:
+        CRI07_FLT_FNEG(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) goto done;
+      case 0x178: case 0x179: case 0x17a: case 0x17b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) goto done;
+      case 0x168: case 0x169: case 0x16a: case 0x16b:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) goto done;
+      case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+      case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+      case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+      case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+        CRI07_FLT_FPOS(1, 1) CRI07_SKIPBITS(4) goto done;
+      case 0x13c: case 0x13d:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x134: case 0x135:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x12e:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x12a:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x126:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) goto done;
+      case 0x122:
+        CRI07_FLT_FPOS(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) goto done;
+      case 0xfe:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) goto done;
+      case 0xfa:
+        CRI07_FLT_FNEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) goto done;
+      case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+        CRI07_FLT_FNEG(2, 1) CRI07_SKIPBITS(6) goto done;
+      case 0xde:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) goto done;
+      case 0xda:
+        CRI07_FLT_FPOS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) goto done;
+      case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+        CRI07_FLT_FPOS(2, 1) CRI07_SKIPBITS(6) goto done;
+      case 0xb8: case 0xb9: case 0xba: case 0xbb:
+        CRI07_FLT_FNEG(3, 1) CRI07_SKIPBITS(7) goto done;
+      case 0xa8: case 0xa9: case 0xaa: case 0xab:
+        CRI07_FLT_FPOS(3, 1) CRI07_SKIPBITS(7) goto done;
+      case 0x98: case 0x99: case 0x9a: case 0x9b:
+        CRI07_FLT_FNEG(1, 2) CRI07_SKIPBITS(7) goto done;
+      case 0x88: case 0x89: case 0x8a: case 0x8b:
+        CRI07_FLT_FPOS(1, 2) CRI07_SKIPBITS(7) goto done;
+      case 0x7c: case 0x7d:
+        CRI07_FLT_FNEG(4, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x74: case 0x75:
+        CRI07_FLT_FPOS(4, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x6c: case 0x6d:
+        CRI07_FLT_FNEG(5, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x64: case 0x65:
+        CRI07_FLT_FPOS(5, 1) CRI07_SKIPBITS(8) goto done;
+      case 0x5c: case 0x5d:
+        CRI07_FLT_FNEG(1, 3) CRI07_SKIPBITS(8) goto done;
+      case 0x54: case 0x55:
+        CRI07_FLT_FPOS(1, 3) CRI07_SKIPBITS(8) goto done;
+      case 0x3e:
+        CRI07_FLT_FNEG(6, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x3a:
+        CRI07_FLT_FPOS(6, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x36:
+        CRI07_FLT_FNEG(2, 2) CRI07_SKIPBITS(9) goto done;
+      case 0x32:
+        CRI07_FLT_FPOS(2, 2) CRI07_SKIPBITS(9) goto done;
+      case 0x2e:
+        CRI07_FLT_FNEG(7, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x2a:
+        CRI07_FLT_FPOS(7, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x26:
+        CRI07_FLT_FNEG(8, 1) CRI07_SKIPBITS(9) goto done;
+      case 0x22:
+        CRI07_FLT_FPOS(8, 1) CRI07_SKIPBITS(9) goto done;
+    }
+    for (;;) {
+      CRI07_PEEKBITS(code, 9)
+      switch (code) {
+        case 0x1ff:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1fe:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+        case 0x1f7:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1f6:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(6) continue;
+        case 0x1dc: case 0x1dd: case 0x1df:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+        case 0x1d8: case 0x1d9: case 0x1db:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(7) continue;
+        case 0x1d6: case 0x1d7:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(8) continue;
+        case 0x1d4: case 0x1d5:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(8) continue;
+        case 0x1d2: case 0x1d3:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+        case 0x1d0: case 0x1d1:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(8) continue;
+        case 0x1cf:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1ce:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1cd:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1cc:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1cb:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+        case 0x1ca:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(9) continue;
+        case 0x1c0: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7: case 0x1c8:
+        case 0x1c9:
+          CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(3) continue;
+        case 0x1bf:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1be:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+        case 0x1b7:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1b6:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(6) continue;
+        case 0x19c: case 0x19d: case 0x19f:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+        case 0x198: case 0x199: case 0x19b:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(7) continue;
+        case 0x196: case 0x197:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(8) continue;
+        case 0x194: case 0x195:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(8) continue;
+        case 0x192: case 0x193:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+        case 0x190: case 0x191:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(8) continue;
+        case 0x18f:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+        case 0x18e:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(9) continue;
+        case 0x18d:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(9) continue;
+        case 0x18c:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(9) continue;
+        case 0x18b:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+        case 0x18a:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(9) continue;
+        case 0x180: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187: case 0x188:
+        case 0x189:
+          CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(3) continue;
+        case 0xfc: case 0xfd: case 0xff:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+        case 0xf8: case 0xf9: case 0xfb:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) continue;
+        case 0xee: case 0xef:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+        case 0xec: case 0xed:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) continue;
+        case 0xeb:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+        case 0xea:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) continue;
+        case 0xe9:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+        case 0xe8:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) continue;
+        case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+          CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(4) continue;
+        case 0xdc: case 0xdd: case 0xdf:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+        case 0xd8: case 0xd9: case 0xdb:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(7) continue;
+        case 0xce: case 0xcf:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+        case 0xcc: case 0xcd:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(8) continue;
+        case 0xcb:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+        case 0xca:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(9) continue;
+        case 0xc9:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+        case 0xc8:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(9) continue;
+        case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+          CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(4) continue;
+        case 0xbe: case 0xbf:
+          CRI07_FLT_NEG(3, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0xbc: case 0xbd:
+          CRI07_FLT_NEG(3, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0xb7:
+          CRI07_FLT_NEG(3, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0xb6:
+          CRI07_FLT_NEG(3, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+          CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(5) continue;
+        case 0xae: case 0xaf:
+          CRI07_FLT_POS(3, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0xac: case 0xad:
+          CRI07_FLT_POS(3, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0xa7:
+          CRI07_FLT_POS(3, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0xa6:
+          CRI07_FLT_POS(3, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+          CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(5) continue;
+        case 0x9e: case 0x9f:
+          CRI07_FLT_NEG(1, 2) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0x9c: case 0x9d:
+          CRI07_FLT_NEG(1, 2) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0x97:
+          CRI07_FLT_NEG(1, 2) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0x96:
+          CRI07_FLT_NEG(1, 2) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+          CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(5) continue;
+        case 0x8e: case 0x8f:
+          CRI07_FLT_POS(1, 2) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0x8c: case 0x8d:
+          CRI07_FLT_POS(1, 2) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) continue;
+        case 0x87:
+          CRI07_FLT_POS(1, 2) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0x86:
+          CRI07_FLT_POS(1, 2) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) continue;
+        case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+          CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(5) continue;
+        case 0x7f:
+          CRI07_FLT_NEG(4, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x7e:
+          CRI07_FLT_NEG(4, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x78: case 0x79: case 0x7a: case 0x7b:
+          CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(6) continue;
+        case 0x77:
+          CRI07_FLT_POS(4, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x76:
+          CRI07_FLT_POS(4, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x70: case 0x71: case 0x72: case 0x73:
+          CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(6) continue;
+        case 0x6f:
+          CRI07_FLT_NEG(5, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x6e:
+          CRI07_FLT_NEG(5, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x68: case 0x69: case 0x6a: case 0x6b:
+          CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(6) continue;
+        case 0x67:
+          CRI07_FLT_POS(5, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x66:
+          CRI07_FLT_POS(5, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x60: case 0x61: case 0x62: case 0x63:
+          CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(6) continue;
+        case 0x5f:
+          CRI07_FLT_NEG(1, 3) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x5e:
+          CRI07_FLT_NEG(1, 3) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x58: case 0x59: case 0x5a: case 0x5b:
+          CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(6) continue;
+        case 0x57:
+          CRI07_FLT_POS(1, 3) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x56:
+          CRI07_FLT_POS(1, 3) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) continue;
+        case 0x50: case 0x51: case 0x52: case 0x53:
+          CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(6) continue;
+        case 0x4f:
+          CRI07_FLT_NEG(11, 1) CRI07_SKIPBITS(9) continue;
+        case 0x4e:
+          CRI07_FLT_POS(11, 1) CRI07_SKIPBITS(9) continue;
+        case 0x4d:
+          CRI07_FLT_NEG(1, 5) CRI07_SKIPBITS(9) continue;
+        case 0x4c:
+          CRI07_FLT_POS(1, 5) CRI07_SKIPBITS(9) continue;
+        case 0x4b:
+          CRI07_FLT_NEG(2, 3) CRI07_SKIPBITS(9) continue;
+        case 0x4a:
+          CRI07_FLT_POS(2, 3) CRI07_SKIPBITS(9) continue;
+        case 0x49:
+          CRI07_FLT_NEG(4, 2) CRI07_SKIPBITS(9) continue;
+        case 0x48:
+          CRI07_FLT_POS(4, 2) CRI07_SKIPBITS(9) continue;
+        case 0x47:
+          CRI07_FLT_NEG(12, 1) CRI07_SKIPBITS(9) continue;
+        case 0x46:
+          CRI07_FLT_POS(12, 1) CRI07_SKIPBITS(9) continue;
+        case 0x45:
+          CRI07_FLT_NEG(13, 1) CRI07_SKIPBITS(9) continue;
+        case 0x44:
+          CRI07_FLT_POS(13, 1) CRI07_SKIPBITS(9) continue;
+        case 0x43:
+          CRI07_FLT_NEG(1, 6) CRI07_SKIPBITS(9) continue;
+        case 0x42:
+          CRI07_FLT_POS(1, 6) CRI07_SKIPBITS(9) continue;
+        case 0x41:
+          CRI07_FLT_NEG(14, 1) CRI07_SKIPBITS(9) continue;
+        case 0x40:
+          CRI07_FLT_POS(14, 1) CRI07_SKIPBITS(9) continue;
+        case 0x3c: case 0x3d: case 0x3f:
+          CRI07_FLT_NEG(6, 1) CRI07_SKIPBITS(7) continue;
+        case 0x38: case 0x39: case 0x3b:
+          CRI07_FLT_POS(6, 1) CRI07_SKIPBITS(7) continue;
+        case 0x34: case 0x35: case 0x37:
+          CRI07_FLT_NEG(2, 2) CRI07_SKIPBITS(7) continue;
+        case 0x30: case 0x31: case 0x33:
+          CRI07_FLT_POS(2, 2) CRI07_SKIPBITS(7) continue;
+        case 0x2c: case 0x2d: case 0x2f:
+          CRI07_FLT_NEG(7, 1) CRI07_SKIPBITS(7) continue;
+        case 0x28: case 0x29: case 0x2b:
+          CRI07_FLT_POS(7, 1) CRI07_SKIPBITS(7) continue;
+        case 0x24: case 0x25: case 0x27:
+          CRI07_FLT_NEG(8, 1) CRI07_SKIPBITS(7) continue;
+        case 0x20: case 0x21: case 0x23:
+          CRI07_FLT_POS(8, 1) CRI07_SKIPBITS(7) continue;
+        case 0x1e: case 0x1f:
+          CRI07_FLT_NEG(9, 1) CRI07_SKIPBITS(8) continue;
+        case 0x1c: case 0x1d:
+          CRI07_FLT_POS(9, 1) CRI07_SKIPBITS(8) continue;
+        case 0x1a: case 0x1b:
+          CRI07_FLT_NEG(1, 4) CRI07_SKIPBITS(8) continue;
+        case 0x18: case 0x19:
+          CRI07_FLT_POS(1, 4) CRI07_SKIPBITS(8) continue;
+        case 0x16: case 0x17:
+          CRI07_FLT_NEG(10, 1) CRI07_SKIPBITS(8) continue;
+        case 0x14: case 0x15:
+          CRI07_FLT_POS(10, 1) CRI07_SKIPBITS(8) continue;
+        case 0x12: case 0x13:
+          CRI07_FLT_NEG(3, 2) CRI07_SKIPBITS(8) continue;
+        case 0x10: case 0x11:
+          CRI07_FLT_POS(3, 2) CRI07_SKIPBITS(8) continue;
+        case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+          CRI07_PEEKBITS(code, 17)
+          run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+          level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+          len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+          if (level == -128) goto error;
+          if (level != -127) {
+            if (level == 0) goto error;
+            CRI07_SKIPBITS(len)
+          }
+          else {
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+          }
+          if (level >= 0) {
+            CRI07_FLT_POS(run + 1, level)
+          }
+          else {
+            CRI07_FLT_NEG(run + 1, -level)
+          }
+          continue;
+        case 0x1c1:
+          CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_FLT_POS(run + 1, level)
+          }
+          else {
+            CRI07_FLT_NEG(run + 1, -level)
+          }
+          continue;
+        case 0x181:
+          CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_FLT_POS(run + 1, level)
+          }
+          else {
+            CRI07_FLT_NEG(run + 1, -level)
+          }
+          continue;
+        case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+          CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_FLT_POS(run + 1, level)
+          }
+          else {
+            CRI07_FLT_NEG(run + 1, -level)
+          }
+          continue;
+        case 0x1fc: case 0x1fd:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x1f4: case 0x1f5:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5: case 0x1e6: case 0x1e7:
+        case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb: case 0x1ec: case 0x1ed: case 0x1ee: case 0x1ef:
+          CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(5) goto done;
+        case 0x1de:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x1da:
+          CRI07_FLT_NEG(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x1bc: case 0x1bd:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x1b4: case 0x1b5:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+        case 0x1a8: case 0x1a9: case 0x1aa: case 0x1ab: case 0x1ac: case 0x1ad: case 0x1ae: case 0x1af:
+          CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(5) goto done;
+        case 0x19e:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x19a:
+          CRI07_FLT_POS(1, 1) CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x100: case 0x101: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107:
+        case 0x108: case 0x109: case 0x10a: case 0x10b: case 0x10c: case 0x10d: case 0x10e: case 0x10f:
+        case 0x110: case 0x111: case 0x112: case 0x113: case 0x114: case 0x115: case 0x116: case 0x117:
+        case 0x118: case 0x119: case 0x11a: case 0x11b: case 0x11c: case 0x11d: case 0x11e: case 0x11f:
+        case 0x120: case 0x121: case 0x122: case 0x123: case 0x124: case 0x125: case 0x126: case 0x127:
+        case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12c: case 0x12d: case 0x12e: case 0x12f:
+        case 0x130: case 0x131: case 0x132: case 0x133: case 0x134: case 0x135: case 0x136: case 0x137:
+        case 0x138: case 0x139: case 0x13a: case 0x13b: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+        case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+        case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+        case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+        case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+        case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165: case 0x166: case 0x167:
+        case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16c: case 0x16d: case 0x16e: case 0x16f:
+        case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175: case 0x176: case 0x177:
+        case 0x178: case 0x179: case 0x17a: case 0x17b: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+           CRI07_SKIPBITS(2) goto done;
+        case 0xfe:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) goto done;
+        case 0xfa:
+          CRI07_FLT_NEG(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) goto done;
+        case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+          CRI07_FLT_NEG(2, 1) CRI07_SKIPBITS(6) goto done;
+        case 0xde:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_NEG(1, 1) CRI07_SKIPBITS(9) goto done;
+        case 0xda:
+          CRI07_FLT_POS(2, 1) CRI07_FLT_POS(1, 1) CRI07_SKIPBITS(9) goto done;
+        case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+          CRI07_FLT_POS(2, 1) CRI07_SKIPBITS(6) goto done;
+        case 0xb8: case 0xb9: case 0xba: case 0xbb:
+          CRI07_FLT_NEG(3, 1) CRI07_SKIPBITS(7) goto done;
+        case 0xa8: case 0xa9: case 0xaa: case 0xab:
+          CRI07_FLT_POS(3, 1) CRI07_SKIPBITS(7) goto done;
+        case 0x98: case 0x99: case 0x9a: case 0x9b:
+          CRI07_FLT_NEG(1, 2) CRI07_SKIPBITS(7) goto done;
+        case 0x88: case 0x89: case 0x8a: case 0x8b:
+          CRI07_FLT_POS(1, 2) CRI07_SKIPBITS(7) goto done;
+        case 0x7c: case 0x7d:
+          CRI07_FLT_NEG(4, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x74: case 0x75:
+          CRI07_FLT_POS(4, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x6c: case 0x6d:
+          CRI07_FLT_NEG(5, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x64: case 0x65:
+          CRI07_FLT_POS(5, 1) CRI07_SKIPBITS(8) goto done;
+        case 0x5c: case 0x5d:
+          CRI07_FLT_NEG(1, 3) CRI07_SKIPBITS(8) goto done;
+        case 0x54: case 0x55:
+          CRI07_FLT_POS(1, 3) CRI07_SKIPBITS(8) goto done;
+        case 0x3e:
+          CRI07_FLT_NEG(6, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x3a:
+          CRI07_FLT_POS(6, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x36:
+          CRI07_FLT_NEG(2, 2) CRI07_SKIPBITS(9) goto done;
+        case 0x32:
+          CRI07_FLT_POS(2, 2) CRI07_SKIPBITS(9) goto done;
+        case 0x2e:
+          CRI07_FLT_NEG(7, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x2a:
+          CRI07_FLT_POS(7, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x26:
+          CRI07_FLT_NEG(8, 1) CRI07_SKIPBITS(9) goto done;
+        case 0x22:
+          CRI07_FLT_POS(8, 1) CRI07_SKIPBITS(9) goto done;
+        default:
+          goto done;
+      }
+    }
+  }
+  M->Coded = coded << 16;
+  M->Buf = buf;
+  M->Next = nxt;
+  M->Pos = pos;
+  M->Ptr = p;
+  return 0;
+error:
+  M->ErrorFlag = 1;
+  M->Errors++;
+  return -1;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140073c80
+#ifndef MS2_GMS2
 longlong FUN_140073c80(longlong arg1)
 {
   int *pi_v1;
@@ -14029,9 +15339,970 @@ LAB_14007b03f:
   goto LAB_140073cdb;
   return 0xffffffff;
 }
+#else   // MS2_GMS2
+// Coefficients of an intra block with float output.
+#define CRI07_FLTI_POS(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    coef = coef > 2047 ? 2047 : coef; \
+    sum += coef; \
+    CRI07_FLT_PUT(coef) \
+  }
+#define CRI07_FLTI_NEG(run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    sum += coef; \
+    CRI07_FLT_PUT(coef) \
+  }
+
+// Block decoder for intra macroblocks, float output: DC prediction, then table B-14 or B-15.
+int FUN_140073c80(longlong arg1)
+{
+  cri07_m2v *M = (cri07_m2v *)arg1;
+  uint buf;
+  uint nxt;
+  int pos;
+  cri_u1 *p;
+  int scale;
+  signed char *last;
+  signed char *scan;
+  float *block;
+  uint code;
+  int len;
+  uint run;
+  int level;
+  int sum;
+  int coef;
+  int i;
+  int n;
+  unsigned short coded;
+  int cc;
+  uint size;
+  int half;
+
+  coded = 0;
+  scale = M->QuantScale;
+  buf = M->Buf;
+  nxt = M->Next;
+  pos = M->Pos;
+  p = M->Ptr;
+  last = &M->Scan[63];
+  for (n = 0; n < 6; n++) {
+    if ((M->PatternCode & (&DAT_1431bc3e8)[n]) == 0) continue;
+    M->BlockCount[M->PictureType]++;
+    coded |= (&DAT_1431bc3f8)[n];
+    block = M->FloatBlock[n];
+    memset(block, 0, 0x100);
+    cc = ((int *)&DAT_1431bc410)[n];
+    if (cc == 0) {
+      CRI07_GETVLC(M->DcSizeLuma, &DAT_143ee78c0, 9, -128)
+      size = M->DcSizeLuma;
+      if (size == -128) return -1;
+      if (size > 0) {
+        CRI07_GETBITS(M->DcDiff, M->DcSizeLuma)
+      }
+    }
+    else {
+      CRI07_GETVLC(M->DcSizeChroma, &DAT_143e64c00, 10, -128)
+      size = M->DcSizeChroma;
+      if (size == -128) return -1;
+      if (size > 0) {
+        CRI07_GETBITS(M->DcDiff, M->DcSizeChroma)
+      }
+    }
+    if (size == 0) {
+      level = 0;
+    }
+    else {
+      half = 1 << (size - 1);
+      if (M->DcDiff < half) level = M->DcDiff - 2 * half + 1;
+      else level = M->DcDiff;
+    }
+    M->DcPred[cc] += level;
+    i = 0;
+    scan = M->Scan;
+    coef = M->DcScale * M->DcPred[cc];
+    if (coef < -2048) coef = -2048;
+    else if (coef > 2047) coef = 2047;
+    sum = coef;
+    int at = ((signed char *)&DAT_143fe83e0)[0];
+      block[at] = (float)coef * ((float *)&DAT_143fe82e0)[at];
+    if (M->IntraVlcFormat == 1) {
+      for (;;) {
+        CRI07_PEEKBITS(code, 9)
+        switch (code) {
+          case 0x1ff:
+            CRI07_FLTI_NEG(1, 15) CRI07_SKIPBITS(9) continue;
+          case 0x1fe:
+            CRI07_FLTI_POS(1, 15) CRI07_SKIPBITS(9) continue;
+          case 0x1fd:
+            CRI07_FLTI_NEG(1, 14) CRI07_SKIPBITS(9) continue;
+          case 0x1fc:
+            CRI07_FLTI_POS(1, 14) CRI07_SKIPBITS(9) continue;
+          case 0x1fb:
+            CRI07_FLTI_NEG(5, 2) CRI07_SKIPBITS(9) continue;
+          case 0x1fa:
+            CRI07_FLTI_POS(5, 2) CRI07_SKIPBITS(9) continue;
+          case 0x1f9:
+            CRI07_FLTI_NEG(3, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1f8:
+            CRI07_FLTI_POS(3, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1f7:
+            CRI07_FLTI_NEG(1, 13) CRI07_SKIPBITS(9) continue;
+          case 0x1f6:
+            CRI07_FLTI_POS(1, 13) CRI07_SKIPBITS(9) continue;
+          case 0x1f5:
+            CRI07_FLTI_NEG(1, 12) CRI07_SKIPBITS(9) continue;
+          case 0x1f4:
+            CRI07_FLTI_POS(1, 12) CRI07_SKIPBITS(9) continue;
+          case 0x1f2: case 0x1f3:
+            CRI07_FLTI_NEG(1, 9) CRI07_SKIPBITS(8) continue;
+          case 0x1f0: case 0x1f1:
+            CRI07_FLTI_POS(1, 9) CRI07_SKIPBITS(8) continue;
+          case 0x1ee: case 0x1ef:
+            CRI07_FLTI_NEG(1, 8) CRI07_SKIPBITS(8) continue;
+          case 0x1ec: case 0x1ed:
+            CRI07_FLTI_POS(1, 8) CRI07_SKIPBITS(8) continue;
+          case 0x1ea: case 0x1eb:
+            CRI07_FLTI_NEG(11, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1e8: case 0x1e9:
+            CRI07_FLTI_POS(11, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1e6: case 0x1e7:
+            CRI07_FLTI_NEG(2, 3) CRI07_SKIPBITS(8) continue;
+          case 0x1e4: case 0x1e5:
+            CRI07_FLTI_POS(2, 3) CRI07_SKIPBITS(8) continue;
+          case 0x1e2: case 0x1e3:
+            CRI07_FLTI_NEG(10, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1e0: case 0x1e1:
+            CRI07_FLTI_POS(10, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1dd:
+            CRI07_FLTI_NEG(1, 5) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1dc:
+            CRI07_FLTI_NEG(1, 5) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1d8: case 0x1d9: case 0x1da: case 0x1db: case 0x1de: case 0x1df:
+            CRI07_FLTI_NEG(1, 5) CRI07_SKIPBITS(6) continue;
+          case 0x1d5:
+            CRI07_FLTI_POS(1, 5) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1d4:
+            CRI07_FLTI_POS(1, 5) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1d0: case 0x1d1: case 0x1d2: case 0x1d3: case 0x1d6: case 0x1d7:
+            CRI07_FLTI_POS(1, 5) CRI07_SKIPBITS(6) continue;
+          case 0x1cd:
+            CRI07_FLTI_NEG(1, 4) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1cc:
+            CRI07_FLTI_NEG(1, 4) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1c8: case 0x1c9: case 0x1ca: case 0x1cb: case 0x1ce: case 0x1cf:
+            CRI07_FLTI_NEG(1, 4) CRI07_SKIPBITS(6) continue;
+          case 0x1c5:
+            CRI07_FLTI_POS(1, 4) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1c4:
+            CRI07_FLTI_POS(1, 4) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1c0: case 0x1c1: case 0x1c2: case 0x1c3: case 0x1c6: case 0x1c7:
+            CRI07_FLTI_POS(1, 4) CRI07_SKIPBITS(6) continue;
+          case 0x1ba: case 0x1bb:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1b8: case 0x1b9:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1b4: case 0x1b5: case 0x1b6: case 0x1b7:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x1af:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1ae:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1aa: case 0x1ab:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1a8: case 0x1a9:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+          case 0x1bc: case 0x1bd: case 0x1be: case 0x1bf:
+            CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(4) continue;
+          case 0x19a: case 0x19b:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x198: case 0x199:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x194: case 0x195: case 0x196: case 0x197:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x190: case 0x191: case 0x192: case 0x193:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x18f:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x18e:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x18a: case 0x18b:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x188: case 0x189:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x180: case 0x181: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187:
+          case 0x19c: case 0x19d: case 0x19e: case 0x19f:
+            CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(4) continue;
+          case 0x17b:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x17a:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x179:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 4) CRI07_SKIPBITS(9) continue;
+          case 0x178:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 4) CRI07_SKIPBITS(9) continue;
+          case 0x174: case 0x175: case 0x176: case 0x177:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(7) continue;
+          case 0x170: case 0x171: case 0x172: case 0x173:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(7) continue;
+          case 0x16d:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x16c:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16e: case 0x16f:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x165:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x164:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x160: case 0x161: case 0x162: case 0x163: case 0x166: case 0x167:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x15e: case 0x15f:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(8) continue;
+          case 0x15c: case 0x15d:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(8) continue;
+          case 0x154: case 0x155: case 0x156: case 0x157:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x150: case 0x151: case 0x152: case 0x153:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x14f:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x14e:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x14d:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(2, 2) CRI07_SKIPBITS(9) continue;
+          case 0x14c:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(2, 2) CRI07_SKIPBITS(9) continue;
+          case 0x14b:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0x14a:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0x140: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147: case 0x148:
+          case 0x149: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+            CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(3) continue;
+          case 0x13b:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x13a:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x139:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 4) CRI07_SKIPBITS(9) continue;
+          case 0x138:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 4) CRI07_SKIPBITS(9) continue;
+          case 0x134: case 0x135: case 0x136: case 0x137:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(7) continue;
+          case 0x130: case 0x131: case 0x132: case 0x133:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(7) continue;
+          case 0x12d:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x12c:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12e: case 0x12f:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x125:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x124:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x120: case 0x121: case 0x122: case 0x123: case 0x126: case 0x127:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x11e: case 0x11f:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(8) continue;
+          case 0x11c: case 0x11d:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(8) continue;
+          case 0x114: case 0x115: case 0x116: case 0x117:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x110: case 0x111: case 0x112: case 0x113:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x10f:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x10e:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x10d:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(2, 2) CRI07_SKIPBITS(9) continue;
+          case 0x10c:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(2, 2) CRI07_SKIPBITS(9) continue;
+          case 0x10b:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0x10a:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0x100: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107: case 0x108:
+          case 0x109: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+            CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(3) continue;
+          case 0xfd:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xfc:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xfa: case 0xfb:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xf8: case 0xf9:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xf5:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xf4:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf7: case 0xfe: case 0xff:
+            CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(5) continue;
+          case 0xed:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xec:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xea: case 0xeb:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xe8: case 0xe9:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xe5:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xe4:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe7: case 0xee: case 0xef:
+            CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(5) continue;
+          case 0xba: case 0xbb:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0xb8: case 0xb9:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0xb4: case 0xb5: case 0xb6: case 0xb7:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xb0: case 0xb1: case 0xb2: case 0xb3:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xaf:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0xae:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0xaa: case 0xab:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xa8: case 0xa9:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7:
+          case 0xbc: case 0xbd: case 0xbe: case 0xbf:
+            CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(4) continue;
+          case 0x9a: case 0x9b:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x98: case 0x99:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x94: case 0x95: case 0x96: case 0x97:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x90: case 0x91: case 0x92: case 0x93:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0x8f:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x8e:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x8a: case 0x8b:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x88: case 0x89:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85: case 0x86: case 0x87:
+          case 0x9c: case 0x9d: case 0x9e: case 0x9f:
+            CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(4) continue;
+          case 0x7d:
+            CRI07_FLTI_NEG(4, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x7c:
+            CRI07_FLTI_NEG(4, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x78: case 0x79: case 0x7a: case 0x7b: case 0x7e: case 0x7f:
+            CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(6) continue;
+          case 0x75:
+            CRI07_FLTI_POS(4, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x74:
+            CRI07_FLTI_POS(4, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x70: case 0x71: case 0x72: case 0x73: case 0x76: case 0x77:
+            CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(6) continue;
+          case 0x6d:
+            CRI07_FLTI_NEG(2, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x6c:
+            CRI07_FLTI_NEG(2, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x68: case 0x69: case 0x6a: case 0x6b: case 0x6e: case 0x6f:
+            CRI07_FLTI_NEG(2, 2) CRI07_SKIPBITS(6) continue;
+          case 0x65:
+            CRI07_FLTI_POS(2, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x64:
+            CRI07_FLTI_POS(2, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x60: case 0x61: case 0x62: case 0x63: case 0x66: case 0x67:
+            CRI07_FLTI_POS(2, 2) CRI07_SKIPBITS(6) continue;
+          case 0x5d:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x5c:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x58: case 0x59: case 0x5a: case 0x5b: case 0x5e: case 0x5f:
+            CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(6) continue;
+          case 0x55:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x54:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x50: case 0x51: case 0x52: case 0x53: case 0x56: case 0x57:
+            CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(6) continue;
+          case 0x4f:
+            CRI07_FLTI_NEG(2, 4) CRI07_SKIPBITS(9) continue;
+          case 0x4e:
+            CRI07_FLTI_POS(2, 4) CRI07_SKIPBITS(9) continue;
+          case 0x4d:
+            CRI07_FLTI_NEG(4, 2) CRI07_SKIPBITS(9) continue;
+          case 0x4c:
+            CRI07_FLTI_POS(4, 2) CRI07_SKIPBITS(9) continue;
+          case 0x4b:
+            CRI07_FLTI_NEG(13, 1) CRI07_SKIPBITS(9) continue;
+          case 0x4a:
+            CRI07_FLTI_POS(13, 1) CRI07_SKIPBITS(9) continue;
+          case 0x49:
+            CRI07_FLTI_NEG(14, 1) CRI07_SKIPBITS(9) continue;
+          case 0x48:
+            CRI07_FLTI_POS(14, 1) CRI07_SKIPBITS(9) continue;
+          case 0x47:
+            CRI07_FLTI_NEG(1, 10) CRI07_SKIPBITS(9) continue;
+          case 0x46:
+            CRI07_FLTI_POS(1, 10) CRI07_SKIPBITS(9) continue;
+          case 0x45:
+            CRI07_FLTI_NEG(1, 11) CRI07_SKIPBITS(9) continue;
+          case 0x44:
+            CRI07_FLTI_POS(1, 11) CRI07_SKIPBITS(9) continue;
+          case 0x43:
+            CRI07_FLTI_NEG(12, 1) CRI07_SKIPBITS(9) continue;
+          case 0x42:
+            CRI07_FLTI_POS(12, 1) CRI07_SKIPBITS(9) continue;
+          case 0x41:
+            CRI07_FLTI_NEG(2, 5) CRI07_SKIPBITS(9) continue;
+          case 0x40:
+            CRI07_FLTI_POS(2, 5) CRI07_SKIPBITS(9) continue;
+          case 0x3c: case 0x3d: case 0x3e: case 0x3f:
+            CRI07_FLTI_NEG(6, 1) CRI07_SKIPBITS(7) continue;
+          case 0x38: case 0x39: case 0x3a: case 0x3b:
+            CRI07_FLTI_POS(6, 1) CRI07_SKIPBITS(7) continue;
+          case 0x34: case 0x35: case 0x36: case 0x37:
+            CRI07_FLTI_NEG(5, 1) CRI07_SKIPBITS(7) continue;
+          case 0x30: case 0x31: case 0x32: case 0x33:
+            CRI07_FLTI_POS(5, 1) CRI07_SKIPBITS(7) continue;
+          case 0x2c: case 0x2d: case 0x2e: case 0x2f:
+            CRI07_FLTI_NEG(1, 6) CRI07_SKIPBITS(7) continue;
+          case 0x28: case 0x29: case 0x2a: case 0x2b:
+            CRI07_FLTI_POS(1, 6) CRI07_SKIPBITS(7) continue;
+          case 0x24: case 0x25: case 0x26: case 0x27:
+            CRI07_FLTI_NEG(1, 7) CRI07_SKIPBITS(7) continue;
+          case 0x20: case 0x21: case 0x22: case 0x23:
+            CRI07_FLTI_POS(1, 7) CRI07_SKIPBITS(7) continue;
+          case 0x1e: case 0x1f:
+            CRI07_FLTI_NEG(3, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1c: case 0x1d:
+            CRI07_FLTI_POS(3, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1a: case 0x1b:
+            CRI07_FLTI_NEG(7, 1) CRI07_SKIPBITS(8) continue;
+          case 0x18: case 0x19:
+            CRI07_FLTI_POS(7, 1) CRI07_SKIPBITS(8) continue;
+          case 0x16: case 0x17:
+            CRI07_FLTI_NEG(9, 1) CRI07_SKIPBITS(8) continue;
+          case 0x14: case 0x15:
+            CRI07_FLTI_POS(9, 1) CRI07_SKIPBITS(8) continue;
+          case 0x12: case 0x13:
+            CRI07_FLTI_NEG(8, 1) CRI07_SKIPBITS(8) continue;
+          case 0x10: case 0x11:
+            CRI07_FLTI_POS(8, 1) CRI07_SKIPBITS(8) continue;
+          case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+            CRI07_PEEKBITS(code, 17)
+            run = ((cri07_runlevel *)&DAT_143f68240)[code].run;
+            level = ((cri07_runlevel *)&DAT_143f68240)[code].level;
+            len = ((cri07_runlevel *)&DAT_143f68240)[code].len;
+            if (level == -128) goto error;
+            if (level != -127) {
+              if (level == 0) goto error;
+              CRI07_SKIPBITS(len)
+            }
+            else {
+              CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            }
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x141:
+            CRI07_FLTI_NEG(1, 1)
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x101:
+            CRI07_FLTI_POS(1, 1)
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x1ac: case 0x1ad:
+            CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) break;
+          case 0x18c: case 0x18d:
+            CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) break;
+          case 0x158: case 0x159: case 0x15a: case 0x15b:
+            CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) break;
+          case 0x118: case 0x119: case 0x11a: case 0x11b:
+            CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) break;
+          case 0xf6:
+            CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) break;
+          case 0xe6:
+            CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) break;
+          case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+          case 0xc8: case 0xc9: case 0xca: case 0xcb: case 0xcc: case 0xcd: case 0xce: case 0xcf:
+          case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+          case 0xd8: case 0xd9: case 0xda: case 0xdb: case 0xdc: case 0xdd: case 0xde: case 0xdf:
+            CRI07_SKIPBITS(4) break;
+          case 0xac: case 0xad:
+            CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) break;
+          case 0x8c: case 0x8d:
+            CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) break;
+        }
+        goto done1;
+      }
+      done1: ;
+    }
+    else {
+      for (;;) {
+        CRI07_PEEKBITS(code, 9)
+        switch (code) {
+          case 0x1ff:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1fe:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x1f7:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1f6:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x1dc: case 0x1dd: case 0x1df:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x1d8: case 0x1d9: case 0x1db:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x1d6: case 0x1d7:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1d4: case 0x1d5:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1d2: case 0x1d3:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1d0: case 0x1d1:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x1cf:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1ce:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1cd:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(5, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1cc:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(5, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1cb:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1ca:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x1c0: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7: case 0x1c8:
+          case 0x1c9:
+            CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(3) continue;
+          case 0x1bf:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1be:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x1b7:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1b6:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(6) continue;
+          case 0x19c: case 0x19d: case 0x19f:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x198: case 0x199: case 0x19b:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(7) continue;
+          case 0x196: case 0x197:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(8) continue;
+          case 0x194: case 0x195:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(8) continue;
+          case 0x192: case 0x193:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x190: case 0x191:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(8) continue;
+          case 0x18f:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x18e:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(9) continue;
+          case 0x18d:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(5, 1) CRI07_SKIPBITS(9) continue;
+          case 0x18c:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(5, 1) CRI07_SKIPBITS(9) continue;
+          case 0x18b:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x18a:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(9) continue;
+          case 0x180: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187: case 0x188:
+          case 0x189:
+            CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(3) continue;
+          case 0xfc: case 0xfd: case 0xff:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xf8: case 0xf9: case 0xfb:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xee: case 0xef:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xec: case 0xed:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xeb:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0xea:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0xe9:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xe8:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+            CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(4) continue;
+          case 0xdc: case 0xdd: case 0xdf:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xd8: case 0xd9: case 0xdb:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(7) continue;
+          case 0xce: case 0xcf:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xcc: case 0xcd:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(8) continue;
+          case 0xcb:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0xca:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(9) continue;
+          case 0xc9:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xc8:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(9) continue;
+          case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+            CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(4) continue;
+          case 0xbe: case 0xbf:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xbc: case 0xbd:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xb7:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xb6:
+            CRI07_FLTI_NEG(3, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+            CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(5) continue;
+          case 0xae: case 0xaf:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xac: case 0xad:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0xa7:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xa6:
+            CRI07_FLTI_POS(3, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+            CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(5) continue;
+          case 0x9e: case 0x9f:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0x9c: case 0x9d:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0x97:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0x96:
+            CRI07_FLTI_NEG(1, 2) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+            CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(5) continue;
+          case 0x8e: case 0x8f:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0x8c: case 0x8d:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) continue;
+          case 0x87:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0x86:
+            CRI07_FLTI_POS(1, 2) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) continue;
+          case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+            CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(5) continue;
+          case 0x7f:
+            CRI07_FLTI_NEG(4, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x7e:
+            CRI07_FLTI_NEG(4, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x78: case 0x79: case 0x7a: case 0x7b:
+            CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(6) continue;
+          case 0x77:
+            CRI07_FLTI_POS(4, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x76:
+            CRI07_FLTI_POS(4, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x70: case 0x71: case 0x72: case 0x73:
+            CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(6) continue;
+          case 0x6f:
+            CRI07_FLTI_NEG(5, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x6e:
+            CRI07_FLTI_NEG(5, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x68: case 0x69: case 0x6a: case 0x6b:
+            CRI07_FLTI_NEG(5, 1) CRI07_SKIPBITS(6) continue;
+          case 0x67:
+            CRI07_FLTI_POS(5, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x66:
+            CRI07_FLTI_POS(5, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x60: case 0x61: case 0x62: case 0x63:
+            CRI07_FLTI_POS(5, 1) CRI07_SKIPBITS(6) continue;
+          case 0x5f:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x5e:
+            CRI07_FLTI_NEG(1, 3) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x58: case 0x59: case 0x5a: case 0x5b:
+            CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(6) continue;
+          case 0x57:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x56:
+            CRI07_FLTI_POS(1, 3) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) continue;
+          case 0x50: case 0x51: case 0x52: case 0x53:
+            CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(6) continue;
+          case 0x4f:
+            CRI07_FLTI_NEG(11, 1) CRI07_SKIPBITS(9) continue;
+          case 0x4e:
+            CRI07_FLTI_POS(11, 1) CRI07_SKIPBITS(9) continue;
+          case 0x4d:
+            CRI07_FLTI_NEG(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x4c:
+            CRI07_FLTI_POS(1, 5) CRI07_SKIPBITS(9) continue;
+          case 0x4b:
+            CRI07_FLTI_NEG(2, 3) CRI07_SKIPBITS(9) continue;
+          case 0x4a:
+            CRI07_FLTI_POS(2, 3) CRI07_SKIPBITS(9) continue;
+          case 0x49:
+            CRI07_FLTI_NEG(4, 2) CRI07_SKIPBITS(9) continue;
+          case 0x48:
+            CRI07_FLTI_POS(4, 2) CRI07_SKIPBITS(9) continue;
+          case 0x47:
+            CRI07_FLTI_NEG(12, 1) CRI07_SKIPBITS(9) continue;
+          case 0x46:
+            CRI07_FLTI_POS(12, 1) CRI07_SKIPBITS(9) continue;
+          case 0x45:
+            CRI07_FLTI_NEG(13, 1) CRI07_SKIPBITS(9) continue;
+          case 0x44:
+            CRI07_FLTI_POS(13, 1) CRI07_SKIPBITS(9) continue;
+          case 0x43:
+            CRI07_FLTI_NEG(1, 6) CRI07_SKIPBITS(9) continue;
+          case 0x42:
+            CRI07_FLTI_POS(1, 6) CRI07_SKIPBITS(9) continue;
+          case 0x41:
+            CRI07_FLTI_NEG(14, 1) CRI07_SKIPBITS(9) continue;
+          case 0x40:
+            CRI07_FLTI_POS(14, 1) CRI07_SKIPBITS(9) continue;
+          case 0x3c: case 0x3d: case 0x3f:
+            CRI07_FLTI_NEG(6, 1) CRI07_SKIPBITS(7) continue;
+          case 0x38: case 0x39: case 0x3b:
+            CRI07_FLTI_POS(6, 1) CRI07_SKIPBITS(7) continue;
+          case 0x34: case 0x35: case 0x37:
+            CRI07_FLTI_NEG(2, 2) CRI07_SKIPBITS(7) continue;
+          case 0x30: case 0x31: case 0x33:
+            CRI07_FLTI_POS(2, 2) CRI07_SKIPBITS(7) continue;
+          case 0x2c: case 0x2d: case 0x2f:
+            CRI07_FLTI_NEG(7, 1) CRI07_SKIPBITS(7) continue;
+          case 0x28: case 0x29: case 0x2b:
+            CRI07_FLTI_POS(7, 1) CRI07_SKIPBITS(7) continue;
+          case 0x24: case 0x25: case 0x27:
+            CRI07_FLTI_NEG(8, 1) CRI07_SKIPBITS(7) continue;
+          case 0x20: case 0x21: case 0x23:
+            CRI07_FLTI_POS(8, 1) CRI07_SKIPBITS(7) continue;
+          case 0x1e: case 0x1f:
+            CRI07_FLTI_NEG(9, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1c: case 0x1d:
+            CRI07_FLTI_POS(9, 1) CRI07_SKIPBITS(8) continue;
+          case 0x1a: case 0x1b:
+            CRI07_FLTI_NEG(1, 4) CRI07_SKIPBITS(8) continue;
+          case 0x18: case 0x19:
+            CRI07_FLTI_POS(1, 4) CRI07_SKIPBITS(8) continue;
+          case 0x16: case 0x17:
+            CRI07_FLTI_NEG(10, 1) CRI07_SKIPBITS(8) continue;
+          case 0x14: case 0x15:
+            CRI07_FLTI_POS(10, 1) CRI07_SKIPBITS(8) continue;
+          case 0x12: case 0x13:
+            CRI07_FLTI_NEG(3, 2) CRI07_SKIPBITS(8) continue;
+          case 0x10: case 0x11:
+            CRI07_FLTI_POS(3, 2) CRI07_SKIPBITS(8) continue;
+          case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+            CRI07_PEEKBITS(code, 17)
+            run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+            level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+            len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+            if (level == -128) goto error;
+            if (level != -127) {
+              if (level == 0) goto error;
+              CRI07_SKIPBITS(len)
+            }
+            else {
+              CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            }
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x1c1:
+            CRI07_FLTI_NEG(1, 1)
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x181:
+            CRI07_FLTI_POS(1, 1)
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            if (level >= 0) {
+              CRI07_FLTI_POS(run + 1, level)
+            }
+            else {
+              CRI07_FLTI_NEG(run + 1, -level)
+            }
+            continue;
+          case 0x1fc: case 0x1fd:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x1f4: case 0x1f5:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5: case 0x1e6: case 0x1e7:
+          case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb: case 0x1ec: case 0x1ed: case 0x1ee: case 0x1ef:
+            CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(5) goto done1;
+          case 0x1de:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x1da:
+            CRI07_FLTI_NEG(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x1bc: case 0x1bd:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x1b4: case 0x1b5:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+          case 0x1a8: case 0x1a9: case 0x1aa: case 0x1ab: case 0x1ac: case 0x1ad: case 0x1ae: case 0x1af:
+            CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(5) goto done1;
+          case 0x19e:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x19a:
+            CRI07_FLTI_POS(1, 1) CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x100: case 0x101: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107:
+          case 0x108: case 0x109: case 0x10a: case 0x10b: case 0x10c: case 0x10d: case 0x10e: case 0x10f:
+          case 0x110: case 0x111: case 0x112: case 0x113: case 0x114: case 0x115: case 0x116: case 0x117:
+          case 0x118: case 0x119: case 0x11a: case 0x11b: case 0x11c: case 0x11d: case 0x11e: case 0x11f:
+          case 0x120: case 0x121: case 0x122: case 0x123: case 0x124: case 0x125: case 0x126: case 0x127:
+          case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12c: case 0x12d: case 0x12e: case 0x12f:
+          case 0x130: case 0x131: case 0x132: case 0x133: case 0x134: case 0x135: case 0x136: case 0x137:
+          case 0x138: case 0x139: case 0x13a: case 0x13b: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+          case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+          case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+          case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+          case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+          case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165: case 0x166: case 0x167:
+          case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16c: case 0x16d: case 0x16e: case 0x16f:
+          case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175: case 0x176: case 0x177:
+          case 0x178: case 0x179: case 0x17a: case 0x17b: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+            CRI07_SKIPBITS(2) goto done1;
+          case 0xfe:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0xfa:
+            CRI07_FLTI_NEG(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+            CRI07_FLTI_NEG(2, 1) CRI07_SKIPBITS(6) goto done1;
+          case 0xde:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_NEG(1, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0xda:
+            CRI07_FLTI_POS(2, 1) CRI07_FLTI_POS(1, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+            CRI07_FLTI_POS(2, 1) CRI07_SKIPBITS(6) goto done1;
+          case 0xb8: case 0xb9: case 0xba: case 0xbb:
+            CRI07_FLTI_NEG(3, 1) CRI07_SKIPBITS(7) goto done1;
+          case 0xa8: case 0xa9: case 0xaa: case 0xab:
+            CRI07_FLTI_POS(3, 1) CRI07_SKIPBITS(7) goto done1;
+          case 0x98: case 0x99: case 0x9a: case 0x9b:
+            CRI07_FLTI_NEG(1, 2) CRI07_SKIPBITS(7) goto done1;
+          case 0x88: case 0x89: case 0x8a: case 0x8b:
+            CRI07_FLTI_POS(1, 2) CRI07_SKIPBITS(7) goto done1;
+          case 0x7c: case 0x7d:
+            CRI07_FLTI_NEG(4, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x74: case 0x75:
+            CRI07_FLTI_POS(4, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x6c: case 0x6d:
+            CRI07_FLTI_NEG(5, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x64: case 0x65:
+            CRI07_FLTI_POS(5, 1) CRI07_SKIPBITS(8) goto done1;
+          case 0x5c: case 0x5d:
+            CRI07_FLTI_NEG(1, 3) CRI07_SKIPBITS(8) goto done1;
+          case 0x54: case 0x55:
+            CRI07_FLTI_POS(1, 3) CRI07_SKIPBITS(8) goto done1;
+          case 0x3e:
+            CRI07_FLTI_NEG(6, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x3a:
+            CRI07_FLTI_POS(6, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x36:
+            CRI07_FLTI_NEG(2, 2) CRI07_SKIPBITS(9) goto done1;
+          case 0x32:
+            CRI07_FLTI_POS(2, 2) CRI07_SKIPBITS(9) goto done1;
+          case 0x2e:
+            CRI07_FLTI_NEG(7, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x2a:
+            CRI07_FLTI_POS(7, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x26:
+            CRI07_FLTI_NEG(8, 1) CRI07_SKIPBITS(9) goto done1;
+          case 0x22:
+            CRI07_FLTI_POS(8, 1) CRI07_SKIPBITS(9) goto done1;
+        }
+        break;
+      }
+    }
+    if ((sum & 1) == 0) {
+      if (i != 63) {
+        i = 63;
+        coef = 1;
+      }
+      else {
+        coef += (coef & 1) ? -1 : 1;
+      }
+      int at = ((signed char *)&DAT_143fe83e0)[63];
+      block[at] = (float)coef * ((float *)&DAT_143fe82e0)[at];
+    }
+    if (i == 0) M->FloatLast[n] = i;
+    else M->FloatLast[n] = -i;
+  }
+  M->Coded = coded << 16;
+  M->Buf = buf;
+  M->Next = nxt;
+  M->Pos = pos;
+  M->Ptr = p;
+  return 0;
+error:
+  M->ErrorFlag = 1;
+  M->Errors++;
+  return -1;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14007ba60
+#ifndef MS2_GMS2
 longlong FUN_14007ba60(longlong arg1)
 {
   cri_u1 *pu_v1;
@@ -19688,9 +21959,1201 @@ LAB_14008291e:
   }
   goto LAB_14007bac0;
 }
+#else   // MS2_GMS2
+// Coefficients of a block that is not intra coded. The macros ending in L leave the store to the caller, behind the sum; the ones
+// with F are for the first coefficient, whose position is kept.
+#define CRI07_INTER_POS(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    block[i] = coef; \
+  }
+#define CRI07_INTER_NEG(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    block[i] = coef; \
+  }
+#define CRI07_INTER_POSL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+  }
+#define CRI07_INTER_NEGL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+  }
+#define CRI07_INTER_FPOS(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+    block[i] = coef; \
+  }
+#define CRI07_INTER_FNEG(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+    block[i] = coef; \
+  }
+#define CRI07_INTER_FPOSL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = coef > 2047 ? 2047 : coef; \
+  }
+#define CRI07_INTER_FNEGL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    first = i; \
+    coef = (matrix[i] * (2 * (level) + 1) * scale) >> 5; \
+    coef = -(coef > 2047 ? 2047 : coef); \
+  }
+
+// Block decoder for macroblocks that are not intra coded: up to six blocks, table B-14.
+int FUN_14007ba60(longlong arg1)
+{
+  cri07_m2v *M = (cri07_m2v *)arg1;
+  uint buf;
+  uint nxt;
+  int pos;
+  cri_u1 *p;
+  int scale;
+  unsigned char *matrix;
+  signed char *last;
+  signed char *scan;
+  short *block;
+  uint code;
+  int len;
+  uint run;
+  int level;
+  int sum;
+  int coef0;
+  int coef1;
+  int coef2;
+  int i;
+  int first;
+  int n;
+
+  buf = M->Buf;
+  nxt = M->Next;
+  pos = M->Pos;
+  p = M->Ptr;
+  scale = M->QuantScale;
+  last = &M->Scan[63];
+  for (n = 0; n < 6; n++) {
+    if ((M->PatternCode & (&DAT_1431bc440)[n]) == 0) continue;
+    first = 0;
+    i = 0;
+    goto start;
+  done:
+    if ((sum & 1) == 0) {
+      block[63] += (block[63] & 1) ? -1 : 1;
+      i = 63;
+    }
+    if (i == first) M->Last[n] = i;
+    else M->Last[n] = -i;
+    continue;
+  start:
+    M->BlockCount[M->PictureType]++;
+    block = M->Block[n];
+    memset(block, 0, 0x80);
+    matrix = M->NonIntraMatrix;
+    scan = M->Scan - 1;
+    sum = 0;
+    CRI07_PEEKBITS(code, 9)
+    switch (code) {
+      case 0x1fe: case 0x1ff:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x1fc: case 0x1fd:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x1f7:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1f6:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3: case 0x1f4: case 0x1f5:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) break;
+      case 0x1ee: case 0x1ef:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x1ec: case 0x1ed:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x1e7:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1e6:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) break;
+      case 0x1bf:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 2, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1be:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 2, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) break;
+      case 0x1b7:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 2, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1b6:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 2, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) break;
+      case 0x1ac: case 0x1ad: case 0x1af:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x1a8: case 0x1a9: case 0x1ab:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x1a4: case 0x1a5: case 0x1a7:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x1a0: case 0x1a1: case 0x1a3:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x19e: case 0x19f:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x19c: case 0x19d:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x19a: case 0x19b:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x198: case 0x199:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x196: case 0x197:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 3)
+        sum = coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) break;
+      case 0x194: case 0x195:
+        CRI07_INTER_FNEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 3)
+        sum = coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) break;
+      case 0x18f:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x18e:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x18d:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x18c:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x18b:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x18a:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x189:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x188:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x180: case 0x181: case 0x184: case 0x185: case 0x186: case 0x187: case 0x190: case 0x191:
+      case 0x192: case 0x193:
+        CRI07_INTER_NEGL(coef0, 1, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(2) break;
+      case 0x17e: case 0x17f:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x17c: case 0x17d:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x177:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x176:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) break;
+      case 0x16e: case 0x16f:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x16c: case 0x16d:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(8) break;
+      case 0x167:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x166:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 2, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) break;
+      case 0x13f:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 2, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x13e:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 2, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x138: case 0x139: case 0x13a: case 0x13b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) break;
+      case 0x137:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 2, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x136:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POS(coef1, 2, 1) CRI07_INTER_POSL(coef2, 1, 1)
+        sum = coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) break;
+      case 0x130: case 0x131: case 0x132: case 0x133:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) break;
+      case 0x12c: case 0x12d: case 0x12f:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x128: case 0x129: case 0x12b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x124: case 0x125: case 0x127:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x120: case 0x121: case 0x123:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0x11e: case 0x11f:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x11c: case 0x11d:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x11a: case 0x11b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x118: case 0x119:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x116: case 0x117:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 3)
+        sum = coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) break;
+      case 0x114: case 0x115:
+        CRI07_INTER_FPOS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 3)
+        sum = coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) break;
+      case 0x10f:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x10e:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x10d:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x10c:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x10b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x10a:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x109:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x108:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x100: case 0x101: case 0x104: case 0x105: case 0x106: case 0x107: case 0x110: case 0x111:
+      case 0x112: case 0x113:
+        CRI07_INTER_POSL(coef0, 1, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(2) break;
+      case 0xfc: case 0xfd: case 0xff:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0xf8: case 0xf9: case 0xfb:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0xee: case 0xef:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xec: case 0xed:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xeb:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xea:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xe9:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xe8:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+        CRI07_INTER_NEGL(coef0, 2, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(4) break;
+      case 0xdc: case 0xdd: case 0xdf:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0xd8: case 0xd9: case 0xdb:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+      case 0xce: case 0xcf:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xcc: case 0xcd:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xcb:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xca:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xc9:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xc8:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+        CRI07_INTER_POSL(coef0, 2, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(4) break;
+      case 0xbe: case 0xbf:
+        CRI07_INTER_FNEG(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xbc: case 0xbd:
+        CRI07_INTER_FNEG(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xb7:
+        CRI07_INTER_FNEG(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xb6:
+        CRI07_INTER_FNEG(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+        CRI07_INTER_NEGL(coef0, 3, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(5) break;
+      case 0xae: case 0xaf:
+        CRI07_INTER_FPOS(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xac: case 0xad:
+        CRI07_INTER_FPOS(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0xa7:
+        CRI07_INTER_FPOS(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xa6:
+        CRI07_INTER_FPOS(coef0, 3, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+        CRI07_INTER_POSL(coef0, 3, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(5) break;
+      case 0x9e: case 0x9f:
+        CRI07_INTER_FNEG(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x9c: case 0x9d:
+        CRI07_INTER_FNEG(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x97:
+        CRI07_INTER_FNEG(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x96:
+        CRI07_INTER_FNEG(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+        CRI07_INTER_NEGL(coef0, 1, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(5) break;
+      case 0x8e: case 0x8f:
+        CRI07_INTER_FPOS(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x8c: case 0x8d:
+        CRI07_INTER_FPOS(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+      case 0x87:
+        CRI07_INTER_FPOS(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x86:
+        CRI07_INTER_FPOS(coef0, 1, 2)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+        CRI07_INTER_POSL(coef0, 1, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(5) break;
+      case 0x7f:
+        CRI07_INTER_FNEG(coef0, 4, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x7e:
+        CRI07_INTER_FNEG(coef0, 4, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x78: case 0x79: case 0x7a: case 0x7b:
+        CRI07_INTER_NEGL(coef0, 4, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x77:
+        CRI07_INTER_FPOS(coef0, 4, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x76:
+        CRI07_INTER_FPOS(coef0, 4, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x70: case 0x71: case 0x72: case 0x73:
+        CRI07_INTER_POSL(coef0, 4, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x6f:
+        CRI07_INTER_FNEG(coef0, 5, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x6e:
+        CRI07_INTER_FNEG(coef0, 5, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x68: case 0x69: case 0x6a: case 0x6b:
+        CRI07_INTER_NEGL(coef0, 5, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x67:
+        CRI07_INTER_FPOS(coef0, 5, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x66:
+        CRI07_INTER_FPOS(coef0, 5, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x60: case 0x61: case 0x62: case 0x63:
+        CRI07_INTER_POSL(coef0, 5, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x5f:
+        CRI07_INTER_FNEG(coef0, 1, 3)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x5e:
+        CRI07_INTER_FNEG(coef0, 1, 3)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x58: case 0x59: case 0x5a: case 0x5b:
+        CRI07_INTER_NEGL(coef0, 1, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x57:
+        CRI07_INTER_FPOS(coef0, 1, 3)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x56:
+        CRI07_INTER_FPOS(coef0, 1, 3)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+      case 0x50: case 0x51: case 0x52: case 0x53:
+        CRI07_INTER_POSL(coef0, 1, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) break;
+      case 0x4f:
+        CRI07_INTER_NEGL(coef0, 11, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x4e:
+        CRI07_INTER_POSL(coef0, 11, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x4d:
+        CRI07_INTER_NEGL(coef0, 1, 5) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x4c:
+        CRI07_INTER_POSL(coef0, 1, 5) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x4b:
+        CRI07_INTER_NEGL(coef0, 2, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x4a:
+        CRI07_INTER_POSL(coef0, 2, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x49:
+        CRI07_INTER_NEGL(coef0, 4, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x48:
+        CRI07_INTER_POSL(coef0, 4, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x47:
+        CRI07_INTER_NEGL(coef0, 12, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x46:
+        CRI07_INTER_POSL(coef0, 12, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x45:
+        CRI07_INTER_NEGL(coef0, 13, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x44:
+        CRI07_INTER_POSL(coef0, 13, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x43:
+        CRI07_INTER_NEGL(coef0, 1, 6) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x42:
+        CRI07_INTER_POSL(coef0, 1, 6) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x41:
+        CRI07_INTER_NEGL(coef0, 14, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x40:
+        CRI07_INTER_POSL(coef0, 14, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) break;
+      case 0x3c: case 0x3d: case 0x3f:
+        CRI07_INTER_NEGL(coef0, 6, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x38: case 0x39: case 0x3b:
+        CRI07_INTER_POSL(coef0, 6, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x34: case 0x35: case 0x37:
+        CRI07_INTER_NEGL(coef0, 2, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x30: case 0x31: case 0x33:
+        CRI07_INTER_POSL(coef0, 2, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x2c: case 0x2d: case 0x2f:
+        CRI07_INTER_NEGL(coef0, 7, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x28: case 0x29: case 0x2b:
+        CRI07_INTER_POSL(coef0, 7, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x24: case 0x25: case 0x27:
+        CRI07_INTER_NEGL(coef0, 8, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x20: case 0x21: case 0x23:
+        CRI07_INTER_POSL(coef0, 8, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) break;
+      case 0x1e: case 0x1f:
+        CRI07_INTER_NEGL(coef0, 9, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x1c: case 0x1d:
+        CRI07_INTER_POSL(coef0, 9, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x1a: case 0x1b:
+        CRI07_INTER_NEGL(coef0, 1, 4) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x18: case 0x19:
+        CRI07_INTER_POSL(coef0, 1, 4) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x16: case 0x17:
+        CRI07_INTER_NEGL(coef0, 10, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x14: case 0x15:
+        CRI07_INTER_POSL(coef0, 10, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x12: case 0x13:
+        CRI07_INTER_NEGL(coef0, 3, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x10: case 0x11:
+        CRI07_INTER_POSL(coef0, 3, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) break;
+      case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+        CRI07_PEEKBITS(code, 17)
+        run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+        level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+        len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+        if (level == -128) goto error;
+        if (level == -127) goto escape;
+        if (level == 0) goto error;
+        CRI07_SKIPBITS(len)
+        if (level < 0) {
+          CRI07_INTER_NEGL(coef0, run + 1, -level) block[i] = coef0; first = i; sum = coef0; break;
+        }
+        CRI07_INTER_POSL(coef0, run + 1, level) block[i] = coef0; first = i; sum = coef0; break;
+      case 0x182: case 0x183:
+        CRI07_INTER_FNEGL(coef0, 1, 1) block[i] = coef0; CRI07_SKIPBITS(8) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_INTER_POSL(coef1, run + 1, level) sum = coef0 + coef1; block[i] = coef1;
+        }
+        else {
+          CRI07_INTER_NEGL(coef1, run + 1, -level) sum = coef0 + coef1; block[i] = coef1;
+        }
+        break;
+      case 0x102: case 0x103:
+        CRI07_INTER_FPOSL(coef0, 1, 1) block[i] = coef0; CRI07_SKIPBITS(8) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_INTER_POSL(coef1, run + 1, level) sum = coef0 + coef1; block[i] = coef1;
+        }
+        else {
+          CRI07_INTER_NEGL(coef1, run + 1, -level) sum = coef0 + coef1; block[i] = coef1;
+        }
+        break;
+      case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+      escape:
+        CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+        if (level >= 0) {
+          CRI07_INTER_POSL(coef0, run + 1, level) block[i] = coef0; first = i; sum = coef0; break;
+        }
+        CRI07_INTER_NEGL(coef0, run + 1, -level) block[i] = coef0; first = i; sum = coef0; break;
+      case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x1c0: case 0x1c1: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7:
+      case 0x1c8: case 0x1c9: case 0x1ca: case 0x1cb: case 0x1cc: case 0x1cd: case 0x1ce: case 0x1cf:
+      case 0x1d0: case 0x1d1: case 0x1d2: case 0x1d3: case 0x1d4: case 0x1d5: case 0x1d6: case 0x1d7:
+      case 0x1d8: case 0x1d9: case 0x1da: case 0x1db: case 0x1dc: case 0x1dd: case 0x1de: case 0x1df:
+        CRI07_INTER_NEGL(coef0, 1, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(4) goto done;
+      case 0x1bc: case 0x1bd:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x1b4: case 0x1b5:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x1ae:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x1aa:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x1a6:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x1a2:
+        CRI07_INTER_FNEG(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x178: case 0x179: case 0x17a: case 0x17b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x168: case 0x169: case 0x16a: case 0x16b:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+      case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+      case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+      case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+        CRI07_INTER_POSL(coef0, 1, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(4) goto done;
+      case 0x13c: case 0x13d:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x134: case 0x135:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x12e:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x12a:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x126:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x122:
+        CRI07_INTER_FPOS(coef0, 1, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0xfe:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0xfa:
+        CRI07_INTER_FNEG(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+        CRI07_INTER_NEGL(coef0, 2, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) goto done;
+      case 0xde:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0xda:
+        CRI07_INTER_FPOS(coef0, 2, 1)
+        sum = coef0; CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+        CRI07_INTER_POSL(coef0, 2, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(6) goto done;
+      case 0xb8: case 0xb9: case 0xba: case 0xbb:
+        CRI07_INTER_NEGL(coef0, 3, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0xa8: case 0xa9: case 0xaa: case 0xab:
+        CRI07_INTER_POSL(coef0, 3, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x98: case 0x99: case 0x9a: case 0x9b:
+        CRI07_INTER_NEGL(coef0, 1, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x88: case 0x89: case 0x8a: case 0x8b:
+        CRI07_INTER_POSL(coef0, 1, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(7) goto done;
+      case 0x7c: case 0x7d:
+        CRI07_INTER_NEGL(coef0, 4, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x74: case 0x75:
+        CRI07_INTER_POSL(coef0, 4, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x6c: case 0x6d:
+        CRI07_INTER_NEGL(coef0, 5, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x64: case 0x65:
+        CRI07_INTER_POSL(coef0, 5, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x5c: case 0x5d:
+        CRI07_INTER_NEGL(coef0, 1, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x54: case 0x55:
+        CRI07_INTER_POSL(coef0, 1, 3) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(8) goto done;
+      case 0x3e:
+        CRI07_INTER_NEGL(coef0, 6, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x3a:
+        CRI07_INTER_POSL(coef0, 6, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x36:
+        CRI07_INTER_NEGL(coef0, 2, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x32:
+        CRI07_INTER_POSL(coef0, 2, 2) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x2e:
+        CRI07_INTER_NEGL(coef0, 7, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x2a:
+        CRI07_INTER_POSL(coef0, 7, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x26:
+        CRI07_INTER_NEGL(coef0, 8, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+      case 0x22:
+        CRI07_INTER_POSL(coef0, 8, 1) block[i] = coef0; first = i; sum = coef0; CRI07_SKIPBITS(9) goto done;
+    }
+    for (;;) {
+      CRI07_PEEKBITS(code, 9)
+      switch (code) {
+        case 0x1ff:
+          CRI07_INTER_NEG(coef2, 1, 1) CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1fe:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+        case 0x1f7:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1f6:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+        case 0x1dc: case 0x1dd: case 0x1df:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0x1d8: case 0x1d9: case 0x1db:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0x1d6: case 0x1d7:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x1d4: case 0x1d5:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x1d2: case 0x1d3:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x1d0: case 0x1d1:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x1cf:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 4, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1ce:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 4, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1cd:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 5, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1cc:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 5, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1cb:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 3)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1ca:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 3)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x1c0: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7: case 0x1c8:
+        case 0x1c9:
+          CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+        case 0x1bf:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1be:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEG(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+        case 0x1b7:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_NEGL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1b6:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POS(coef1, 1, 1) CRI07_INTER_POSL(coef2, 1, 1)
+          sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+        case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+        case 0x19c: case 0x19d: case 0x19f:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0x198: case 0x199: case 0x19b:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0x196: case 0x197:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x194: case 0x195:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x192: case 0x193:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x190: case 0x191:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x18f:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 4, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x18e:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 4, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x18d:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 5, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x18c:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 5, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x18b:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 3)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x18a:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 3)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x180: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187: case 0x188:
+        case 0x189:
+          CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+        case 0xfc: case 0xfd: case 0xff:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0xf8: case 0xf9: case 0xfb:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0xee: case 0xef:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xec: case 0xed:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xeb:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xea:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_POSL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xe9:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xe8:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+          CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+        case 0xdc: case 0xdd: case 0xdf:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0xd8: case 0xd9: case 0xdb:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+        case 0xce: case 0xcf:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xcc: case 0xcd:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xcb:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xca:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_POSL(coef1, 3, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xc9:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xc8:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 2)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+          CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+        case 0xbe: case 0xbf:
+          CRI07_INTER_NEG(coef0, 3, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xbc: case 0xbd:
+          CRI07_INTER_NEG(coef0, 3, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xb7:
+          CRI07_INTER_NEG(coef0, 3, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xb6:
+          CRI07_INTER_NEG(coef0, 3, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+          CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+        case 0xae: case 0xaf:
+          CRI07_INTER_POS(coef0, 3, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xac: case 0xad:
+          CRI07_INTER_POS(coef0, 3, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0xa7:
+          CRI07_INTER_POS(coef0, 3, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xa6:
+          CRI07_INTER_POS(coef0, 3, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+          CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+        case 0x9e: case 0x9f:
+          CRI07_INTER_NEG(coef0, 1, 2) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x9c: case 0x9d:
+          CRI07_INTER_NEG(coef0, 1, 2) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x97:
+          CRI07_INTER_NEG(coef0, 1, 2) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x96:
+          CRI07_INTER_NEG(coef0, 1, 2) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+          CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+        case 0x8e: case 0x8f:
+          CRI07_INTER_POS(coef0, 1, 2) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x8c: case 0x8d:
+          CRI07_INTER_POS(coef0, 1, 2) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+        case 0x87:
+          CRI07_INTER_POS(coef0, 1, 2) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x86:
+          CRI07_INTER_POS(coef0, 1, 2) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+          CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+        case 0x7f:
+          CRI07_INTER_NEG(coef0, 4, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x7e:
+          CRI07_INTER_NEG(coef0, 4, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x78: case 0x79: case 0x7a: case 0x7b:
+          CRI07_INTER_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x77:
+          CRI07_INTER_POS(coef0, 4, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x76:
+          CRI07_INTER_POS(coef0, 4, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x70: case 0x71: case 0x72: case 0x73:
+          CRI07_INTER_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x6f:
+          CRI07_INTER_NEG(coef0, 5, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x6e:
+          CRI07_INTER_NEG(coef0, 5, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x68: case 0x69: case 0x6a: case 0x6b:
+          CRI07_INTER_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x67:
+          CRI07_INTER_POS(coef0, 5, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x66:
+          CRI07_INTER_POS(coef0, 5, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x60: case 0x61: case 0x62: case 0x63:
+          CRI07_INTER_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x5f:
+          CRI07_INTER_NEG(coef0, 1, 3) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x5e:
+          CRI07_INTER_NEG(coef0, 1, 3) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x58: case 0x59: case 0x5a: case 0x5b:
+          CRI07_INTER_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x57:
+          CRI07_INTER_POS(coef0, 1, 3) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x56:
+          CRI07_INTER_POS(coef0, 1, 3) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+        case 0x50: case 0x51: case 0x52: case 0x53:
+          CRI07_INTER_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+        case 0x4f:
+          CRI07_INTER_NEGL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x4e:
+          CRI07_INTER_POSL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x4d:
+          CRI07_INTER_NEGL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x4c:
+          CRI07_INTER_POSL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x4b:
+          CRI07_INTER_NEGL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x4a:
+          CRI07_INTER_POSL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x49:
+          CRI07_INTER_NEGL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x48:
+          CRI07_INTER_POSL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x47:
+          CRI07_INTER_NEGL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x46:
+          CRI07_INTER_POSL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x45:
+          CRI07_INTER_NEGL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x44:
+          CRI07_INTER_POSL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x43:
+          CRI07_INTER_NEGL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x42:
+          CRI07_INTER_POSL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x41:
+          CRI07_INTER_NEGL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x40:
+          CRI07_INTER_POSL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+        case 0x3c: case 0x3d: case 0x3f:
+          CRI07_INTER_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x38: case 0x39: case 0x3b:
+          CRI07_INTER_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x34: case 0x35: case 0x37:
+          CRI07_INTER_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x30: case 0x31: case 0x33:
+          CRI07_INTER_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x2c: case 0x2d: case 0x2f:
+          CRI07_INTER_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x28: case 0x29: case 0x2b:
+          CRI07_INTER_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x24: case 0x25: case 0x27:
+          CRI07_INTER_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x20: case 0x21: case 0x23:
+          CRI07_INTER_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+        case 0x1e: case 0x1f:
+          CRI07_INTER_NEGL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x1c: case 0x1d:
+          CRI07_INTER_POSL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x1a: case 0x1b:
+          CRI07_INTER_NEGL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x18: case 0x19:
+          CRI07_INTER_POSL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x16: case 0x17:
+          CRI07_INTER_NEGL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x14: case 0x15:
+          CRI07_INTER_POSL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x12: case 0x13:
+          CRI07_INTER_NEGL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x10: case 0x11:
+          CRI07_INTER_POSL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+        case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+          CRI07_PEEKBITS(code, 17)
+          run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+          level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+          len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+          if (level == -128) goto error;
+          if (level != -127) {
+            if (level == 0) goto error;
+            CRI07_SKIPBITS(len)
+          }
+          else {
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+          }
+          if (level >= 0) {
+            CRI07_INTER_POSL(coef0, run + 1, level) sum += coef0; block[i] = coef0;
+          }
+          else {
+            CRI07_INTER_NEGL(coef0, run + 1, -level) sum += coef0; block[i] = coef0;
+          }
+          continue;
+        case 0x1c1:
+          CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_INTER_POSL(coef0, run + 1, level) sum += coef0; block[i] = coef0;
+          }
+          else {
+            CRI07_INTER_NEGL(coef0, run + 1, -level) sum += coef0; block[i] = coef0;
+          }
+          continue;
+        case 0x181:
+          CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_INTER_POSL(coef0, run + 1, level) sum += coef0; block[i] = coef0;
+          }
+          else {
+            CRI07_INTER_NEGL(coef0, run + 1, -level) sum += coef0; block[i] = coef0;
+          }
+          continue;
+        case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+          CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+          if (level >= 0) {
+            CRI07_INTER_POSL(coef0, run + 1, level) sum += coef0; block[i] = coef0;
+          }
+          else {
+            CRI07_INTER_NEGL(coef0, run + 1, -level) sum += coef0; block[i] = coef0;
+          }
+          continue;
+        case 0x1fc: case 0x1fd:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done;
+        case 0x1f4: case 0x1f5:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done;
+        case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5: case 0x1e6: case 0x1e7:
+        case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb: case 0x1ec: case 0x1ed: case 0x1ee: case 0x1ef:
+          CRI07_INTER_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) goto done;
+        case 0x1de:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0x1da:
+          CRI07_INTER_NEG(coef0, 1, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0x1bc: case 0x1bd:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done;
+        case 0x1b4: case 0x1b5:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done;
+        case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+        case 0x1a8: case 0x1a9: case 0x1aa: case 0x1ab: case 0x1ac: case 0x1ad: case 0x1ae: case 0x1af:
+          CRI07_INTER_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) goto done;
+        case 0x19e:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_NEGL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0x19a:
+          CRI07_INTER_POS(coef0, 1, 1) CRI07_INTER_POSL(coef1, 2, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0x100: case 0x101: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107:
+        case 0x108: case 0x109: case 0x10a: case 0x10b: case 0x10c: case 0x10d: case 0x10e: case 0x10f:
+        case 0x110: case 0x111: case 0x112: case 0x113: case 0x114: case 0x115: case 0x116: case 0x117:
+        case 0x118: case 0x119: case 0x11a: case 0x11b: case 0x11c: case 0x11d: case 0x11e: case 0x11f:
+        case 0x120: case 0x121: case 0x122: case 0x123: case 0x124: case 0x125: case 0x126: case 0x127:
+        case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12c: case 0x12d: case 0x12e: case 0x12f:
+        case 0x130: case 0x131: case 0x132: case 0x133: case 0x134: case 0x135: case 0x136: case 0x137:
+        case 0x138: case 0x139: case 0x13a: case 0x13b: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+        case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+        case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+        case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+        case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+        case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165: case 0x166: case 0x167:
+        case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16c: case 0x16d: case 0x16e: case 0x16f:
+        case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175: case 0x176: case 0x177:
+        case 0x178: case 0x179: case 0x17a: case 0x17b: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+           CRI07_SKIPBITS(2) goto done;
+        case 0xfe:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0xfa:
+          CRI07_INTER_NEG(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+          CRI07_INTER_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) goto done;
+        case 0xde:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_NEGL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0xda:
+          CRI07_INTER_POS(coef0, 2, 1) CRI07_INTER_POSL(coef1, 1, 1)
+          sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done;
+        case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+          CRI07_INTER_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) goto done;
+        case 0xb8: case 0xb9: case 0xba: case 0xbb:
+          CRI07_INTER_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+        case 0xa8: case 0xa9: case 0xaa: case 0xab:
+          CRI07_INTER_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+        case 0x98: case 0x99: case 0x9a: case 0x9b:
+          CRI07_INTER_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+        case 0x88: case 0x89: case 0x8a: case 0x8b:
+          CRI07_INTER_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done;
+        case 0x7c: case 0x7d:
+          CRI07_INTER_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x74: case 0x75:
+          CRI07_INTER_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x6c: case 0x6d:
+          CRI07_INTER_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x64: case 0x65:
+          CRI07_INTER_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x5c: case 0x5d:
+          CRI07_INTER_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x54: case 0x55:
+          CRI07_INTER_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done;
+        case 0x3e:
+          CRI07_INTER_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x3a:
+          CRI07_INTER_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x36:
+          CRI07_INTER_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x32:
+          CRI07_INTER_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x2e:
+          CRI07_INTER_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x2a:
+          CRI07_INTER_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x26:
+          CRI07_INTER_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        case 0x22:
+          CRI07_INTER_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done;
+        default:
+          goto done;
+      }
+    }
+  }
+  M->Buf = buf;
+  M->Next = nxt;
+  M->Pos = pos;
+  M->Ptr = p;
+  return 0;
+error:
+  M->ErrorFlag = 1;
+  M->Errors++;
+  return -1;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140083350
+#ifndef MS2_GMS2
 longlong FUN_140083350(longlong arg1)
 {
   cri_u1 *pu_v1;
@@ -25187,6 +28650,933 @@ LAB_140089480:
   goto LAB_1400833b0;
   return 0xffffffff;
 }
+#else   // MS2_GMS2
+// Intra block decoder of the MPEG-2 path: six blocks of a macroblock, table B-15 or B-14. The 9 bit switch decodes up to three
+// coefficients at once. The macros ending in L leave the store of the last coefficient to the caller, behind the sum.
+#define CRI07_POS(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    if (coef > 2047) coef = 2047; \
+    block[i] = coef; \
+  }
+#define CRI07_NEG(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    if (coef > 2047) coef = 2047; \
+    coef = -coef; \
+    block[i] = coef; \
+  }
+#define CRI07_POSL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    if (coef > 2047) coef = 2047; \
+  }
+#define CRI07_NEGL(coef, run, level) \
+  { \
+    CRI07_RUN(run) \
+    coef = (M->IntraMatrix[i] * scale * (level)) >> 4; \
+    if (coef > 2047) coef = 2047; \
+    coef = -coef; \
+  }
+#define CRI07_PUT(run, level) \
+    if (level >= 0) { CRI07_POSL(coef0, run + 1, level) sum += coef0; block[i] = coef0; } \
+    else { CRI07_NEGL(coef0, run + 1, -level) sum += coef0; block[i] = coef0; }
+
+int FUN_140083350(longlong arg1)
+{
+  cri07_m2v *M = (cri07_m2v *)arg1;
+  uint buf;
+  uint nxt;
+  int pos;
+  cri_u1 *p;
+  int scale;
+  signed char *last;
+  signed char *scan;
+  short *block;
+  uint code;
+  int len;
+  uint run;
+  int level;
+  int sum;
+  int coef0;
+  int coef1;
+  int coef2;
+  int i;
+  int n;
+  int cc;
+  uint size;
+  int half;
+  int value = 0;
+
+  buf = M->Buf;
+  nxt = M->Next;
+  pos = M->Pos;
+  p = M->Ptr;
+  scale = M->QuantScale;
+  last = &M->Scan[63];
+  for (n = 0; n < 6; n++) {
+    if ((M->PatternCode & (&DAT_1431bc440)[n]) == 0) continue;
+    M->BlockCount[M->PictureType]++;
+    block = M->Block[n];
+    memset(block, 0, 0x80);
+    cc = ((int *)&DAT_1431bc410)[n];
+    if (cc == 0) {
+      CRI07_GETVLC(M->DcSizeLuma, &DAT_143ee78c0, 9, -128)
+      size = M->DcSizeLuma;
+      if (size == -128) return -1;
+      if (size > 0) {
+        CRI07_GETBITS(M->DcDiff, M->DcSizeLuma)
+      }
+    }
+    else {
+      CRI07_GETVLC(M->DcSizeChroma, &DAT_143e64c00, 10, -128)
+      size = M->DcSizeChroma;
+      if (size == -128) return -1;
+      if (size > 0) {
+        CRI07_GETBITS(M->DcDiff, M->DcSizeChroma)
+      }
+    }
+    if (size == 0) {
+      level = 0;
+    }
+    else {
+      half = 1 << (size - 1);
+      if (M->DcDiff < half) level = M->DcDiff - 2 * half + 1;
+      else level = M->DcDiff;
+    }
+    M->DcPred[cc] += level;
+    i = 0;
+    scan = M->Scan;
+    sum = M->DcScale * M->DcPred[cc];
+    if (sum < -2048) sum = -2048;
+    else if (sum > 2047) sum = 2047;
+    block[0] = sum;
+    if (M->IntraVlcFormat == 1) {
+      for (;;) {
+        CRI07_PEEKBITS(code, 9)
+        switch (code) {
+          case 0x1ff:
+            CRI07_NEGL(coef0, 1, 15) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1fe:
+            CRI07_POSL(coef0, 1, 15) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1fd:
+            CRI07_NEGL(coef0, 1, 14) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1fc:
+            CRI07_POSL(coef0, 1, 14) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1fb:
+            CRI07_NEGL(coef0, 5, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1fa:
+            CRI07_POSL(coef0, 5, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f9:
+            CRI07_NEGL(coef0, 3, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f8:
+            CRI07_POSL(coef0, 3, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f7:
+            CRI07_NEGL(coef0, 1, 13) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f6:
+            CRI07_POSL(coef0, 1, 13) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f5:
+            CRI07_NEGL(coef0, 1, 12) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f4:
+            CRI07_POSL(coef0, 1, 12) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1f2: case 0x1f3:
+            CRI07_NEGL(coef0, 1, 9) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1f0: case 0x1f1:
+            CRI07_POSL(coef0, 1, 9) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1ee: case 0x1ef:
+            CRI07_NEGL(coef0, 1, 8) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1ec: case 0x1ed:
+            CRI07_POSL(coef0, 1, 8) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1ea: case 0x1eb:
+            CRI07_NEGL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1e8: case 0x1e9:
+            CRI07_POSL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1e6: case 0x1e7:
+            CRI07_NEGL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1e4: case 0x1e5:
+            CRI07_POSL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1e2: case 0x1e3:
+            CRI07_NEGL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1e0: case 0x1e1:
+            CRI07_POSL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1dd:
+            CRI07_NEG(coef0, 1, 5) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1dc:
+            CRI07_NEG(coef0, 1, 5) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1d8: case 0x1d9: case 0x1da: case 0x1db: case 0x1de: case 0x1df:
+            CRI07_NEGL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x1d5:
+            CRI07_POS(coef0, 1, 5) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1d4:
+            CRI07_POS(coef0, 1, 5) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1d0: case 0x1d1: case 0x1d2: case 0x1d3: case 0x1d6: case 0x1d7:
+            CRI07_POSL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x1cd:
+            CRI07_NEG(coef0, 1, 4) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1cc:
+            CRI07_NEG(coef0, 1, 4) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1c8: case 0x1c9: case 0x1ca: case 0x1cb: case 0x1ce: case 0x1cf:
+            CRI07_NEGL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x1c5:
+            CRI07_POS(coef0, 1, 4) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1c4:
+            CRI07_POS(coef0, 1, 4) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1c0: case 0x1c1: case 0x1c2: case 0x1c3: case 0x1c6: case 0x1c7:
+            CRI07_POSL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x1ba: case 0x1bb:
+            CRI07_NEG(coef0, 1, 2) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1b8: case 0x1b9:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1b4: case 0x1b5: case 0x1b6: case 0x1b7:
+            CRI07_NEG(coef0, 1, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x1af:
+            CRI07_NEG(coef1, 1, 2) CRI07_NEGL(coef0, 1, 3) sum += coef0 + coef1; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x1ae:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1aa: case 0x1ab:
+            CRI07_NEG(coef0, 1, 2) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1a8: case 0x1a9:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+          case 0x1bc: case 0x1bd: case 0x1be: case 0x1bf:
+            CRI07_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0x19a: case 0x19b:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x198: case 0x199:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x194: case 0x195: case 0x196: case 0x197:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x190: case 0x191: case 0x192: case 0x193:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x18f:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18e:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18a: case 0x18b:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x188: case 0x189:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x180: case 0x181: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187:
+          case 0x19c: case 0x19d: case 0x19e: case 0x19f:
+            CRI07_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0x17b:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 5) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x17a:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 5) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x179:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 4) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x178:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 4) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x174: case 0x175: case 0x176: case 0x177:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x170: case 0x171: case 0x172: case 0x173:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x16d:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x16c:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16e: case 0x16f:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x165:
+            CRI07_NEG(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x164:
+            CRI07_NEG(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x160: case 0x161: case 0x162: case 0x163: case 0x166: case 0x167:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x15e: case 0x15f:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x15c: case 0x15d:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x154: case 0x155: case 0x156: case 0x157:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x150: case 0x151: case 0x152: case 0x153:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x14f:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x14e:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x14d:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 2, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x14c:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 2, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x14b:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x14a:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x140: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147: case 0x148:
+          case 0x149: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+          case 0x13b:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 5) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x13a:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 5) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x139:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 4) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x138:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 4) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x134: case 0x135: case 0x136: case 0x137:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x130: case 0x131: case 0x132: case 0x133:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x12d:
+            CRI07_POS(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x12c:
+            CRI07_POS(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12e: case 0x12f:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x125:
+            CRI07_POS(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x124:
+            CRI07_POS(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x120: case 0x121: case 0x122: case 0x123: case 0x126: case 0x127:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x11e: case 0x11f:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x11c: case 0x11d:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x114: case 0x115: case 0x116: case 0x117:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x110: case 0x111: case 0x112: case 0x113:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x10f:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x10e:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x10d:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 2, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x10c:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 2, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x10b:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x10a:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x100: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107: case 0x108:
+          case 0x109: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+          case 0xfd:
+            CRI07_NEG(coef0, 1, 3) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xfc:
+            CRI07_NEG(coef0, 1, 3) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xfa: case 0xfb:
+            CRI07_NEG(coef0, 1, 3) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xf8: case 0xf9:
+            CRI07_NEG(coef0, 1, 3) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xf5:
+            CRI07_NEG(coef0, 1, 3) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xf4:
+            CRI07_NEG(coef0, 1, 3) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf7: case 0xfe: case 0xff:
+            CRI07_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0xed:
+            CRI07_POS(coef0, 1, 3) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xec:
+            CRI07_POS(coef0, 1, 3) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xea: case 0xeb:
+            CRI07_POS(coef0, 1, 3) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xe8: case 0xe9:
+            CRI07_POS(coef0, 1, 3) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xe5:
+            CRI07_POS(coef0, 1, 3) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xe4:
+            CRI07_POS(coef0, 1, 3) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe7: case 0xee: case 0xef:
+            CRI07_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0xba: case 0xbb:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xb8: case 0xb9:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xb4: case 0xb5: case 0xb6: case 0xb7:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xb0: case 0xb1: case 0xb2: case 0xb3:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xaf:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xae:
+            CRI07_NEG(coef1, 2, 1) CRI07_POSL(coef0, 1, 3) sum += coef0 + coef1; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0xaa: case 0xab:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xa8: case 0xa9:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7:
+          case 0xbc: case 0xbd: case 0xbe: case 0xbf:
+            CRI07_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0x9a: case 0x9b:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x98: case 0x99:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x94: case 0x95: case 0x96: case 0x97:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x90: case 0x91: case 0x92: case 0x93:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x8f:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x8e:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x8a: case 0x8b:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x88: case 0x89:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85: case 0x86: case 0x87:
+          case 0x9c: case 0x9d: case 0x9e: case 0x9f:
+            CRI07_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0x7d:
+            CRI07_NEG(coef0, 4, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x7c:
+            CRI07_NEG(coef0, 4, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x78: case 0x79: case 0x7a: case 0x7b: case 0x7e: case 0x7f:
+            CRI07_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x75:
+            CRI07_POS(coef0, 4, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x74:
+            CRI07_POS(coef0, 4, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x70: case 0x71: case 0x72: case 0x73: case 0x76: case 0x77:
+            CRI07_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x6d:
+            CRI07_NEG(coef0, 2, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x6c:
+            CRI07_NEG(coef0, 2, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x68: case 0x69: case 0x6a: case 0x6b: case 0x6e: case 0x6f:
+            CRI07_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x65:
+            CRI07_POS(coef0, 2, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x64:
+            CRI07_POS(coef0, 2, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x60: case 0x61: case 0x62: case 0x63: case 0x66: case 0x67:
+            CRI07_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x5d:
+            CRI07_NEG(coef0, 3, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x5c:
+            CRI07_NEG(coef0, 3, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x58: case 0x59: case 0x5a: case 0x5b: case 0x5e: case 0x5f:
+            CRI07_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x55:
+            CRI07_POS(coef0, 3, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x54:
+            CRI07_POS(coef0, 3, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x50: case 0x51: case 0x52: case 0x53: case 0x56: case 0x57:
+            CRI07_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x4f:
+            CRI07_NEGL(coef0, 2, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4e:
+            CRI07_POSL(coef0, 2, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4d:
+            CRI07_NEGL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4c:
+            CRI07_POSL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4b:
+            CRI07_NEGL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4a:
+            CRI07_POSL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x49:
+            CRI07_NEGL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x48:
+            CRI07_POSL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x47:
+            CRI07_NEGL(coef0, 1, 10) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x46:
+            CRI07_POSL(coef0, 1, 10) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x45:
+            CRI07_NEGL(coef0, 1, 11) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x44:
+            CRI07_POSL(coef0, 1, 11) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x43:
+            CRI07_NEGL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x42:
+            CRI07_POSL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x41:
+            CRI07_NEGL(coef0, 2, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x40:
+            CRI07_POSL(coef0, 2, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x3c: case 0x3d: case 0x3e: case 0x3f:
+            CRI07_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x38: case 0x39: case 0x3a: case 0x3b:
+            CRI07_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x34: case 0x35: case 0x36: case 0x37:
+            CRI07_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x30: case 0x31: case 0x32: case 0x33:
+            CRI07_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x2c: case 0x2d: case 0x2e: case 0x2f:
+            CRI07_NEGL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x28: case 0x29: case 0x2a: case 0x2b:
+            CRI07_POSL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x24: case 0x25: case 0x26: case 0x27:
+            CRI07_NEGL(coef0, 1, 7) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x20: case 0x21: case 0x22: case 0x23:
+            CRI07_POSL(coef0, 1, 7) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x1e: case 0x1f:
+            CRI07_NEGL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1c: case 0x1d:
+            CRI07_POSL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1a: case 0x1b:
+            CRI07_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x18: case 0x19:
+            CRI07_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x16: case 0x17:
+            CRI07_NEGL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x14: case 0x15:
+            CRI07_POSL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x12: case 0x13:
+            CRI07_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x10: case 0x11:
+            CRI07_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+            CRI07_PEEKBITS(code, 17)
+            run = ((cri07_runlevel *)&DAT_143f68240)[code].run;
+            level = ((cri07_runlevel *)&DAT_143f68240)[code].level;
+            len = ((cri07_runlevel *)&DAT_143f68240)[code].len;
+            if (level == -128) goto error;
+            if (level != -127) {
+              if (level == 0) goto error;
+              CRI07_SKIPBITS(len)
+            }
+            else {
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            }
+            CRI07_PUT(run, level) continue;
+          case 0x141:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0;
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level) CRI07_PUT(run, level) continue;
+          case 0x101:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0;
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, value) CRI07_PUT(run, value) continue;
+          case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level) CRI07_PUT(run, level) continue;
+          case 0x1ac: case 0x1ad:
+            CRI07_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+          case 0x18c: case 0x18d:
+            CRI07_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+          case 0x158: case 0x159: case 0x15a: case 0x15b:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+          case 0x118: case 0x119: case 0x11a: case 0x11b:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) break;
+          case 0xf6:
+            CRI07_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+          case 0xe6:
+            CRI07_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) break;
+          case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+          case 0xc8: case 0xc9: case 0xca: case 0xcb: case 0xcc: case 0xcd: case 0xce: case 0xcf:
+          case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+          case 0xd8: case 0xd9: case 0xda: case 0xdb: case 0xdc: case 0xdd: case 0xde: case 0xdf:
+            CRI07_SKIPBITS(4) break;
+          case 0xac: case 0xad:
+            CRI07_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+          case 0x8c: case 0x8d:
+            CRI07_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) break;
+        }
+        goto done1;
+      }
+      done1: ;
+    }
+    else {
+      for (;;) {
+        CRI07_PEEKBITS(code, 9)
+        switch (code) {
+          case 0x1ff:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1fe:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1f8: case 0x1f9: case 0x1fa: case 0x1fb:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x1f7:
+            CRI07_NEG(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1f6:
+            CRI07_NEG(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1f0: case 0x1f1: case 0x1f2: case 0x1f3:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x1dc: case 0x1dd: case 0x1df:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x1d8: case 0x1d9: case 0x1db:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x1d6: case 0x1d7:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1d4: case 0x1d5:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1d2: case 0x1d3:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1d0: case 0x1d1:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x1cf:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1ce:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1cd:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 5, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1cc:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 5, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1cb:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1ca:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x1c0: case 0x1c2: case 0x1c3: case 0x1c4: case 0x1c5: case 0x1c6: case 0x1c7: case 0x1c8:
+          case 0x1c9:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+          case 0x1bf:
+            CRI07_POS(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1be:
+            CRI07_POS(coef0, 1, 1) CRI07_NEG(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1b8: case 0x1b9: case 0x1ba: case 0x1bb:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x1b7:
+            CRI07_POS(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_NEGL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1b6:
+            CRI07_POS(coef0, 1, 1) CRI07_POS(coef1, 1, 1) CRI07_POSL(coef2, 1, 1)
+            sum += coef0 + coef1 + coef2; block[i] = coef2; CRI07_SKIPBITS(9) continue;
+          case 0x1b0: case 0x1b1: case 0x1b2: case 0x1b3:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(6) continue;
+          case 0x19c: case 0x19d: case 0x19f:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x198: case 0x199: case 0x19b:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0x196: case 0x197:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x194: case 0x195:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x192: case 0x193:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x190: case 0x191:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x18f:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18e:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 4, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18d:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 5, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18c:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 5, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18b:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x18a:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 3) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x180: case 0x182: case 0x183: case 0x184: case 0x185: case 0x186: case 0x187: case 0x188:
+          case 0x189:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(3) continue;
+          case 0xfc: case 0xfd: case 0xff:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xf8: case 0xf9: case 0xfb:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xee: case 0xef:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xec: case 0xed:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xeb:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xea:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xe9:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xe8:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7:
+            CRI07_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0xdc: case 0xdd: case 0xdf:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xd8: case 0xd9: case 0xdb:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(7) continue;
+          case 0xce: case 0xcf:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xcc: case 0xcd:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xcb:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xca:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 3, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xc9:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xc8:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 2) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7:
+            CRI07_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(4) continue;
+          case 0xbe: case 0xbf:
+            CRI07_NEG(coef0, 3, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xbc: case 0xbd:
+            CRI07_NEG(coef0, 3, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xb7:
+            CRI07_NEG(coef0, 3, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xb6:
+            CRI07_NEG(coef0, 3, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5:
+            CRI07_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0xae: case 0xaf:
+            CRI07_POS(coef0, 3, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xac: case 0xad:
+            CRI07_POS(coef0, 3, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0xa7:
+            CRI07_POS(coef0, 3, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xa6:
+            CRI07_POS(coef0, 3, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5:
+            CRI07_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0x9e: case 0x9f:
+            CRI07_NEG(coef0, 1, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x9c: case 0x9d:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x97:
+            CRI07_NEG(coef0, 1, 2) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x96:
+            CRI07_NEG(coef0, 1, 2) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95:
+            CRI07_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0x8e: case 0x8f:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x8c: case 0x8d:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) continue;
+          case 0x87:
+            CRI07_POS(coef0, 1, 2) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x86:
+            CRI07_POS(coef0, 1, 2) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85:
+            CRI07_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) continue;
+          case 0x7f:
+            CRI07_NEG(coef0, 4, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x7e:
+            CRI07_NEG(coef0, 4, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x78: case 0x79: case 0x7a: case 0x7b:
+            CRI07_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x77:
+            CRI07_POS(coef0, 4, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x76:
+            CRI07_POS(coef0, 4, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x70: case 0x71: case 0x72: case 0x73:
+            CRI07_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x6f:
+            CRI07_NEG(coef0, 5, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x6e:
+            CRI07_NEG(coef0, 5, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x68: case 0x69: case 0x6a: case 0x6b:
+            CRI07_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x67:
+            CRI07_POS(coef0, 5, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x66:
+            CRI07_POS(coef0, 5, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x60: case 0x61: case 0x62: case 0x63:
+            CRI07_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x5f:
+            CRI07_NEG(coef0, 1, 3) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x5e:
+            CRI07_NEG(coef0, 1, 3) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x58: case 0x59: case 0x5a: case 0x5b:
+            CRI07_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x57:
+            CRI07_POS(coef0, 1, 3) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x56:
+            CRI07_POS(coef0, 1, 3) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) continue;
+          case 0x50: case 0x51: case 0x52: case 0x53:
+            CRI07_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) continue;
+          case 0x4f:
+            CRI07_NEGL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4e:
+            CRI07_POSL(coef0, 11, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4d:
+            CRI07_NEGL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4c:
+            CRI07_POSL(coef0, 1, 5) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4b:
+            CRI07_NEGL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x4a:
+            CRI07_POSL(coef0, 2, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x49:
+            CRI07_NEGL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x48:
+            CRI07_POSL(coef0, 4, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x47:
+            CRI07_NEGL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x46:
+            CRI07_POSL(coef0, 12, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x45:
+            CRI07_NEGL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x44:
+            CRI07_POSL(coef0, 13, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x43:
+            CRI07_NEGL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x42:
+            CRI07_POSL(coef0, 1, 6) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x41:
+            CRI07_NEGL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x40:
+            CRI07_POSL(coef0, 14, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) continue;
+          case 0x3c: case 0x3d: case 0x3f:
+            CRI07_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x38: case 0x39: case 0x3b:
+            CRI07_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x34: case 0x35: case 0x37:
+            CRI07_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x30: case 0x31: case 0x33:
+            CRI07_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x2c: case 0x2d: case 0x2f:
+            CRI07_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x28: case 0x29: case 0x2b:
+            CRI07_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x24: case 0x25: case 0x27:
+            CRI07_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x20: case 0x21: case 0x23:
+            CRI07_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) continue;
+          case 0x1e: case 0x1f:
+            CRI07_NEGL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1c: case 0x1d:
+            CRI07_POSL(coef0, 9, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x1a: case 0x1b:
+            CRI07_NEGL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x18: case 0x19:
+            CRI07_POSL(coef0, 1, 4) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x16: case 0x17:
+            CRI07_NEGL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x14: case 0x15:
+            CRI07_POSL(coef0, 10, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x12: case 0x13:
+            CRI07_NEGL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x10: case 0x11:
+            CRI07_POSL(coef0, 3, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) continue;
+          case 0x0: case 0x1: case 0x2: case 0x3: case 0x4: case 0x5: case 0x6: case 0x7:
+            CRI07_PEEKBITS(code, 17)
+            run = ((cri07_runlevel *)&DAT_143e668c0)[code].run;
+            level = ((cri07_runlevel *)&DAT_143e668c0)[code].level;
+            len = ((cri07_runlevel *)&DAT_143e668c0)[code].len;
+            if (level == -128) goto error;
+            if (level != -127) {
+              if (level == 0) goto error;
+              CRI07_SKIPBITS(len)
+            }
+            else {
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level)
+            }
+            CRI07_PUT(run, level) continue;
+          case 0x1c1:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0;
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level) CRI07_PUT(run, level) continue;
+          case 0x181:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0;
+            CRI07_SKIPBITS(9) CRI07_ESCAPE(run, level) CRI07_PUT(run, level) continue;
+          case 0x8: case 0x9: case 0xa: case 0xb: case 0xc: case 0xd: case 0xe: case 0xf:
+            CRI07_SKIPBITS(6) CRI07_ESCAPE(run, level) CRI07_PUT(run, level) continue;
+          case 0x1fc: case 0x1fd:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done1;
+          case 0x1f4: case 0x1f5:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done1;
+          case 0x1e0: case 0x1e1: case 0x1e2: case 0x1e3: case 0x1e4: case 0x1e5: case 0x1e6: case 0x1e7:
+          case 0x1e8: case 0x1e9: case 0x1ea: case 0x1eb: case 0x1ec: case 0x1ed: case 0x1ee: case 0x1ef:
+            CRI07_NEGL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) goto done1;
+          case 0x1de:
+            CRI07_NEG(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0x1da:
+            CRI07_NEG(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0x1bc: case 0x1bd:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done1;
+          case 0x1b4: case 0x1b5:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(8) goto done1;
+          case 0x1a0: case 0x1a1: case 0x1a2: case 0x1a3: case 0x1a4: case 0x1a5: case 0x1a6: case 0x1a7:
+          case 0x1a8: case 0x1a9: case 0x1aa: case 0x1ab: case 0x1ac: case 0x1ad: case 0x1ae: case 0x1af:
+            CRI07_POSL(coef0, 1, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(5) goto done1;
+          case 0x19e:
+            CRI07_POS(coef0, 1, 1) CRI07_NEGL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0x19a:
+            CRI07_POS(coef0, 1, 1) CRI07_POSL(coef1, 2, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0x100: case 0x101: case 0x102: case 0x103: case 0x104: case 0x105: case 0x106: case 0x107:
+          case 0x108: case 0x109: case 0x10a: case 0x10b: case 0x10c: case 0x10d: case 0x10e: case 0x10f:
+          case 0x110: case 0x111: case 0x112: case 0x113: case 0x114: case 0x115: case 0x116: case 0x117:
+          case 0x118: case 0x119: case 0x11a: case 0x11b: case 0x11c: case 0x11d: case 0x11e: case 0x11f:
+          case 0x120: case 0x121: case 0x122: case 0x123: case 0x124: case 0x125: case 0x126: case 0x127:
+          case 0x128: case 0x129: case 0x12a: case 0x12b: case 0x12c: case 0x12d: case 0x12e: case 0x12f:
+          case 0x130: case 0x131: case 0x132: case 0x133: case 0x134: case 0x135: case 0x136: case 0x137:
+          case 0x138: case 0x139: case 0x13a: case 0x13b: case 0x13c: case 0x13d: case 0x13e: case 0x13f:
+          case 0x140: case 0x141: case 0x142: case 0x143: case 0x144: case 0x145: case 0x146: case 0x147:
+          case 0x148: case 0x149: case 0x14a: case 0x14b: case 0x14c: case 0x14d: case 0x14e: case 0x14f:
+          case 0x150: case 0x151: case 0x152: case 0x153: case 0x154: case 0x155: case 0x156: case 0x157:
+          case 0x158: case 0x159: case 0x15a: case 0x15b: case 0x15c: case 0x15d: case 0x15e: case 0x15f:
+          case 0x160: case 0x161: case 0x162: case 0x163: case 0x164: case 0x165: case 0x166: case 0x167:
+          case 0x168: case 0x169: case 0x16a: case 0x16b: case 0x16c: case 0x16d: case 0x16e: case 0x16f:
+          case 0x170: case 0x171: case 0x172: case 0x173: case 0x174: case 0x175: case 0x176: case 0x177:
+          case 0x178: case 0x179: case 0x17a: case 0x17b: case 0x17c: case 0x17d: case 0x17e: case 0x17f:
+            CRI07_SKIPBITS(2) goto done1;
+          case 0xfe:
+            CRI07_NEG(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0xfa:
+            CRI07_NEG(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7:
+            CRI07_NEGL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) goto done1;
+          case 0xde:
+            CRI07_POS(coef0, 2, 1) CRI07_NEGL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0xda:
+            CRI07_POS(coef0, 2, 1) CRI07_POSL(coef1, 1, 1) sum += coef0 + coef1; block[i] = coef1; CRI07_SKIPBITS(9) goto done1;
+          case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7:
+            CRI07_POSL(coef0, 2, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(6) goto done1;
+          case 0xb8: case 0xb9: case 0xba: case 0xbb:
+            CRI07_NEGL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done1;
+          case 0xa8: case 0xa9: case 0xaa: case 0xab:
+            CRI07_POSL(coef0, 3, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done1;
+          case 0x98: case 0x99: case 0x9a: case 0x9b:
+            CRI07_NEGL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done1;
+          case 0x88: case 0x89: case 0x8a: case 0x8b:
+            CRI07_POSL(coef0, 1, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(7) goto done1;
+          case 0x7c: case 0x7d:
+            CRI07_NEGL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x74: case 0x75:
+            CRI07_POSL(coef0, 4, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x6c: case 0x6d:
+            CRI07_NEGL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x64: case 0x65:
+            CRI07_POSL(coef0, 5, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x5c: case 0x5d:
+            CRI07_NEGL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x54: case 0x55:
+            CRI07_POSL(coef0, 1, 3) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(8) goto done1;
+          case 0x3e:
+            CRI07_NEGL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x3a:
+            CRI07_POSL(coef0, 6, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x36:
+            CRI07_NEGL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x32:
+            CRI07_POSL(coef0, 2, 2) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x2e:
+            CRI07_NEGL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x2a:
+            CRI07_POSL(coef0, 7, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x26:
+            CRI07_NEGL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+          case 0x22:
+            CRI07_POSL(coef0, 8, 1) sum += coef0; block[i] = coef0; CRI07_SKIPBITS(9) goto done1;
+        }
+        break;
+      }
+    }
+    if ((sum & 1) == 0) {
+      block[63] += (block[63] & 1) ? -1 : 1;
+      i = 63;
+    }
+    if (i == 0) M->Last[n] = 0;
+    else M->Last[n] = -i;
+  }
+  M->Buf = buf;
+  M->Next = nxt;
+  M->Pos = pos;
+  M->Ptr = p;
+  return 0;
+error:
+  M->ErrorFlag = 1;
+  M->Errors++;
+  return -1;
+}
+#endif  // !MS2_GMS2
 
 // @0x140089e90
 void m2vsl_DecSliceOne(longlong arg1, cri_u8 arg2, cri_u4 *arg3)
@@ -25272,7 +29662,12 @@ void M2VSL_DecPicture(longlong arg1, cri_u8 arg2)
     }
     *(short *)((char *)arg1 + 0x1b98) = *(short *)((char *)arg1 + 0x1b98) + 1;
     m2vsl_DecSliceOne(arg1,arg2,(cri_u4 *)&loc_38);
+#ifndef MS2_GMS2
     i_v3 = (int)loc_38 + (int)loc_30;
+#else   // MS2_GMS2
+    // the slice's results are written over the start of the frame record
+    i_v3 = ((cri_u4 *)&frame_)[0] + ((cri_u4 *)&frame_)[2];
+#endif  // !MS2_GMS2
     if (i_v3 != 0) {
       *(int *)((char *)arg1 + 0x1a44) = *(int *)((char *)arg1 + 0x1a44) + i_v3;
       if (*(int *)((char *)arg1 + 0x1a54) == 0) goto LAB_14008a134;
@@ -25298,6 +29693,7 @@ LAB_14008a16b:
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14008a180
+#ifndef MS2_GMS2
 void m2vsl_DecTaskOne(longlong arg1, cri_u8 arg2, int *arg3)
 {
   int i_v1;
@@ -25343,6 +29739,7 @@ void m2vsl_DecTaskOne(longlong arg1, cri_u8 arg2, int *arg3)
   }
   return;
 }
+#endif  // !MS2_GMS2
 
 // the decoder's source plane block at +0x1b28 (three plane-pointer triples, then the picture height and width)
 struct CriSrcPlanes {
@@ -25659,6 +30056,7 @@ void M2VMC_StartFrame(longlong arg1)
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14008ab60
+#ifndef MS2_GMS2
 void M2VPRD_FormPredictions(longlong arg1, cri_u4 arg2, int arg3)
 {
   int i_v1;
@@ -25871,6 +30269,187 @@ LAB_14008af18:
   }
   return;
 }
+#else   // MS2_GMS2
+// What the prediction functions read of the decoder's record: V[2 * r + s] is vector r, forward (s = 0) or backward.
+struct cri07_mv {
+  int X;
+  int Y;
+};
+struct cri07_mvs {
+  cri07_mv V[4];
+};
+struct cri07_planes {
+  cri_u1 *Plane[3];
+};
+struct cri07_m2p;
+typedef void (*cri07_predfn)(cri07_m2p *, cri07_planes *ref, int refField, cri07_planes *cur, int curField, int fieldLines,
+    int fieldVectors, int width, int height, int x, int y, int mvx, int mvy, int second);
+struct cri07_m2p {
+  cri_u1 f0[0x2e0];
+  int PictureType;
+  cri_u1 f2e4[0x318 - 0x2e4];
+  int Structure;
+  cri_u1 f31c[0x5e8 - 0x31c];
+  uint MbType;
+  cri_u1 f5ec[0x5fc - 0x5ec];
+  int FieldSelect[2][2];
+  cri_u1 f60c[0x68c - 0x60c];
+  int Dmv[2];
+  cri_u1 f694[0xb90 - 0x694];
+  int MotionType;
+  cri_u1 fb94[0xb9c - 0xb94];
+  cri07_mvs Mv;
+  cri_u1 fbbc[0xc0c - 0xbbc];
+  int SecondField;
+  int fc10;
+  int Drop;
+  cri07_planes Backward;
+  cri07_planes Forward;
+  cri07_planes Current;
+  cri_u1 fc60[0xd10 - 0xc60];
+  int ErrorCount;
+  cri_u1 fd14[0xd50 - 0xd14];
+  cri07_predfn Predict;
+};
+
+void M2VPRD_FormPredictions(longlong arg1, cri_u4 arg2, int arg3)
+{
+  cri07_m2p *M = (cri07_m2p *)arg1;
+  int x = arg2;
+  int y = arg3;
+  cri07_mvs mv;
+  cri07_mv dmv[2];
+  cri07_planes *ref;
+  int top;
+  int bottom;
+  int field;
+
+  mv = M->Mv;
+  top = M->Drop % 3;
+  bottom = M->Drop / 3;
+  if ((M->MbType & 0x20) != 0 || M->PictureType == 2) {
+    if (M->Structure == 3) {
+      if (M->MotionType == 0 || (M->MbType & 0x20) == 0) {
+        if (top < 2) {
+          if (top == bottom) {
+            M->Predict(M, &M->Forward, 0, &M->Current, 0, 0, 0, 16, 16, x, y, mv.V[0].X, mv.V[0].Y, top);
+            goto forward_done;
+          }
+          M->Predict(M, &M->Forward, 0, &M->Current, 0, 0, 1, 16, 8, x, y, mv.V[0].X, mv.V[0].Y, top);
+        }
+        if (bottom < 2) {
+          M->Predict(M, &M->Forward, 1, &M->Current, 1, 0, 1, 16, 8, x, y, mv.V[0].X, mv.V[0].Y, bottom);
+        }
+      }
+      else if (M->MotionType == 1) {
+        if (top < 2) {
+          M->Predict(M, &M->Forward, M->FieldSelect[0][0], &M->Current, 0, 1, 1, 16, 8, x, y >> 1, mv.V[0].X,
+              mv.V[0].Y >> 1, top);
+        }
+        if (bottom < 2) {
+          M->Predict(M, &M->Forward, M->FieldSelect[1][0], &M->Current, 1, 1, 1, 16, 8, x, y >> 1, mv.V[2].X,
+              mv.V[2].Y >> 1, bottom);
+        }
+      }
+      else if (M->MotionType == 2) {
+        int vy = mv.V[0].Y >> 1;
+        Dual_Prime_Arithmetic(arg1, &dmv[0].X, M->Dmv, mv.V[0].X, vy);
+        if (top < 2) {
+          M->Predict(M, &M->Forward, 0, &M->Current, 0, 1, 1, 16, 8, x, y >> 1, mv.V[0].X, vy, 0);
+          M->Predict(M, &M->Forward, 1, &M->Current, 0, 1, 1, 16, 8, x, y >> 1, dmv[0].X, dmv[0].Y, 1);
+        }
+        if (bottom < 2) {
+          M->Predict(M, &M->Forward, 1, &M->Current, 1, 1, 1, 16, 8, x, y >> 1, mv.V[0].X, vy, 0);
+          M->Predict(M, &M->Forward, 0, &M->Current, 1, 1, 1, 16, 8, x, y >> 1, dmv[1].X, dmv[1].Y, 1);
+        }
+      }
+      else {
+        M->ErrorCount++;
+      }
+    }
+    else {
+      field = M->Structure == 2;
+      if (M->PictureType == 2 && M->SecondField != 0 && field != M->FieldSelect[0][0]) {
+        ref = &M->Backward;
+      }
+      else {
+        ref = &M->Forward;
+      }
+      if (M->MotionType == 1 || (M->MbType & 0x20) == 0) {
+        if (top < 2) {
+          M->Predict(M, ref, M->FieldSelect[0][0], &M->Current, 0, 1, 1, 16, 16, x, y, mv.V[0].X, mv.V[0].Y, top);
+        }
+      }
+      else if (M->MotionType == 3) {
+        if (top < 2) {
+          M->Predict(M, ref, M->FieldSelect[0][0], &M->Current, 0, 1, 1, 16, 8, x, y, mv.V[0].X, mv.V[0].Y, top);
+          if (M->PictureType == 2 && M->SecondField != 0 && field != M->FieldSelect[1][0]) {
+            ref = &M->Backward;
+          }
+          else {
+            ref = &M->Forward;
+          }
+          M->Predict(M, ref, M->FieldSelect[1][0], &M->Current, 0, 1, 1, 16, 8, x, y + 8, mv.V[2].X, mv.V[2].Y, top);
+        }
+      }
+      else if (M->MotionType == 2) {
+        if (M->SecondField != 0) {
+          ref = &M->Backward;
+        }
+        else {
+          ref = &M->Forward;
+        }
+        Dual_Prime_Arithmetic(arg1, &dmv[0].X, M->Dmv, mv.V[0].X, mv.V[0].Y);
+        M->Predict(M, &M->Forward, field, &M->Current, 0, 1, 1, 16, 16, x, y, mv.V[0].X, mv.V[0].Y, 0);
+        M->Predict(M, ref, !field, &M->Current, 0, 1, 1, 16, 16, x, y, dmv[0].X, dmv[0].Y, 1);
+      }
+      else {
+        M->ErrorCount++;
+      }
+    }
+  forward_done:
+    bottom = top = 1;
+  }
+  if ((M->MbType & 0x10) != 0) {
+    if (M->Structure == 3) {
+      if (M->MotionType == 0) {
+        if (top < 2) {
+          if (top == bottom) {
+            M->Predict(M, &M->Backward, 0, &M->Current, 0, 0, 0, 16, 16, x, y, mv.V[1].X, mv.V[1].Y, top);
+            return;
+          }
+          M->Predict(M, &M->Backward, 0, &M->Current, 0, 0, 1, 16, 8, x, y, mv.V[1].X, mv.V[1].Y, top);
+        }
+        if (bottom < 2) {
+          M->Predict(M, &M->Backward, 1, &M->Current, 1, 0, 1, 16, 8, x, y, mv.V[1].X, mv.V[1].Y, bottom);
+        }
+      }
+      else {
+        if (top < 2) {
+          M->Predict(M, &M->Backward, M->FieldSelect[0][1], &M->Current, 0, 1, 1, 16, 8, x, y >> 1, mv.V[1].X,
+              mv.V[1].Y >> 1, top);
+        }
+        if (bottom < 2) {
+          M->Predict(M, &M->Backward, M->FieldSelect[1][1], &M->Current, 1, 1, 1, 16, 8, x, y >> 1, mv.V[3].X,
+              mv.V[3].Y >> 1, bottom);
+        }
+      }
+    }
+    else if (M->MotionType == 1) {
+      M->Predict(M, &M->Backward, M->FieldSelect[0][1], &M->Current, 0, 1, 1, 16, 16, x, y, mv.V[1].X, mv.V[1].Y,
+          top);
+    }
+    else if (M->MotionType == 3) {
+      M->Predict(M, &M->Backward, M->FieldSelect[0][1], &M->Current, 0, 1, 1, 16, 8, x, y, mv.V[1].X, mv.V[1].Y, top);
+      M->Predict(M, &M->Backward, M->FieldSelect[1][1], &M->Current, 0, 1, 1, 16, 8, x, y + 8, mv.V[3].X, mv.V[3].Y,
+          top);
+    }
+    else {
+      M->ErrorCount++;
+    }
+  }
+}
+#endif  // !MS2_GMS2
 
 // @0x14008b6b0
 // Block copy through the motion-compensation table: the entry is picked by the field, the half-pel bits of the
@@ -25890,6 +30469,7 @@ void FUN_14008b6b0(longlong arg1, longlong arg2, int arg3, cri_u4 arg4, uint arg
 
 // MS2-FUNCTIONAL: left is the tail merging of the return blocks (the exe and our cl share different stores) and the prologue address schedule (VS2008 build, our toolset differs).
 // @0x14008b780
+#ifndef MS2_GMS2
 void form_component_prediction_thumbnail(longlong arg1, longlong arg2, int arg3, cri_u4 arg4, int arg5, int arg6, int arg7, int arg8, uint arg9, uint arg10, int arg11)
 {
   longlong st;
@@ -26086,6 +30666,185 @@ void form_component_prediction_thumbnail(longlong arg1, longlong arg2, int arg3,
   d[st] = (byte)((s[st * 2 + 1] + s[st + 1] + s[st * 2] + 2 + s[st]) >> 2);
   d[st + 1] = (byte)((s[st * 2 + 2] + s[st * 2 + 1] + s[st + 1] + 2 + s[st + 2]) >> 2);
 }
+#else   // MS2_GMS2
+// Every sample is written the same way, as in the reference decoder: half samples are averages of two or four.
+void form_component_prediction_thumbnail(longlong src, longlong dst, int st, cri_u4 arg4, int w, int h, int x, int y, uint dx, uint dy, int average)
+{
+  cri_u1 *s;
+  cri_u1 *d;
+  int xint;
+  int yint;
+  int hx;
+  int hy;
+
+  xint = (int)dx >> 1;
+  hx = dx & 1;
+  yint = (int)dy >> 1;
+  hy = dy & 1;
+  s = (cri_u1 *)src + (y + yint) * st + x + xint;
+  d = (cri_u1 *)dst + st * y + x;
+  if (!hx && !hy) {
+    if (average) {
+      if (w == 1 && h == 1) {
+        d[0] = (d[0] + s[0] + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (d[0] + s[0] + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (s + st)[0] + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (d[0] + s[0] + 1) >> 1;
+        d[1] = (d[1] + s[1] + 1) >> 1;
+      }
+      else {
+        d[0] = (d[0] + s[0] + 1) >> 1;
+        d[1] = (d[1] + s[1] + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (s + st)[0] + 1) >> 1;
+        (d + st)[1] = ((d + st)[1] + (s + st)[1] + 1) >> 1;
+      }
+    }
+    else {
+      if (w == 1 && h == 1) {
+        d[0] = s[0];
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = s[0];
+        (d + st)[0] = (s + st)[0];
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = s[0];
+        d[1] = s[1];
+      }
+      else {
+        d[0] = s[0];
+        d[1] = s[1];
+        (d + st)[0] = (s + st)[0];
+        (d + st)[1] = (s + st)[1];
+      }
+    }
+  }
+  else if (!hx && hy) {
+    if (average) {
+      if (w == 1 && h == 1) {
+        d[0] = (d[0] + ((s[0] + (s + st)[0] + 1) >> 1) + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (d[0] + ((s[0] + (s + st)[0] + 1) >> 1) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st * 2)[0] + 1) >> 1) + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (d[0] + ((s[0] + (s + st)[0] + 1) >> 1) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + (s + st)[1] + 1) >> 1) + 1) >> 1;
+      }
+      else {
+        d[0] = (d[0] + ((s[0] + (s + st)[0] + 1) >> 1) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + (s + st)[1] + 1) >> 1) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st * 2)[0] + 1) >> 1) + 1) >> 1;
+        (d + st)[1] = ((d + st)[1] + (((s + st)[1] + (s + st * 2)[1] + 1) >> 1) + 1) >> 1;
+      }
+    }
+    else {
+      if (w == 1 && h == 1) {
+        d[0] = (s[0] + (s + st)[0] + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (s[0] + (s + st)[0] + 1) >> 1;
+        (d + st)[0] = ((s + st)[0] + (s + st * 2)[0] + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (s[0] + (s + st)[0] + 1) >> 1;
+        d[1] = (s[1] + (s + st)[1] + 1) >> 1;
+      }
+      else {
+        d[0] = (s[0] + (s + st)[0] + 1) >> 1;
+        d[1] = (s[1] + (s + st)[1] + 1) >> 1;
+        (d + st)[0] = ((s + st)[0] + (s + st * 2)[0] + 1) >> 1;
+        (d + st)[1] = ((s + st)[1] + (s + st * 2)[1] + 1) >> 1;
+      }
+    }
+  }
+  else if (hx && !hy) {
+    if (average) {
+      if (w == 1 && h == 1) {
+        d[0] = (d[0] + ((s[0] + s[1] + 1) >> 1) + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (d[0] + ((s[0] + s[1] + 1) >> 1) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st)[1] + 1) >> 1) + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (d[0] + ((s[0] + s[1] + 1) >> 1) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + s[2] + 1) >> 1) + 1) >> 1;
+      }
+      else {
+        d[0] = (d[0] + ((s[0] + s[1] + 1) >> 1) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + s[2] + 1) >> 1) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st)[1] + 1) >> 1) + 1) >> 1;
+        (d + st)[1] = ((d + st)[1] + (((s + st)[1] + (s + st)[2] + 1) >> 1) + 1) >> 1;
+      }
+    }
+    else {
+      if (w == 1 && h == 1) {
+        d[0] = (s[0] + s[1] + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (s[0] + s[1] + 1) >> 1;
+        (d + st)[0] = ((s + st)[0] + (s + st)[1] + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (s[0] + s[1] + 1) >> 1;
+        d[1] = (s[1] + s[2] + 1) >> 1;
+      }
+      else {
+        d[0] = (s[0] + s[1] + 1) >> 1;
+        d[1] = (s[1] + s[2] + 1) >> 1;
+        (d + st)[0] = ((s + st)[0] + (s + st)[1] + 1) >> 1;
+        (d + st)[1] = ((s + st)[1] + (s + st)[2] + 1) >> 1;
+      }
+    }
+  }
+  else {
+    if (average) {
+      if (w == 1 && h == 1) {
+        d[0] = (d[0] + ((s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2) + 1) >> 1;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (d[0] + ((s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st)[1] + (s + st * 2)[0] + (s + st * 2)[1] + 2) >> 2) + 1) >> 1;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (d[0] + ((s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + s[2] + (s + st)[1] + (s + st)[2] + 2) >> 2) + 1) >> 1;
+      }
+      else {
+        d[0] = (d[0] + ((s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2) + 1) >> 1;
+        d[1] = (d[1] + ((s[1] + s[2] + (s + st)[1] + (s + st)[2] + 2) >> 2) + 1) >> 1;
+        (d + st)[0] = ((d + st)[0] + (((s + st)[0] + (s + st)[1] + (s + st * 2)[0] + (s + st * 2)[1] + 2) >> 2) + 1) >> 1;
+        (d + st)[1] = ((d + st)[1] + (((s + st)[1] + (s + st)[2] + (s + st * 2)[1] + (s + st * 2)[2] + 2) >> 2) + 1) >> 1;
+      }
+    }
+    else {
+      if (w == 1 && h == 1) {
+        d[0] = (s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2;
+      }
+      else if (w == 1 && h == 2) {
+        d[0] = (s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2;
+        (d + st)[0] = ((s + st)[0] + (s + st)[1] + (s + st * 2)[0] + (s + st * 2)[1] + 2) >> 2;
+      }
+      else if (w == 2 && h == 1) {
+        d[0] = (s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2;
+        d[1] = (s[1] + s[2] + (s + st)[1] + (s + st)[2] + 2) >> 2;
+      }
+      else {
+        d[0] = (s[0] + s[1] + (s + st)[0] + (s + st)[1] + 2) >> 2;
+        d[1] = (s[1] + s[2] + (s + st)[1] + (s + st)[2] + 2) >> 2;
+        (d + st)[0] = ((s + st)[0] + (s + st)[1] + (s + st * 2)[0] + (s + st * 2)[1] + 2) >> 2;
+        (d + st)[1] = ((s + st)[1] + (s + st)[2] + (s + st * 2)[1] + (s + st * 2)[2] + 2) >> 2;
+      }
+    }
+  }
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: arg12 and arg13 take esi and ebp the other way round (VS2008 build, our toolset differs).
 // @0x14008c150
@@ -26212,6 +30971,7 @@ void M2VPRD_SetFunction(longlong arg1)
 }
 
 // @0x14008c7b0
+#ifndef MS2_GMS2
 void M2VCONCEAL_StartFrame(longlong arg1)
 {
   *(cri_u1 **)((char *)arg1 + 0x1be0) = PTR_LAB_1431bc450[*(int *)((char *)arg1 + 0x1a80)];
@@ -26219,6 +30979,7 @@ void M2VCONCEAL_StartFrame(longlong arg1)
   *(cri_u4 *)((char *)arg1 + 0xc9c) = 0xffffffff;
   return;
 }
+#endif  // !MS2_GMS2
 
 // @0x14008c7e0
 void M2VCONCEAL_StartTask(longlong arg1)
@@ -33937,6 +38698,7 @@ void FUN_140095b20()
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140095b40
+#ifndef MS2_GMS2
 uint FUN_140095b40(longlong arg1, uint *arg2)
 {
   byte b_v1;
@@ -37172,9 +41934,524 @@ LAB_14009a131:
   *(cri_u1 **)((char *)arg1 + 0x1290) = pu_v13;
   return arg2[5];
 }
+#else   // MS2_GMS2
+// What the block decoders of the MPEG-1 path share: the decoder's record, the coefficient record and the code tables.
+struct cri07_m1ctx {
+  int Run;
+  int Level;
+  int Sign;
+  int Bits;
+  int First;
+  int Index;
+  cri_u1 f18[8];
+  union {
+    short *Block;
+    float *FloatBlock;
+  };
+  cri_u1 *Matrix;
+  int Scale;
+  int f34;
+  int *DcPred;
+  cri_u1 *DcTable;
+};
+struct cri07_m1v {
+  cri_u1 f0[0x1280];
+  uint Buf;
+  uint Next;
+  int Pos;
+  int f128c;
+  cri_u1 *Ptr;
+  int *Vlc8;
+  short *Vlc11;
+  short *Vlc13;
+  short *Vlc14;
+  short *Vlc15;
+  short *Vlc16;
+  short *Vlc17;
+  signed char *Scan;
+  short *Mask;
+  float *ScaleTable;
+  cri_u1 f12e8[0x15b0 - 0x12e8];
+  int PictureType;
+  cri_u1 f15b4[0x17f8 - 0x15b4];
+  int Error;
+};
+union cri07_m1word {
+  uint w;
+  cri_u1 b[4];
+};
+
+// Escape code: 6 bits of run, then a level of 8 or 16 bits.
+static __forceinline void cri07_m1_escape(uint word, int *run, int *level, int *sign, int *bits)
+{
+  uint code;
+  int value;
+
+  *bits = 20;
+  code = (unsigned short)(word >> 11) >> 2;
+  *run = code >> 8;
+  value = (signed char)code;
+  if ((value & 0x7f) == 0) {
+    *bits = 28;
+    value = value * 2 | (cri_u1)(word >> 5);
+  }
+  if (value < 0) {
+    value = -value;
+    *sign = 1;
+  }
+  else {
+    *sign = 0;
+  }
+  *level = value;
+}
+
+#define CRI07_M1_PEEK(value) \
+  value = buf; \
+  if (pos != 0) value |= nxt.w >> (32 - pos);
+#define CRI07_M1_SKIP(n) \
+  { \
+    pos += (n); \
+    if (pos >= 32) { \
+      pos -= 32; \
+      buf = nxt.w << pos; \
+      nxt.b[0] = ptr[3]; \
+      nxt.b[1] = ptr[2]; \
+      nxt.b[2] = ptr[1]; \
+      nxt.b[3] = ptr[0]; \
+      ptr += 4; \
+    } \
+    else { \
+      buf <<= (n); \
+    } \
+  }
+// One coefficient: CRI07_M1_FACTOR and CRI07_M1_STORE are set in front of each decoder.
+#define CRI07_M1_COEF(level, sign) \
+  ctx->Index = i; \
+  coef = (ctx->Matrix[i] * CRI07_M1_FACTOR(level) * ctx->Scale) >> 4; \
+  if (coef != 0) coef = (coef - 1) | 1; \
+  sign \
+  CRI07_M1_STORE
+#define CRI07_M1_PUT(run, level, sign, rest) \
+  { \
+    scan += (run); \
+    if (scan < M->Scan + 64) { \
+      i = *scan; \
+      CRI07_M1_COEF(level, sign) \
+      rest \
+    } \
+    else { \
+      M->Error = 1; \
+    } \
+  }
+#define CRI07_M1_POS(run, level, rest) CRI07_M1_PUT(run, level, , rest)
+#define CRI07_M1_NEG(run, level, rest) CRI07_M1_PUT(run, level, coef = -coef;, rest)
+#define CRI07_M1_CODED(rest) \
+  { \
+    scan += ctx->Run + 1; \
+    if (scan < M->Scan + 64 && ctx->Level != 0) { \
+      i = *scan; \
+      int level = ctx->Level; \
+      CRI07_M1_COEF(level, if (ctx->Sign) coef = -coef;) \
+      rest \
+    } \
+    else { \
+      M->Error = 1; \
+    } \
+  }
+#define CRI07_M1_SPLIT \
+  ctx->Run = (cri_u1)entry; \
+  ctx->Level = (cri_u1)(entry >> 8); \
+  ctx->Sign = word & 1;
+#define CRI07_M1_ENTRY(table) \
+  entry = (table)[word >> 1]; \
+  CRI07_M1_SPLIT
+// All codes of a block after its first coefficient.
+#define CRI07_M1_CODES \
+  for (;;) { \
+    CRI07_M1_PEEK(word) \
+    switch (word >> 24) { \
+    case 0xfc: case 0xfd: case 0xff: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(6) continue;)) \
+      break; \
+    case 0xf8: case 0xf9: case 0xfb: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(6) continue;)) \
+      break; \
+    case 0xee: case 0xef: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0xec: case 0xed: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_POS(2, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0xeb: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_NEG(3, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xea: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_POS(3, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xe9: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_NEG(1, 2, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xe8: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_POS(1, 2, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xe0: case 0xe1: case 0xe2: case 0xe3: case 0xe4: case 0xe5: case 0xe6: case 0xe7: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(3) continue;) \
+      break; \
+    case 0xdc: case 0xdd: case 0xdf: \
+      CRI07_M1_POS(1, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(6) continue;)) \
+      break; \
+    case 0xd8: case 0xd9: case 0xdb: \
+      CRI07_M1_POS(1, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(6) continue;)) \
+      break; \
+    case 0xce: case 0xcf: \
+      CRI07_M1_POS(1, 1, CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0xcc: case 0xcd: \
+      CRI07_M1_POS(1, 1, CRI07_M1_POS(2, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0xcb: \
+      CRI07_M1_POS(1, 1, CRI07_M1_NEG(3, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xca: \
+      CRI07_M1_POS(1, 1, CRI07_M1_POS(3, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xc9: \
+      CRI07_M1_POS(1, 1, CRI07_M1_NEG(1, 2, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xc8: \
+      CRI07_M1_POS(1, 1, CRI07_M1_POS(1, 2, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0xc0: case 0xc1: case 0xc2: case 0xc3: case 0xc4: case 0xc5: case 0xc6: case 0xc7: \
+      CRI07_M1_POS(1, 1, CRI07_M1_SKIP(3) continue;) \
+      break; \
+    case 0x7e: case 0x7f: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0x7c: case 0x7d: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0x77: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x76: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_POS(2, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x70: case 0x71: case 0x72: case 0x73: case 0x74: case 0x75: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(4) continue;) \
+      break; \
+    case 0x6e: case 0x6f: \
+      CRI07_M1_POS(2, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0x6c: case 0x6d: \
+      CRI07_M1_POS(2, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(7) continue;)) \
+      break; \
+    case 0x67: \
+      CRI07_M1_POS(2, 1, CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x66: \
+      CRI07_M1_POS(2, 1, CRI07_M1_POS(2, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x60: case 0x61: case 0x62: case 0x63: case 0x64: case 0x65: \
+      CRI07_M1_POS(2, 1, CRI07_M1_SKIP(4) continue;) \
+      break; \
+    case 0x5f: \
+      CRI07_M1_NEG(3, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x5e: \
+      CRI07_M1_NEG(3, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x58: case 0x59: case 0x5a: case 0x5b: \
+      CRI07_M1_NEG(3, 1, CRI07_M1_SKIP(5) continue;) \
+      break; \
+    case 0x57: \
+      CRI07_M1_POS(3, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x56: \
+      CRI07_M1_POS(3, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x50: case 0x51: case 0x52: case 0x53: \
+      CRI07_M1_POS(3, 1, CRI07_M1_SKIP(5) continue;) \
+      break; \
+    case 0x4f: \
+      CRI07_M1_NEG(1, 2, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x4e: \
+      CRI07_M1_NEG(1, 2, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x48: case 0x49: case 0x4a: case 0x4b: \
+      CRI07_M1_NEG(1, 2, CRI07_M1_SKIP(5) continue;) \
+      break; \
+    case 0x47: \
+      CRI07_M1_POS(1, 2, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x46: \
+      CRI07_M1_POS(1, 2, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8) continue;)) \
+      break; \
+    case 0x40: case 0x41: case 0x42: case 0x43: \
+      CRI07_M1_POS(1, 2, CRI07_M1_SKIP(5) continue;) \
+      break; \
+    case 0x3c: case 0x3d: case 0x3f: \
+      CRI07_M1_NEG(4, 1, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x38: case 0x39: case 0x3b: \
+      CRI07_M1_POS(4, 1, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x34: case 0x35: case 0x37: \
+      CRI07_M1_NEG(5, 1, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x30: case 0x31: case 0x33: \
+      CRI07_M1_POS(5, 1, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x2c: case 0x2d: case 0x2f: \
+      CRI07_M1_NEG(1, 3, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x28: case 0x29: case 0x2b: \
+      CRI07_M1_POS(1, 3, CRI07_M1_SKIP(6) continue;) \
+      break; \
+    case 0x20: case 0x21: case 0x22: case 0x23: case 0x24: case 0x25: case 0x26: case 0x27: \
+      word <<= 1; \
+      entry = M->Vlc8[word >> 25]; \
+      ctx->Run = (cri_u1)entry; \
+      if (ctx->Run != 0x40) { \
+        ctx->Bits = entry >> 16; \
+        ctx->Level = (cri_u1)(entry >> 8); \
+        ctx->Sign = word >> (33 - ctx->Bits) & 1; \
+      } \
+      else { \
+        cri07_m1_escape(word, &ctx->Run, &ctx->Level, &ctx->Sign, &ctx->Bits); \
+      } \
+      CRI07_M1_SKIP(ctx->Bits) \
+      CRI07_M1_CODED(continue;) \
+      break; \
+    case 0x1e: case 0x1f: \
+      CRI07_M1_NEG(6, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x1c: case 0x1d: \
+      CRI07_M1_POS(6, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x1a: case 0x1b: \
+      CRI07_M1_NEG(2, 2, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x18: case 0x19: \
+      CRI07_M1_POS(2, 2, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x16: case 0x17: \
+      CRI07_M1_NEG(7, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x14: case 0x15: \
+      CRI07_M1_POS(7, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x12: case 0x13: \
+      CRI07_M1_NEG(8, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x10: case 0x11: \
+      CRI07_M1_POS(8, 1, CRI07_M1_SKIP(7) continue;) \
+      break; \
+    case 0x0f: \
+      CRI07_M1_NEG(9, 1, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x0e: \
+      CRI07_M1_POS(9, 1, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x0d: \
+      CRI07_M1_NEG(1, 4, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x0c: \
+      CRI07_M1_POS(1, 4, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x0b: \
+      CRI07_M1_NEG(10, 1, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x0a: \
+      CRI07_M1_POS(10, 1, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x09: \
+      CRI07_M1_NEG(3, 2, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x08: \
+      CRI07_M1_POS(3, 2, CRI07_M1_SKIP(8) continue;) \
+      break; \
+    case 0x04: case 0x05: case 0x06: case 0x07: \
+      word <<= 1; \
+      cri07_m1_escape(word, &ctx->Run, &ctx->Level, &ctx->Sign, &ctx->Bits); \
+      CRI07_M1_CODED(CRI07_M1_SKIP(ctx->Bits) continue;) \
+      break; \
+    case 0x02: case 0x03: \
+      ctx->Bits = 11; \
+      word = word >> 21 & 0x3ff; \
+      CRI07_M1_ENTRY(M->Vlc11) \
+      CRI07_M1_SKIP(11) \
+      CRI07_M1_CODED(continue;) \
+      break; \
+    case 0x01: \
+      ctx->Bits = 13; \
+      word = word >> 19 & 0xfff; \
+      CRI07_M1_ENTRY(M->Vlc13) \
+      CRI07_M1_SKIP(13) \
+      CRI07_M1_CODED(continue;) \
+      break; \
+    case 0x00: \
+      word <<= 1; \
+      if (word & 0xff000000) { \
+        word >>= 19; \
+        ctx->Bits = 14; \
+        entry = M->Vlc14[word >> 1]; \
+      } \
+      else { \
+        word <<= 8; \
+        if ((int)word < 0) { \
+          word = word >> 26 & 0x1f; \
+          ctx->Bits = 15; \
+          entry = M->Vlc15[word >> 1]; \
+        } \
+        else { \
+          word <<= 1; \
+          if ((int)word < 0) { \
+            word = word >> 26 & 0x1f; \
+            ctx->Bits = 16; \
+            entry = M->Vlc16[word >> 1]; \
+          } \
+          else { \
+            word = word >> 25 & 0x1f; \
+            ctx->Bits = 17; \
+            entry = M->Vlc17[word >> 1]; \
+          } \
+        } \
+      } \
+      CRI07_M1_SPLIT \
+      CRI07_M1_SKIP(ctx->Bits) \
+      CRI07_M1_CODED(continue;) \
+      break; \
+    case 0xfe: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8))) \
+      break; \
+    case 0xfa: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8))) \
+      break; \
+    case 0xf0: case 0xf1: case 0xf2: case 0xf3: case 0xf4: case 0xf5: case 0xf6: case 0xf7: \
+      CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(5)) \
+      break; \
+    case 0xde: \
+      CRI07_M1_POS(1, 1, CRI07_M1_NEG(1, 1, CRI07_M1_SKIP(8))) \
+      break; \
+    case 0xda: \
+      CRI07_M1_POS(1, 1, CRI07_M1_POS(1, 1, CRI07_M1_SKIP(8))) \
+      break; \
+    case 0xd0: case 0xd1: case 0xd2: case 0xd3: case 0xd4: case 0xd5: case 0xd6: case 0xd7: \
+      CRI07_M1_POS(1, 1, CRI07_M1_SKIP(5)) \
+      break; \
+    case 0x80: case 0x81: case 0x82: case 0x83: case 0x84: case 0x85: case 0x86: case 0x87: \
+    case 0x88: case 0x89: case 0x8a: case 0x8b: case 0x8c: case 0x8d: case 0x8e: case 0x8f: \
+    case 0x90: case 0x91: case 0x92: case 0x93: case 0x94: case 0x95: case 0x96: case 0x97: \
+    case 0x98: case 0x99: case 0x9a: case 0x9b: case 0x9c: case 0x9d: case 0x9e: case 0x9f: \
+    case 0xa0: case 0xa1: case 0xa2: case 0xa3: case 0xa4: case 0xa5: case 0xa6: case 0xa7: \
+    case 0xa8: case 0xa9: case 0xaa: case 0xab: case 0xac: case 0xad: case 0xae: case 0xaf: \
+    case 0xb0: case 0xb1: case 0xb2: case 0xb3: case 0xb4: case 0xb5: case 0xb6: case 0xb7: \
+    case 0xb8: case 0xb9: case 0xba: case 0xbb: case 0xbc: case 0xbd: case 0xbe: case 0xbf: \
+      CRI07_M1_SKIP(2) \
+      break; \
+    case 0x78: case 0x79: case 0x7a: case 0x7b: \
+      CRI07_M1_NEG(2, 1, CRI07_M1_SKIP(6)) \
+      break; \
+    case 0x68: case 0x69: case 0x6a: case 0x6b: \
+      CRI07_M1_POS(2, 1, CRI07_M1_SKIP(6)) \
+      break; \
+    case 0x5c: case 0x5d: \
+      CRI07_M1_NEG(3, 1, CRI07_M1_SKIP(7)) \
+      break; \
+    case 0x54: case 0x55: \
+      CRI07_M1_POS(3, 1, CRI07_M1_SKIP(7)) \
+      break; \
+    case 0x4c: case 0x4d: \
+      CRI07_M1_NEG(1, 2, CRI07_M1_SKIP(7)) \
+      break; \
+    case 0x44: case 0x45: \
+      CRI07_M1_POS(1, 2, CRI07_M1_SKIP(7)) \
+      break; \
+    case 0x3e: \
+      CRI07_M1_NEG(4, 1, CRI07_M1_SKIP(8)) \
+      break; \
+    case 0x3a: \
+      CRI07_M1_POS(4, 1, CRI07_M1_SKIP(8)) \
+      break; \
+    case 0x36: \
+      CRI07_M1_NEG(5, 1, CRI07_M1_SKIP(8)) \
+      break; \
+    case 0x32: \
+      CRI07_M1_POS(5, 1, CRI07_M1_SKIP(8)) \
+      break; \
+    case 0x2e: \
+      CRI07_M1_NEG(1, 3, CRI07_M1_SKIP(8)) \
+      break; \
+    case 0x2a: \
+      CRI07_M1_POS(1, 3, CRI07_M1_SKIP(8)) \
+      break; \
+    } \
+    break; \
+  }
+#define CRI07_M1_END \
+  ctx->Index = ctx->Index != ctx->First ? -ctx->Index : ctx->Index; \
+  M->Buf = buf; \
+  M->Next = nxt.w; \
+  M->Pos = pos; \
+  M->Ptr = ptr; \
+  return ctx->Index;
+
+// MPEG-1 block decoder: intra block, luminance, integer output.
+#undef CRI07_M1_FACTOR
+#undef CRI07_M1_STORE
+#define CRI07_M1_FACTOR(level) ((level) << 1)
+#define CRI07_M1_STORE ctx->Block[i] = coef;
+uint FUN_140095b40(cri07_m1v *M, uint *arg2)
+{
+  cri07_m1ctx *ctx = (cri07_m1ctx *)arg2;
+  cri_u1 *ptr;
+  signed char *scan;
+  uint buf;
+  cri07_m1word nxt;
+  uint word;
+  int pos;
+  int i;
+  int coef;
+  uint entry;
+  uint len;
+  uint size;
+  int *pred;
+
+  buf = M->Buf;
+  nxt.w = M->Next;
+  pos = M->Pos;
+  ptr = M->Ptr;
+  word = buf >> 16;
+  if (pos > 16) word |= nxt.w >> (48 - pos);
+  len = ctx->DcTable[word >> 9];
+  size = len >> 4;
+  len &= 15;
+  if (size != 0) {
+    word &= M->Mask[len];
+    len += size;
+    word >>= 16 - len;
+    if ((word & 1 << (size - 1)) == 0) word += 1 - 2 * (1 << (size - 1));
+    size = word * 8;
+  }
+  CRI07_M1_SKIP(len)
+  pred = ctx->DcPred;
+  *pred += size;
+  coef = *pred;
+  ctx->Block[0] = coef;
+  ctx->First = 0;
+  ctx->Index = 0;
+  scan = M->Scan;
+  if (M->PictureType != 4) {
+    CRI07_M1_CODES
+  }
+  CRI07_M1_END
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14009a3d0
+#ifndef MS2_GMS2
 uint FUN_14009a3d0(longlong arg1, uint *arg2)
 {
   byte b_v1;
@@ -40405,9 +45682,59 @@ LAB_14009e994:
     }
   } while( true );
 }
+#else   // MS2_GMS2
+// MPEG-1 block decoder: intra block, chrominance, integer output.
+#undef CRI07_M1_FACTOR
+#undef CRI07_M1_STORE
+#define CRI07_M1_FACTOR(level) ((level) << 1)
+#define CRI07_M1_STORE ctx->Block[i] = coef;
+uint FUN_14009a3d0(cri07_m1v *M, uint *arg2)
+{
+  cri07_m1ctx *ctx = (cri07_m1ctx *)arg2;
+  cri_u1 *ptr;
+  signed char *scan;
+  uint buf;
+  cri07_m1word nxt;
+  uint word;
+  uint code;
+  int pos;
+  int i;
+  int coef;
+  uint entry;
+  uint len;
+  uint size;
+  int *pred;
+
+  buf = M->Buf;
+  nxt.w = M->Next;
+  pos = M->Pos;
+  ptr = M->Ptr;
+  CRI07_M1_PEEK(code)
+  len = ctx->DcTable[code >> 22];
+  size = len >> 4;
+  len &= 15;
+  if (size != 0) {
+    code <<= len;
+    len += size;
+    code = (int)code >> 1 ^ 0x80000000;
+    size = ((int)code >> (31 - size)) + (code >> 31);
+  }
+  CRI07_M1_SKIP(len)
+  pred = ctx->DcPred;
+  *pred += size;
+  coef = *pred;
+  ctx->Block[0] = coef;
+  ctx->First = 0;
+  ctx->Index = 0;
+  scan = M->Scan;
+  CRI07_M1_CODES
+  CRI07_M1_END
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14009ec40
+#ifndef MS2_GMS2
 uint FUN_14009ec40(longlong arg1, uint *arg2)
 {
   cri_u1 u_v1;
@@ -43911,9 +49238,114 @@ LAB_1400a3658:
     }
   } while( true );
 }
+#else   // MS2_GMS2
+// First coefficient of a non-intra block: a code table of its own.
+static __forceinline void cri07_m1_first(cri07_m1v *M, cri07_m1ctx *ctx, uint word)
+{
+  uint code;
+  uint entry;
+
+  if ((int)word < 0) {
+    ctx->Level = 1;
+    ctx->Run = 0;
+    ctx->Bits = 2;
+    ctx->Sign = (int)(word << 1) < 0;
+  }
+  else {
+    word <<= 1;
+    code = word >> 24;
+    switch (code) {
+    case 4: case 5: case 6: case 7:
+      word >>= 22;
+      ctx->Bits = 11;
+      entry = M->Vlc11[word >> 1];
+      break;
+    case 2: case 3:
+      word >>= 20;
+      ctx->Bits = 13;
+      entry = M->Vlc13[word >> 1];
+      break;
+    case 1:
+      word >>= 19;
+      ctx->Bits = 14;
+      entry = M->Vlc14[word >> 1];
+      break;
+    case 0:
+      word <<= 8;
+      if ((int)word < 0) {
+        word = word >> 26 & 0x1f;
+        ctx->Bits = 15;
+        entry = M->Vlc15[word >> 1];
+      }
+      else {
+        word <<= 1;
+        if ((int)word < 0) {
+          word = word >> 26 & 0x1f;
+          ctx->Bits = 16;
+          entry = M->Vlc16[word >> 1];
+        }
+        else {
+          word = word >> 25 & 0x1f;
+          ctx->Bits = 17;
+          entry = M->Vlc17[word >> 1];
+        }
+      }
+      break;
+    default:
+      entry = M->Vlc8[code >> 1];
+      ctx->Run = (cri_u1)entry;
+      if (ctx->Run != 0x40) {
+        ctx->Bits = entry >> 16;
+        ctx->Level = (cri_u1)(entry >> 8);
+        ctx->Sign = word >> (33 - ctx->Bits) & 1;
+      }
+      else {
+        cri07_m1_escape(word, &ctx->Run, &ctx->Level, &ctx->Sign, &ctx->Bits);
+      }
+      return;
+    }
+    CRI07_M1_SPLIT
+  }
+}
+
+// MPEG-1 block decoder: non-intra block, integer output.
+#undef CRI07_M1_FACTOR
+#undef CRI07_M1_STORE
+#define CRI07_M1_FACTOR(level) (2 * (level) + 1)
+#define CRI07_M1_STORE ctx->Block[i] = coef;
+uint FUN_14009ec40(cri07_m1v *M, uint *arg2)
+{
+  cri07_m1ctx *ctx = (cri07_m1ctx *)arg2;
+  cri_u1 *ptr;
+  signed char *scan;
+  uint buf;
+  cri07_m1word nxt;
+  uint word;
+  int pos;
+  int i;
+  int coef;
+  uint entry;
+
+  memset(ctx->Block, 0, 128);
+  buf = M->Buf;
+  nxt.w = M->Next;
+  pos = M->Pos;
+  ptr = M->Ptr;
+  CRI07_M1_PEEK(word)
+  cri07_m1_first(M, ctx, word);
+  CRI07_M1_SKIP(ctx->Bits)
+  scan = M->Scan + ctx->Run;
+  i = *scan;
+  ctx->First = i;
+  CRI07_M1_COEF(ctx->Level, if (ctx->Sign) coef = -coef;)
+  CRI07_M1_CODES
+  CRI07_M1_END
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x1400a3920
+#ifndef MS2_GMS2
 uint FUN_1400a3920(longlong arg1, uint *arg2)
 {
   byte b_v1;
@@ -47235,9 +52667,62 @@ LAB_1400a8830:
   *(cri_u1 **)((char *)arg1 + 0x1290) = pu_v15;
   return arg2[5];
 }
+#else   // MS2_GMS2
+// MPEG-1 block decoder: intra block, luminance, float output.
+#undef CRI07_M1_FACTOR
+#undef CRI07_M1_STORE
+#define CRI07_M1_FACTOR(level) ((level) << 1)
+#define CRI07_M1_STORE ctx->FloatBlock[i] = (float)coef * M->ScaleTable[i];
+uint FUN_1400a3920(cri07_m1v *M, uint *arg2)
+{
+  cri07_m1ctx *ctx = (cri07_m1ctx *)arg2;
+  cri_u1 *ptr;
+  signed char *scan;
+  uint buf;
+  cri07_m1word nxt;
+  uint word;
+  uint code;
+  int pos;
+  int i;
+  int coef;
+  uint entry;
+  uint len;
+  uint size;
+  int *pred;
+
+  buf = M->Buf;
+  nxt.w = M->Next;
+  pos = M->Pos;
+  ptr = M->Ptr;
+  code = buf >> 16;
+  if (pos > 16) code |= nxt.w >> (48 - pos);
+  len = ctx->DcTable[code >> 9];
+  size = len >> 4;
+  len &= 15;
+  if (size != 0) {
+    code &= M->Mask[len];
+    len += size;
+    code >>= 16 - len;
+    if ((code & 1 << (size - 1)) == 0) code += 1 - 2 * (1 << (size - 1));
+    size = code * 8;
+  }
+  CRI07_M1_SKIP(len)
+  pred = ctx->DcPred;
+  *pred += size;
+  ctx->FloatBlock[0] = (float)*pred * 0.125f;
+  ctx->First = 0;
+  ctx->Index = 0;
+  scan = M->Scan;
+  if (M->PictureType != 4) {
+    CRI07_M1_CODES
+  }
+  CRI07_M1_END
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x1400a8ad0
+#ifndef MS2_GMS2
 uint FUN_1400a8ad0(longlong arg1, uint *arg2)
 {
   byte b_v1;
@@ -50554,6 +56039,54 @@ LAB_1400ad9b0:
     }
   } while( true );
 }
+#else   // MS2_GMS2
+// MPEG-1 block decoder: intra block, chrominance, float output.
+#undef CRI07_M1_FACTOR
+#undef CRI07_M1_STORE
+#define CRI07_M1_FACTOR(level) ((level) << 1)
+#define CRI07_M1_STORE ctx->FloatBlock[i] = (float)coef * M->ScaleTable[i];
+uint FUN_1400a8ad0(cri07_m1v *M, uint *arg2)
+{
+  cri07_m1ctx *ctx = (cri07_m1ctx *)arg2;
+  cri_u1 *ptr;
+  signed char *scan;
+  uint buf;
+  cri07_m1word nxt;
+  uint word;
+  uint code;
+  int pos;
+  int i;
+  int coef;
+  uint entry;
+  uint len;
+  uint size;
+  int *pred;
+
+  buf = M->Buf;
+  nxt.w = M->Next;
+  pos = M->Pos;
+  ptr = M->Ptr;
+  CRI07_M1_PEEK(code)
+  len = ctx->DcTable[code >> 22];
+  size = len >> 4;
+  len &= 15;
+  if (size != 0) {
+    code <<= len;
+    len += size;
+    code = (int)code >> 1 ^ 0x80000000;
+    size = ((int)code >> (31 - size)) + (code >> 31);
+  }
+  CRI07_M1_SKIP(len)
+  pred = ctx->DcPred;
+  *pred += size;
+  ctx->FloatBlock[0] = (float)*pred * 0.125f;
+  ctx->First = 0;
+  ctx->Index = 0;
+  scan = M->Scan;
+  CRI07_M1_CODES
+  CRI07_M1_END
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x1400adc50

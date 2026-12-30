@@ -99,7 +99,11 @@ public:
         // A cached font matching the key's style.
         bool operator==(const FontKey& key) const
         {
+#ifndef MS2_GMS2
             return Render::Font::MatchFontFlags_Static(pNode->GetFontFlags(), key.FontStyle) &&
+#else   // MS2_GMS2
+            return Render::Font::MatchFontFlags_Static(pNode->FontFlags | pNode->pFont->GetFontFlags(), key.FontStyle) &&
+#endif  // !MS2_GMS2
                    !String::CompareNoCase(pNode->GetFontName(), key.pFontName);
         }
     };
@@ -110,8 +114,14 @@ public:
         {
             FontHandle* pnode     = other.pNode;
             const char* pfontName = pnode->GetFontName();
+#ifndef MS2_GMS2
             return FontKey::CalcHashCode(pfontName, SFstrlen(pfontName),
                                          pnode->GetFontStyle() | pnode->GetFont()->GetFontFlags());
+#else   // MS2_GMS2
+            UPInt       fontFlags = pnode->GetFont()->GetFontFlags();
+            UPInt       style     = pnode->GetFontStyle();
+            return FontKey::CalcHashCode(pfontName, SFstrlen(pfontName), fontFlags | style);
+#endif  // !MS2_GMS2
         }
         UPInt operator()(const FontHandle* pnode) const
         {

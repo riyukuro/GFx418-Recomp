@@ -91,6 +91,10 @@ namespace Scaleform { class Range; } // gfx_textfield.h (WIP header) names Range
 #include "../include/render/render_font.h"
 #include "../include/gfx/as2/as2_intervaltimer.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 void FUN_14257dcb0(void* p);  // global in the exe
 void FUN_14257dcd0(void* p);  // global in the exe
 
@@ -214,7 +218,7 @@ void* DeleteAs2_1429297a0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -228,7 +232,7 @@ void* DeleteAs2_142929810(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -242,7 +246,7 @@ void* DeleteAs2_142929890(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -256,7 +260,7 @@ void* DeleteAs2_1429298f0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x78);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x78);
     }
     return p;
 }
@@ -270,7 +274,7 @@ void* DeleteAs2_142929980(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -284,7 +288,7 @@ void* DeleteAs2_1429299f0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb8);
     }
     return p;
 }
@@ -298,7 +302,7 @@ void* DeleteAs2_142929a50(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -312,7 +316,7 @@ void* DeleteAs2_142929ac0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -326,7 +330,7 @@ void* DeleteAs2_142929b40(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -340,7 +344,7 @@ void* DeleteAs2_142929ba0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -354,7 +358,7 @@ void* DeleteAs2_142929c10(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -368,7 +372,7 @@ void* DeleteAs2_142929c90(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -382,7 +386,7 @@ void* DeleteAs2_142929cf0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -396,7 +400,7 @@ void* DeleteAs2_142929d60(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -410,7 +414,7 @@ void* DeleteAs2_142929dc0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -424,7 +428,7 @@ void* DeleteAs2_142929e50(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -438,7 +442,7 @@ void* DeleteAs2_142929fe0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -452,7 +456,7 @@ void* DeleteAs2_14292a1d0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -466,7 +470,7 @@ void* DeleteAs2_14292a240(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -480,7 +484,7 @@ void* DeleteAs2_14292a2b0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -494,7 +498,7 @@ void* DeleteAs2_14292a320(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -508,7 +512,7 @@ void* DeleteAs2_14292a3a0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -522,7 +526,7 @@ void* DeleteAs2_14292a520(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -536,7 +540,7 @@ void* DeleteAs2_14292a590(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x90);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x90);
     }
     return p;
 }
@@ -550,7 +554,7 @@ void* DeleteAs2_14292a5f0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xd0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xd0);
     }
     return p;
 }
@@ -564,7 +568,7 @@ void* DeleteAs2_14292a700(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -578,7 +582,7 @@ void* DeleteAs2_14292a770(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x98);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x98);
     }
     return p;
 }
@@ -592,7 +596,7 @@ void* DeleteAs2_14292a7d0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xd8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xd8);
     }
     return p;
 }
@@ -606,7 +610,7 @@ void* DeleteAs2_14292a860(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -620,7 +624,7 @@ void* DeleteAs2_14292a8d0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -634,7 +638,7 @@ void* DeleteAs2_14292a950(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -648,7 +652,7 @@ void* DeleteAs2_14292a9e0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x198);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x198);
     }
     return p;
 }
@@ -662,7 +666,7 @@ void* DeleteAs2_14292aa40(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x68);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x68);
     }
     return p;
 }
@@ -676,7 +680,7 @@ void* DeleteAs2_14292aaa0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -690,7 +694,7 @@ void* DeleteAs2_14292ab10(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xa8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xa8);
     }
     return p;
 }
@@ -704,7 +708,7 @@ void* DeleteAs2_14292abd0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -718,7 +722,7 @@ void* DeleteAs2_14292ac40(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x68);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x68);
     }
     return p;
 }
@@ -737,7 +741,7 @@ void* DeleteAs2_14292acb0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xa8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xa8);
     }
     return p;
 }
@@ -751,7 +755,7 @@ void* DeleteAs2_14292ade0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -765,7 +769,7 @@ void* DeleteAs2_14292ae50(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -779,7 +783,7 @@ void* DeleteAs2_14292aec0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -796,7 +800,7 @@ void* DeleteAs2_14292b1e0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x38);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x38);
     }
     return p;
 }
@@ -814,7 +818,7 @@ void* DeleteAs2_14292b270(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x58);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x58);
     }
     return p;
 }
@@ -831,7 +835,7 @@ void* DeleteAs2_14292b300(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x40);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x40);
     }
     return p;
 }
@@ -846,7 +850,7 @@ void* DeleteAs2_14292b470(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x78);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x78);
     }
     return p;
 }
@@ -860,7 +864,7 @@ void* DeleteAs2_14292b590(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -874,7 +878,7 @@ void* DeleteAs2_14292b600(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }
@@ -888,7 +892,7 @@ void* DeleteAs2_14292b680(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb0);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb0);
     }
     return p;
 }
@@ -902,7 +906,7 @@ void* DeleteAs2_14292b710(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x80);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x80);
     }
     return p;
 }
@@ -917,7 +921,7 @@ void* DeleteAs2_14292b7a0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x140);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x140);
     }
     return p;
 }

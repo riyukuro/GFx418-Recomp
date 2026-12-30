@@ -85,6 +85,7 @@ template <class F> static __forceinline NativePmf MakeNativePmf(F fn)
     return *reinterpret_cast<const NativePmf*>(&bits);
 }
 
+#ifndef MS2_GMS2
 static NativePmf s_pmf_143b274d8 = MakeNativePmf(&FUN_1400141b0);
 static NativePmf s_pmf_143b27518 = MakeNativePmf(&FUN_140012d90);
 static NativePmf s_pmf_143b276a8 = MakeNativePmf(&FUN_1400141d0);
@@ -193,6 +194,90 @@ static NativePmf s_pmf_143b27748 = MakeNativePmf(&FUN_14001a070);
 static NativePmf s_pmf_143b27768 = MakeNativePmf(&FUN_14001a3f0);
 static NativePmf s_pmf_143b27718 = MakeNativePmf(&FUN_14001a410);
 static NativePmf s_pmf_143b27788 = MakeNativePmf(&FUN_14001a460);
+#else   // MS2_GMS2
+// the video units call through these member pointers
+NativePmf s_pmf_143b274d8 = MakeNativePmf(&FUN_1400141b0);
+NativePmf s_pmf_143b27518 = MakeNativePmf(&FUN_140012d90);
+NativePmf s_pmf_143b276a8 = MakeNativePmf(&FUN_1400141d0);
+NativePmf s_pmf_143b27698 = MakeNativePmf(&FUN_1400141f0);
+NativePmf s_pmf_143b27458 = MakeNativePmf(&FUN_140014210);
+NativePmf s_pmf_143b27478 = MakeNativePmf(&FUN_140014230);
+NativePmf s_pmf_143b276c8 = MakeNativePmf(&FUN_140014250);
+NativePmf s_pmf_143b27528 = MakeNativePmf(&FUN_1400192e0);
+NativePmf s_pmf_143b27678 = MakeNativePmf(&FUN_140017f20);
+NativePmf s_pmf_143b274f8 = MakeNativePmf(&FUN_140014270);
+NativePmf s_pmf_143b27448 = MakeNativePmf(&FUN_1400142a0);
+NativePmf s_pmf_143b274c8 = MakeNativePmf(&FUN_1400142c0);
+NativePmf s_pmf_143b27548 = MakeNativePmf(&FUN_140019470);
+NativePmf s_pmf_143b27708 = MakeNativePmf(&Scaleform::GFx::AS2::FUN_1400142e0);
+NativePmf s_pmf_143b274b8 = MakeNativePmf(&FUN_140014340);
+NativePmf s_pmf_143b275f8 = MakeNativePmf(&FUN_1400143c0);
+NativePmf s_pmf_143b27488 = MakeNativePmf(&FUN_1400143e0);
+NativePmf s_pmf_143b27628 = MakeNativePmf(&FUN_140014400);
+NativePmf s_pmf_143b27558 = MakeNativePmf(&FUN_140014440);
+NativePmf s_pmf_143b276f8 = MakeNativePmf(&FUN_140014460);
+NativePmf s_pmf_143b276d8 = MakeNativePmf(&FUN_140014580);
+NativePmf s_pmf_143b27648 = MakeNativePmf(&FUN_1400145a0);
+NativePmf s_pmf_143b27538 = MakeNativePmf(&FUN_1400145c0);
+NativePmf s_pmf_143b27618 = MakeNativePmf(&FUN_1400145e0);
+NativePmf s_pmf_143b27498 = MakeNativePmf(&FUN_140014600);
+NativePmf s_pmf_143b27688 = MakeNativePmf(&FUN_140014620);
+NativePmf s_pmf_143b274a8 = MakeNativePmf(&FUN_140014640);
+NativePmf s_pmf_143b27598 = MakeNativePmf(&FUN_140014660);
+NativePmf s_pmf_143b275d8 = MakeNativePmf(&FUN_140014680);
+NativePmf s_pmf_143b276e8 = MakeNativePmf(&FUN_140012da0);
+NativePmf s_pmf_143b276b8 = MakeNativePmf(&FUN_1400146a0);
+NativePmf s_pmf_143b27578 = MakeNativePmf(&FUN_1400146c0);
+NativePmf s_pmf_143b27568 = MakeNativePmf(&FUN_140012db0);
+NativePmf s_pmf_143b275c8 = MakeNativePmf(&FUN_1400146f0);
+NativePmf s_pmf_143b27468 = MakeNativePmf(&FUN_140012dc0);
+NativePmf s_pmf_143b275a8 = MakeNativePmf(&FUN_140014700);
+NativePmf s_pmf_143b27508 = MakeNativePmf(&FUN_140012dd0);
+NativePmf s_pmf_143b27658 = MakeNativePmf(&FUN_140014710);
+NativePmf s_pmf_143b274e8 = MakeNativePmf(&FUN_140012df0);
+NativePmf s_pmf_143b27438 = MakeNativePmf(&FUN_140014730);
+NativePmf s_pmf_143b275e8 = MakeNativePmf(&FUN_140019660);
+NativePmf s_pmf_143b27638 = MakeNativePmf(&Scaleform::GFx::AS2::FUN_140014770);
+NativePmf s_pmf_143b275b8 = MakeNativePmf(&FUN_1400147d0);
+NativePmf s_pmf_143b27608 = MakeNativePmf(&FUN_1400147f0);
+NativePmf s_pmf_143b27588 = MakeNativePmf(&FUN_140014810);
+NativePmf s_pmf_143b27668 = MakeNativePmf(&FUN_140014b50);
+namespace Scaleform { namespace Render {
+struct Identity3x4Init { Identity3x4Init() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); } };
+struct Identity4x4Init { Identity4x4Init() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); } };
+Identity3x4Init g_identity3x4;   // 0x142c99a90
+Identity4x4Init g_identity4x4;   // 0x142c99ad0
+void FUN_142c98bb0() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98bf0() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c98c40() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98c80() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c98cd0() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98d10() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c98d60() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98da0() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c98df0() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98e30() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c98e80() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c98ec0() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c99d60() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c99da0() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c99df0() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c99e30() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c99e80() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c99ec0() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+void FUN_142c99f10() { new (&Matrix3x4<float>::Identity) Matrix3x4<float>(); }
+void FUN_142c99f50() { new (&Matrix4x4<float>::Identity) Matrix4x4<float>(); }
+}}
+NativePmf s_pmf_143b27798 = MakeNativePmf(&FUN_14001a330);
+NativePmf s_pmf_143b27778 = MakeNativePmf(&FUN_14001a360);
+NativePmf s_pmf_143b27758 = MakeNativePmf(&FUN_14001a390);
+NativePmf s_pmf_143b27728 = MakeNativePmf(&FUN_14001a3c0);
+NativePmf s_pmf_143b27738 = MakeNativePmf(&FUN_14001a060);
+NativePmf s_pmf_143b27748 = MakeNativePmf(&FUN_14001a070);
+NativePmf s_pmf_143b27768 = MakeNativePmf(&FUN_14001a3f0);
+NativePmf s_pmf_143b27718 = MakeNativePmf(&FUN_14001a410);
+NativePmf s_pmf_143b27788 = MakeNativePmf(&FUN_14001a460);
+#endif  // !MS2_GMS2
 
 // MS2-PIN: ??__Es_pmf_143b274d8@@YAXXZ 0x142c98f10
 // MS2-PIN: ??__Es_pmf_143b27518@@YAXXZ 0x142c98f50
@@ -252,6 +337,7 @@ static NativePmf s_pmf_143b27788 = MakeNativePmf(&FUN_14001a460);
 // MS2-PIN: ??__Eg_identity3x4@Render@Scaleform@@YAXXZ 0x142c99a90
 // MS2-PIN: ??__Eg_identity4x4@Render@Scaleform@@YAXXZ 0x142c99ad0
 
+#ifndef MS2_GMS2
 #ifndef MS2_HOOK_DLL
 // MS2: boot tag 92: the natives read each member pointer through the exe-address global DAT_<va> (data_cri / stubs),
 // which these statics never filled: mirror the code pointer of each (all adjustors are 0) after they are built.
@@ -368,3 +454,4 @@ static struct PmfMirror { PmfMirror() {
     DAT_143b27788 = *reinterpret_cast<void* const*>(&s_pmf_143b27788);
 } } s_pmfMirror;
 #endif
+#endif  // !MS2_GMS2

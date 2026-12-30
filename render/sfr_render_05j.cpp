@@ -246,7 +246,12 @@ void TreeCacheNode::updateMaskTransform(TransformArgs& t, TransformFlags flags)
 {
     if (HasMask())
     {
+#ifndef MS2_GMS2
         const TreeNode::NodeData* data = GetMask()->GetNodeData();
+#else   // MS2_GMS2
+        auto&& mask = GetMask();
+        const TreeNode::NodeData* data = mask->GetNodeData();
+#endif  // !MS2_GMS2
         if (!(flags & TF_Has3D))
             t.Mat.Prepend(data->M2D());
         else
@@ -556,11 +561,20 @@ bool TreeCacheNode::calcFilterBounds(RectF* bounds, Matrix2F* boundAreaMatrix, c
     limitRect.Expand(32.0f, 32.0f);
     expandedCullRect.IntersectRect(&expandedCullRect, limitRect);
 
+#ifndef MS2_GMS2
     RectF area(RectF::NoInit);
     if (!expandedCullRect.IntersectRect(&area, viewClipRect))
+#else   // MS2_GMS2
+    if (!expandedCullRect.IntersectRect(&viewClipRect, viewClipRect))
+#endif  // !MS2_GMS2
         return false;
+#ifndef MS2_GMS2
     float x1 = floorf(area.x1), y1 = floorf(area.y1);
     float x2 = ceilf(area.x2), y2 = ceilf(area.y2);
+#else   // MS2_GMS2
+    float x1 = floorf(viewClipRect.x1), y1 = floorf(viewClipRect.y1);
+    float x2 = ceilf(viewClipRect.x2), y2 = ceilf(viewClipRect.y2);
+#endif  // !MS2_GMS2
     boundAreaMatrix->SetMatrix(x2 - x1, 0, x1, 0, y2 - y1, y1);
     return true;
 }
@@ -599,15 +613,28 @@ MaskEffectState TreeCacheNode::calcMaskBounds(RectF* bounds, Matrix2F* boundArea
         Matrix2F m(maskData->M2D());
         *bounds = m.EncloseTransform(maskData->AproxLocalBounds);
 
+#ifndef MS2_GMS2
         RectF intersect, boundsUnion;
+#else   // MS2_GMS2
+        RectF intersect;
+#endif  // !MS2_GMS2
         if (!bounds->IntersectRect(&intersect, data->AproxLocalBounds))
             return MES_Culled;
+#ifndef MS2_GMS2
         bounds->UnionRect(&boundsUnion, data->AproxLocalBounds);
+#else   // MS2_GMS2
+        RectF boundsUnion = *bounds;
+        boundsUnion.Union(data->AproxLocalBounds);
+#endif  // !MS2_GMS2
         SnapRectToPixels(boundsUnion);
 
         RectF viewUnionBounds = view2D.EncloseTransform(boundsUnion);
         float fraction        = (intersect.Width() * intersect.Height()) / (boundsUnion.Width() * boundsUnion.Height());
+#ifndef MS2_GMS2
         float viewArea        = viewUnionBounds.Width() * viewUnionBounds.Height();
+#else   // MS2_GMS2
+        float viewArea        = (viewUnionBounds.x2 - viewUnionBounds.x1) * (viewUnionBounds.y2 - viewUnionBounds.y1);
+#endif  // !MS2_GMS2
         MaskEffectState newState;
         float uncoveredArea   = viewArea * (1.0f - fraction);
 
@@ -629,6 +656,7 @@ MaskEffectState TreeCacheNode::calcMaskBounds(RectF* bounds, Matrix2F* boundArea
         return newState;
     }
 
+#ifndef MS2_GMS2
     // 3D: both in viewport pixels, the view and projection from the root
     RectF    contentBounds;
     Matrix4F maskViewProj;
@@ -647,6 +675,29 @@ MaskEffectState TreeCacheNode::calcMaskBounds(RectF* bounds, Matrix2F* boundArea
     SnapRectToPixels(viewClipRect);
     boundAreaMatrix->SetMatrix(viewClipRect.Width(), 0, viewClipRect.x1, 0, viewClipRect.Height(), viewClipRect.y1);
     return MES_Combinable;
+#else   // MS2_GMS2
+    else
+    {
+        // 3D: both in viewport pixels, the view and projection from the root
+        RectF    contentBounds;
+        Matrix4F maskViewProj;
+        Matrix3F maskView;
+        GetMask()->CalcViewMatrix(&maskView, &maskViewProj);
+        const Viewport& vp            = pRoot->GetNodeData()->VP;
+        *bounds                       = TransformBounds3D(maskViewProj, vp, maskView, maskData->AproxLocalBounds);
+        contentBounds                 = TransformBounds3D(viewProj, vp, viewMatrix, data->AproxLocalBounds);
+
+        RectF intersect;
+        if (!bounds->IntersectRect(&intersect, contentBounds))
+            return MES_Culled;
+        *bounds = bounds->Union(contentBounds);
+
+        RectF viewClipRect = *bounds;
+        SnapRectToPixels(viewClipRect);
+        boundAreaMatrix->SetMatrix(viewClipRect.Width(), 0, viewClipRect.x1, 0, viewClipRect.Height(), viewClipRect.y1);
+        return MES_Combinable;
+    }
+#endif  // !MS2_GMS2
 }
 
 // the exe calls these two out of line in the 3D view cull only (the mask and filter blocks inline them); the
@@ -895,7 +946,11 @@ void FixedSizeArrayRect2F::PushBack(const RectF& r)
     {
         // the second slot of the last item
         Rect2F& t  = pData[Size - 1];
+#ifndef MS2_GMS2
         __m128  rv = _mm_loadu_ps(&r.x1);
+#else   // MS2_GMS2
+        __m128  rv = _mm_load_ps(&r.x1);
+#endif  // !MS2_GMS2
         t.r0       = _mm_shuffle_ps(t.r0, rv, _MM_SHUFFLE(1, 0, 1, 0));
         t.r1       = _mm_shuffle_ps(t.r1, rv, _MM_SHUFFLE(3, 2, 1, 0));
         HalfRect   = false;
@@ -908,7 +963,11 @@ void FixedSizeArrayRect2F::PushBack(const RectF& r)
         Rect2F& t = pData[Size];
         Size++;
 
+#ifndef MS2_GMS2
         __m128 rv = _mm_loadu_ps(&r.x1);
+#else   // MS2_GMS2
+        __m128 rv = _mm_load_ps(&r.x1);
+#endif  // !MS2_GMS2
         t.r0      = _mm_shuffle_ps(rv, t.r0, _MM_SHUFFLE(3, 2, 1, 0));
         t.r1      = _mm_shuffle_ps(rv, t.r1, _MM_SHUFFLE(3, 2, 3, 2));
         HalfRect  = true;
@@ -1270,10 +1329,17 @@ void TreeCacheContainer::BuildChildPattern(BundleEntryRange* pattern)
                         expandBounds = true;
                         expandedBounds.UnionRect(&expandedBounds, maskBounds);
                     }
+#ifndef MS2_GMS2
                     if (!bounds.IsEmpty())
                         bounds.UnionRect(&bounds, maskBounds);
                     else
                         bounds = maskBounds;
+#else   // MS2_GMS2
+                    if (bounds.IsEmpty())
+                        bounds = maskBounds;
+                    else
+                        bounds.UnionRect(&bounds, maskBounds);
+#endif  // !MS2_GMS2
                 }
             }
 

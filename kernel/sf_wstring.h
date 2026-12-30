@@ -39,8 +39,10 @@ public:
     WStringBuffer() : pText(0), Length(0), Reserved(0, 0) { }
     WStringBuffer(const ReserveHeader& reserve) : pText(reserve.pBuffer), Length(0), Reserved(reserve)
     {
+#ifndef MS2_GMS2
         if (pText)
             pText[0] = 0;
+#endif  // !MS2_GMS2
     }
     WStringBuffer(const WStringBuffer& other);
     ~WStringBuffer();

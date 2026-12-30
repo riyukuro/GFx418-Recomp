@@ -120,7 +120,12 @@ RectF Button::GetRectBounds(const Matrix& transform, DisplayObjectBase* pch) con
     if (pch)
     {
         m = transform;
+#ifndef MS2_GMS2
         m.Prepend(pch->GetMatrix());
+#else   // MS2_GMS2
+        const Matrix& cm = pch->GetMatrix();
+        m.Prepend(cm);
+#endif  // !MS2_GMS2
         bounds = pch->GetRectBounds(m);
     }
     return bounds;
@@ -475,7 +480,12 @@ bool Button::PointTestLocal(const PointF& pt, UByte hitTestMask) const
             continue;
 
         Matrix m = ch->GetMatrix();
+#ifndef MS2_GMS2
         PointF p = m.TransformByInverse(pt);
+#else   // MS2_GMS2
+        PointF p;
+        m.TransformByInverse(&p, pt);
+#endif  // !MS2_GMS2
         if (ch->PointTestLocal(p, hitTestMask))
             return true;
     }

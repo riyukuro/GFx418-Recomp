@@ -132,8 +132,14 @@ void DisplayObjContainer::AssignRootNode(bool importFlag)
     if (!pRootNode)
     {
         // Share the node of another root of the same movie def and import flag.
+#ifndef MS2_GMS2
         MovieDefRootNode* pnode = GetMovieImpl()->RootMovieDefNodes.pNext;
         while (!RootNodeIsNull(GetMovieImpl()->RootMovieDefNodes, pnode))
+#else   // MS2_GMS2
+        MovieImpl*        pmovie = GetMovieImpl();
+        MovieDefRootNode* pnode  = pmovie->RootMovieDefNodes.pNext;
+        while (!RootNodeIsNull(pmovie->RootMovieDefNodes, pnode))
+#endif  // !MS2_GMS2
         {
             if (pnode->pDefImpl == pDefImpl && pnode->ImportFlag == importFlag)
             {
@@ -357,9 +363,13 @@ DisplayObjectBase::TopMostResult DisplayObjContainer::GetTopMostMouseEntity(cons
     bool          foundButMouseDisabled = false;
 
     // Backwards: the higher objects first.
+#ifndef MS2_GMS2
     SPInt i, n;
     n = (SPInt)mDisplayList.GetCount();
     for (i = n - 1; i >= 0; i--)
+#else   // MS2_GMS2
+    for (SPInt i = (SPInt)mDisplayList.GetCount() - 1; i > -1; i--)
+#endif  // !MS2_GMS2
     {
         DisplayObjectBase* ch = mDisplayList.GetDisplayObject(i);
 

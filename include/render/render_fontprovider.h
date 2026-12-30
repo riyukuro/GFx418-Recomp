@@ -92,7 +92,11 @@ private:
     void loadKerningPairs();
 
     // GDI 16.16 fixed point to twips, and to the 1024 em square of the master font
+#ifndef MS2_GMS2
     static float FxToTwips(FIXED v) { return float(v.value) * 20.0f + float(v.fract) * 20.0f / 65536.0f; }
+#else   // MS2_GMS2
+    static float FxToTwips(FIXED v) { return float(v.fract) * 20.0f / 65536.0f + float(v.value) * 20.0f; }
+#endif  // !MS2_GMS2
     static float FxToS1024(FIXED v)
     {
         return float((int(v.value) << 8) + (int(v.fract) >> 8)) * 4.0f / float(GGO_FontHeight);

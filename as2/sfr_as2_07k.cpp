@@ -10,14 +10,29 @@
 #include "../include/gfx/as2/as2_stringobject.h"
 #include "../include/kernel/sf_utf8util.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_avmcharacter.h"
+#include "../include/gfx/as2/as2_object.h"
+#include "../include/gfx/gfx_asutils.h"
+#include <math.h>
+#include <stdlib.h>
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 // ArrayObject::PushBack (0x142971ba0) and StringProto::CreateStringFromCStr (0x142937e20), which the exe inlines here.
+#ifndef MS2_GMS2
 static SF_FORCEINLINE void PushElem(ArrayObject* parr, const ASString& s)
 {
     Value val(s);
     parr->Elements.PushBack(SF_HEAP_AUTO_NEW(parr) Value(val));
 }
+#else   // MS2_GMS2
+static SF_FORCEINLINE void PushElem(ArrayObject* parr, const Value& val)
+{
+    parr->Elements.PushBack(SF_HEAP_AUTO_NEW(parr) Value(val));
+}
+#endif  // !MS2_GMS2
 
 static SF_FORCEINLINE ASString PieceString(ASStringContext* psc, const char* start, const char* end = 0)
 {

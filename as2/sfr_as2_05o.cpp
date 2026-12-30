@@ -11,6 +11,12 @@
 #include "../include/gfx/as2/as2_value.h"
 #include "../include/gfx/gfx_interactiveobject.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/gfx_asutils.h"
+#include <math.h>
+#include <stdlib.h>
+#endif  // MS2_GMS2
+
 #include <string.h>
 
 namespace Scaleform { namespace GFx { namespace AS2 {

@@ -28,6 +28,11 @@ public:
     // reserves the method's operand stack and registers. Only inlined (VM::AddFrame).
     CallFrame(bool discard_result, VMAbcFile& file, SInt32 mbi_ind, const ScopeStackType& saved_scope,
               const Traits& ot, const ASString& name, const Value& invoker, UInt64 start_ticks);
+
+#ifdef MS2_GMS2
+    // The empty frame that the call stack keeps as its default value.
+    explicit CallFrame(MemoryHeap* heap);
+#endif  // MS2_GMS2
     // (appended, sfr22) 0x1424dde10
     ~CallFrame();
 
@@ -88,6 +93,30 @@ struct CallFrameStack
     CallFrame** Pages;      // +0x20
 };
 
+
+#ifdef MS2_GMS2
+SF_FORCEINLINE CallFrame::CallFrame(MemoryHeap* heap)
+    : DiscardResult(false)
+    , ACopy(false)
+    , RegisteredFunction(false)
+    , ScopeStackBaseInd(0)
+    , CP(NULL)
+    , pRegisterFile(NULL)
+    , pHeap(heap)
+    , pFile(NULL)
+    , MBIIndex(0)
+    , pSavedScope(NULL)
+    , OriginationTraits(NULL)
+    , pScopeStack(NULL)
+    , PrevInitialStackPos(NULL)
+    , PrevFirstStackPos(NULL)
+    , PrevReservedNum(0)
+    , CurrFileInd(0)
+    , CurrLineNumber(0)
+    , StartTicks(0)
+{
+}
+#endif  // MS2_GMS2
 SF_INLINE CallFrame::CallFrame(bool discard_result, VMAbcFile& file, SInt32 mbi_ind, const ScopeStackType& saved_scope,
                                const Traits& ot, const ASString& name, const Value& invoker, UInt64 start_ticks)
     : DiscardResult(discard_result)
@@ -113,7 +142,15 @@ SF_INLINE CallFrame::CallFrame(bool discard_result, VMAbcFile& file, SInt32 mbi_
     PrevInitialStackPos = os.pCurrent;
     PrevReservedNum = os.ReservedNum;
     PrevFirstStackPos = os.pStack;
+#ifndef MS2_GMS2
     const Abc::MethodBodyInfo& mbi = *pFile->GetAbcFile().MethodBodies.Info[MBIIndex];
+#else   // MS2_GMS2
+#ifdef MS2_AS3_CALLFRAME_PARAMS   // the units whose callers know the file and the index from the arguments
+    const Abc::MethodBodyInfo& mbi = *file.GetAbcFile().MethodBodies.Info[mbi_ind];
+#else
+    const Abc::MethodBodyInfo& mbi = *pFile->GetAbcFile().MethodBodies.Info[MBIIndex];
+#endif
+#endif  // !MS2_GMS2
     os.Reserve(static_cast<UInt16>(mbi.max_stack + 1));
     static_cast<ValueRegisterFile*>(pRegisterFile)->Reserve(static_cast<UInt16>(mbi.local_reg_count));
 }
@@ -148,10 +185,19 @@ SF_INLINE void VM::AddFrame(const Value& invoker, VMAbcFile& file, SInt32 mbi_in
     CallFrame cf(discard_result, file, mbi_ind, saved_scope, ot, name, invoker, Timer::GetProfileTicks());
     const Abc::File& abc = file.GetAbcFile();
     cf.SetupRegisters(*abc.Methods.Info[abc.MethodBodies.Info[mbi_ind]->method_info_ind], _this, argc, argv);
+#ifndef MS2_GMS2
     if (IsException())
         cf.ACopy = true;
     else
         reinterpret_cast<CallFrameStack*>(&Unk070)->PushBack(cf);
+#else   // MS2_GMS2
+    if (IsException())
+    {
+        cf.ACopy = true;
+        return;
+    }
+    reinterpret_cast<CallFrameStack*>(&Unk070)->PushBack(cf);
+#endif  // !MS2_GMS2
 }
 
 }}} // Scaleform::GFx::AS3

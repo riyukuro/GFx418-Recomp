@@ -278,7 +278,11 @@ void UTY_MemsetDword(cri_any,cri_any,cri_any);  // C3: the definition's signatur
 void * FUN_140064eb0(void *dst,const void *src,cri_u64 size);
 void FUN_140065000(Any a0);
 void FUN_140065030(longlong a0);
+#ifndef MS2_GMS2
 cri_u64 MPVSL_DecPicture(longlong,longlong *); // C3: the definition's signature
+#else   // MS2_GMS2
+cri_u32 MPVSL_DecPicture(longlong,longlong *);  // the definition's signature
+#endif  // !MS2_GMS2
 // sfr_cri_06 defines 0x140062a40 and 0x140065450 with cri_any; 0x140050bd0 keeps only the low 32 bits of their results.
 void MPVUMC_Init();
 void MPVUMC_Finish();
@@ -591,9 +595,24 @@ void FUN_14004e8c0(longlong a1,int a2,longlong *a3)
   return;
 }
 
+
+#ifdef MS2_GMS2
+// A piece of a stream, and the ring buffer stream ("streaming joint") behind the SJMEM and SJRBF handles.
+struct cri05b_chunk { char *Data; int Size; };
+struct cri05b_ring {
+  void *Vtbl; int Used; int Reserved0c; void *Name; int DataSize; int RoomSize; int ReadPos; int WritePos; char *Buffer;
+  int BufferSize; int ExtraSize; int ReadTotal; int Reserved3c; int WriteTotal; int Reserved44; void (*ErrorFunc)(void *, int); void *ErrorObject;
+  void *Reserved58; void *Reserved60;
+};
+struct cri05b_mem { void *Vtbl; int Used; int Reserved0c; void *Name; int DataSize; int RoomSize; char *Buffer; int BufferSize; int Reserved2c;
+  void (*ErrorFunc)(void *, int); void *ErrorObject; };
+#define CRI_MIN(a, b) ((a) < (b) ? (a) : (b))
+#define CRI_MAX(a, b) ((a) > (b) ? (a) : (b))
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x14004e940
 void FUN_14004e940(longlong a1,int a2,longlong *a3)
+#ifndef MS2_GMS2
 {
   int i_v1;
   int i_v2;
@@ -634,6 +653,37 @@ void FUN_14004e940(longlong a1,int a2,longlong *a3)
     }
   }
 }
+#else   // MS2_GMS2
+{
+  cri05b_mem *sj = (cri05b_mem *)a1;
+
+  if (sj == 0) {
+    FUN_14004e5b0("E2004090245"," : NULL pointer is passed.");
+    return;
+  }
+  if (sj->Used == 0) {
+    FUN_14004e5b0("E2004090246"," : Specified handle is invalid.");
+    return;
+  }
+  if (((cri05b_chunk *)a3)->Size <= 0 || ((cri05b_chunk *)a3)->Data == 0) {
+    return;
+  }
+  if (a2 == 0) {
+  } else if (a2 == 1) {
+    sj->RoomSize = CRI_MAX(sj->RoomSize - ((cri05b_chunk *)a3)->Size, 0);
+    sj->DataSize = CRI_MIN(sj->BufferSize, sj->DataSize + ((cri05b_chunk *)a3)->Size);
+    if (sj->RoomSize == (int)((cri05b_chunk *)a3)->Data - (int)sj->Buffer) {
+      return;
+    }
+  } else {
+    ((cri05b_chunk *)a3)->Size = 0;
+    ((cri05b_chunk *)a3)->Data = 0;
+  }
+  if (sj->ErrorFunc != 0) {
+    sj->ErrorFunc(sj->ErrorObject, -3);
+  }
+}
+#endif  // !MS2_GMS2
 
 // @0x14004e9f0
 int FUN_14004e9f0(longlong a1,int a2,int a3,int *a4)
@@ -1025,6 +1075,7 @@ cri_u32 FUN_14004f1a0(longlong a1,int a2)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x14004f220
 void FUN_14004f220(longlong a1,int a2,int a3,longlong *a4)
+#ifndef MS2_GMS2
 {
   int i_v1;
   
@@ -1077,6 +1128,47 @@ void FUN_14004f220(longlong a1,int a2,int a3,longlong *a4)
   }
   return;
 }
+#else   // MS2_GMS2
+{
+  cri05b_ring *sj = (cri05b_ring *)a1;
+  cri05b_chunk *chunk = (cri05b_chunk *)a4;
+  int n;
+
+  if (sj == 0) {
+    FUN_14004ef20("E2004090211"," : NULL pointer is passed.");
+    return;
+  }
+  if (sj->Used == 0) {
+    FUN_14004ef20("E2004090212"," : Specified handle is invalid.");
+    return;
+  }
+  if (sj->BufferSize == 0) {
+    FUN_14004ef20("E2004090219"," : Illegal buffer size.");
+    return;
+  }
+  if (a2 == 0) {
+    n = CRI_MIN(sj->RoomSize, sj->BufferSize + (sj->ExtraSize - sj->ReadPos));
+    chunk->Size = CRI_MIN(n, a3);
+    chunk->Data = sj->Buffer + sj->ReadPos;
+    sj->ReadPos = (sj->ReadPos + chunk->Size) % sj->BufferSize;
+    sj->RoomSize -= chunk->Size;
+    sj->ReadTotal += chunk->Size;
+  } else if (a2 == 1) {
+    n = CRI_MIN(sj->DataSize, sj->BufferSize + (sj->ExtraSize - sj->WritePos));
+    chunk->Size = CRI_MIN(n, a3);
+    chunk->Data = sj->Buffer + sj->WritePos;
+    sj->WritePos = (sj->WritePos + chunk->Size) % sj->BufferSize;
+    sj->DataSize -= chunk->Size;
+    sj->WriteTotal += chunk->Size;
+  } else {
+    chunk->Size = 0;
+    chunk->Data = 0;
+    if (sj->ErrorFunc != 0) {
+      sj->ErrorFunc(sj->ErrorObject, -3);
+    }
+  }
+}
+#endif  // !MS2_GMS2
 
 // @0x14004f350
 void FUN_14004f350(longlong a1,int a2,longlong *a3)
@@ -1324,6 +1416,7 @@ void SJRBF_Finish(void)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x14004f8f0
 cri_u64 * FUN_14004f8f0(cri_u64 a1,cri_u32 a2,cri_u32 a3)
+#ifndef MS2_GMS2
 {
   struct Entry { void *Vtbl; int Used; void *Name; cri_u8 Reserved18[0x10]; cri_u64 Arg; cri_u32 Param1; cri_u32 Param2;
                  cri_u8 Reserved38[0x10]; void *Fn; Entry *Self; cri_u64 Reserved58; cri_u64 Reserved60; };
@@ -1353,6 +1446,36 @@ cri_u64 * FUN_14004f8f0(cri_u64 a1,cri_u32 a2,cri_u32 a3)
   FUN_14004f150((longlong)e);
   return (cri_u64 *)e;
 }
+#else   // MS2_GMS2
+{
+  cri05b_ring *result;
+  cri05b_ring *sj;
+  int i;
+
+  for (i = 0; i < 0x300; i++) {
+    if (((cri05b_ring *)&DAT_143fe84e0)[i].Used == 0) break;
+  }
+  if (i == 0x300) {
+    result = 0;
+    goto done;
+  }
+  sj = &((cri05b_ring *)&DAT_143fe84e0)[i];
+  sj->Used = 1;
+  sj->Vtbl = &DAT_143a48840;
+  sj->Name = &DAT_1431ba4f8;
+  sj->Buffer = (char *)a1;
+  sj->BufferSize = a2;
+  sj->ExtraSize = a3;
+  sj->ErrorFunc = (void (*)(void *, int))&FUN_14004eee0;
+  sj->ErrorObject = sj;
+  sj->Reserved58 = 0;
+  sj->Reserved60 = 0;
+  FUN_14004f150((longlong)sj);
+  result = sj;
+done:
+  return (cri_u64 *)result;
+}
+#endif  // !MS2_GMS2
 
 // @0x14004f9a0
 cri_u64 * FUN_14004f9a0(void *a1,uint a2)
@@ -1998,6 +2121,7 @@ void mpvmulti_DecServer(longlong *a1)
 // MS2-FUNCTIONAL: register allocation differs (esi/edi, r14/r15), the chunk id is read from a3's home slot as a qword, and the last loop compares the count in memory (VS2008 build, our toolset differs).
 // @0x140050820
 cri_u64 MPVMULTI_DecPicture(longlong a1,cri_u64 a2,ulonglong a3,cri_u64 *a4)
+#ifndef MS2_GMS2
 {
   // One decoder thread: its handle, the thread id from CRIDLG_TryBeginInvoke, and its state.
   struct Worker { cri_u64 Handle; int Thread; cri_u32 State; cri_u8 Reserved10[0xf0]; };
@@ -2096,6 +2220,114 @@ cri_u64 MPVMULTI_DecPicture(longlong a1,cri_u64 a2,ulonglong a3,cri_u64 *a4)
   }
   return 0;
 }
+#else   // MS2_GMS2
+{
+  // One decoder thread: its handle, the thread id from CRIDLG_TryBeginInvoke, and its state.
+  struct Worker { cri_u64 Handle; int Thread; cri_u32 State; cri_u8 Reserved10[0xf0]; };
+  // The argument block handed to each mpvmulti_DecServer: the decoder and its work area.
+  struct Arg { longlong Dec; cri_u64 Work; };
+  typedef cri_u64 (*WorkFn)(cri_u64 obj,int no);
+  // The decoder threads take the entries while this function fills the list: position and counts are volatile.
+  struct Funcs { void *Read; WorkFn GetWork; void (*ReleaseWork)(cri_u64 work); };
+  struct Entry { int Skipped; int Concealed; cri_u8 Reserved08[0x78]; };
+  struct Obj { cri_u8 Reserved00[8]; Funcs *Fn; int Magic; int Busy; cri_u8 Reserved18[0x70]; volatile int Next; cri_u8 Reserved8c[0x7c];
+               volatile int Count; volatile int Limit; cri_u8 Reserved110[0x1a0]; Entry Entries[1]; };
+  struct Picture { cri_u64 Handle; Funcs *Fn; int Field10; int LastBlock; int Field18; int Done; int Skipped; int Concealed; short Slices; };
+  typedef int (*TellFn)(longlong *,int);
+  Obj *o = (Obj *)a1;
+  Picture *pic = (Picture *)a4;
+  longlong *stream;
+  Worker *workers;
+  int nthreads;
+  int startPos;
+  int lastNo;
+  longlong n;
+  longlong k;
+  int i;
+  Arg args[4];
+
+  nthreads = DAT_143badb84;
+  pic->Skipped = 0;
+  pic->Concealed = 0;
+  pic->Done = 0;
+  if ((o->Magic == 0) || (o->Magic == 0x5a5a5a5a)) {
+    return 0;
+  }
+  pic->Done = 1;
+  mpvmulti_SetDlgPara();
+  o->Fn = pic->Fn;
+  o->Next = 0;
+  o->Count = 0x96;
+  o->Limit = 0;
+  stream = (longlong *)FUN_140050320(a1,(void *)a2);
+  startPos = (*(TellFn *)(*stream + 0x48))(stream,1);
+  pic->Slices = 0;
+  lastNo = 0;
+  for (;;) {
+    if (o->Busy != 0) {
+      return 0;
+    }
+    // the slice number goes into the third argument, which is not used otherwise
+    if ((FUN_140051ec0(stream,(uint *)&a3) & 1) == 0) break;
+    pic->Slices++;
+    int no = (int)a3; // the image reads four bytes here, this compiler eight: no ordinary type found that gives both
+    if (lastNo != no) {
+      lastNo = no;
+      if (FUN_140050380(a1,(cri_u64)stream,startPos - (*(TellFn *)(*stream + 0x48))(stream,1)) != 0) {
+        pic->Skipped++;
+        break;
+      }
+    }
+    FUN_140052010(stream,1,4);
+  }
+  o->Count = o->Limit;
+  if (DAT_143badbdc < nthreads) {
+    nthreads = DAT_143badbdc;
+  }
+  n = nthreads;
+  if (0 < n) {
+    workers = (Worker *)DAT_143c490e0;
+    i = 0;
+    k = n;
+    do {
+      if (workers[i].State < 0x20) {
+        args[i + 1].Dec = a1;
+        WorkFn *getWork = &o->Fn->GetWork;
+        args[i + 1].Work = (*getWork)(pic->Handle,i + 1);
+        int thread = CRIDLG_TryBeginInvoke(((Worker *)DAT_143c490e0)[i].Handle,(unsigned __int64)mpvmulti_DecServer,
+                                           (unsigned __int64)&args[i + 1]);
+        workers = (Worker *)DAT_143c490e0;
+        workers[i].Thread = thread;
+      }
+      else {
+        args[i + 1].Work = 0;
+        workers[i].Thread = -1;
+      }
+      i++;
+    } while (--k != 0);
+  }
+  args[0].Dec = a1;
+  args[0].Work = pic->Handle;
+  mpvmulti_DecServer((longlong *)args);
+  if ((o->Busy != 0) && (0 < n)) {
+    for (k = 0; k < n; k++) {
+      o->Fn->ReleaseWork(args[k + 1].Work);
+    }
+  }
+  for (k = 0; k < n; k++) {
+    if (((Worker *)DAT_143c490e0)[k].Thread >= 0) {
+      CRIDLG_EndInvoke(((Worker *)DAT_143c490e0)[k].Handle,((Worker *)DAT_143c490e0)[k].Thread);
+    }
+  }
+  FUN_140052050((longlong *)a2,1,startPos - (*(TellFn *)(*stream + 0x48))(stream,1));
+  FUN_140050480(a1,pic->LastBlock,pic->Handle);
+  for (i = 0; i < o->Count; i++) {
+    pic->Skipped += o->Entries[i].Skipped;
+    pic->Concealed += o->Entries[i].Concealed;
+  }
+  return 0;
+}
+#endif  // !MS2_GMS2
 
 // @0x140050b30
 cri_u32 MPV_SkipFrm(cri_u64 a1,cri_u64 *a2,int *a3)
@@ -2747,6 +2979,7 @@ done:
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x140051c10
 cri_u32 FUN_140051c10(longlong a1,longlong a2,int a3)
+#ifndef MS2_GMS2
 {
   int i_v1;
   int i_v2;
@@ -2784,6 +3017,33 @@ cri_u32 FUN_140051c10(longlong a1,longlong a2,int a3)
   }
   return u_v3;
 }
+#else   // MS2_GMS2
+{
+  struct Obj { cri_u8 Reserved00[0x17bc]; int StcCode[3]; cri_u8 Reserved17c8[0x4c]; int IdcPrecision; };
+  Obj *o = (Obj *)a1;
+  int result;
+  int i;
+
+  a2 += 4;
+  a3 -= 4;
+
+  for (i = 0; i < a3; i++) {
+    if (strncmp((char *)a2 + i,"IDCPREC",7) == 0) {
+      o->IdcPrecision = atoi((char *)a2 + i + 0x10) ? 3 : 0;
+    }
+    if (strncmp((char *)a2 + i,"STCCODE",7) == 0) {
+      o->StcCode[0] = atoi((char *)a2 + i + 0x10);
+      o->StcCode[1] = atoi((char *)a2 + i + 0x18);
+      o->StcCode[2] = atoi((char *)a2 + i + 0x20);
+    }
+    if (FUN_140053000((cri_u8 *)a2 + i) != 0) break;
+  }
+  result = 0;
+  if (o->StcCode[0] == 8) result = -1;
+  if (o->StcCode[0] == 9) result = -1;
+  return result;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x140051d20
@@ -3197,6 +3457,7 @@ cri_u64 FUN_140052720(longlong a1,longlong *a2,cri_u32 a3)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x1400527c0
 int FUN_1400527c0(longlong a1,void *a2,int a3)
+#ifndef MS2_GMS2
 {
   longlong *pl_v1;
   code *pc_v2;
@@ -3258,10 +3519,57 @@ int FUN_1400527c0(longlong a1,void *a2,int a3)
   }
   return i_v3;
 }
+#else   // MS2_GMS2
+{
+  struct Stream { struct Vtbl { void *Reserved00[6]; void (*GetChunk)(Stream *, int, int, cri05b_chunk *); void *Reserved38;
+                                void (*PutChunk)(Stream *, int, cri05b_chunk *); } *Vt; };
+  struct User { Stream *Sj; void (*Callback)(void *, int); void *Object; };
+  struct Obj { cri_u8 Reserved00[0x1850]; int Layer; User Users[4]; void *PicBuffer; int PicBufferSize; int PicSize; };
+  Obj *o = (Obj *)a1;
+  char *data = (char *)a2;
+  int layer = o->Layer;
+  int result;
+  int sequence = 0;
+  int i;
+  cri05b_chunk first;
+  cri05b_chunk second;
+
+  // the user data ends at the next start code
+  for (i = 4; i < a3 - 3; i++) {
+    if (FUN_140053000(data + i) != 0) break;
+  }
+  result = 0;
+  if (i == a3 - 3) result = -1;
+  if (layer == 1) {
+    sequence = FUN_140051c10(a1,(longlong)data,i);
+  }
+  Stream *sj = o->Users[layer].Sj;
+  if (sj != 0) {
+    sj->Vt->GetChunk(sj,0,i,&first);
+    memcpy(first.Data,data,first.Size);
+    sj->Vt->PutChunk(sj,1,&first);
+    if (first.Size < i) {
+      sj->Vt->GetChunk(sj,0,i - first.Size,&second);
+      memcpy(second.Data,data + first.Size,second.Size);
+      sj->Vt->PutChunk(sj,1,&second);
+    }
+    if (o->Users[layer].Callback != 0) {
+      o->Users[layer].Callback(o->Users[layer].Object,layer);
+    }
+  }
+  if (layer == 3 && o->PicBuffer != 0) {
+    o->PicSize = CRI_MIN(i, o->PicBufferSize);
+    memcpy(o->PicBuffer,data,o->PicSize);
+  }
+  if (sequence != 0) result = sequence;
+  return result;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor code (VS2008 build, our toolset differs).
 // @0x140052950
 int FUN_140052950(longlong a1,uint a2,cri_u64 a3)
+#ifndef MS2_GMS2
 {
   struct Obj { cri_u8 Reserved00[0x1544]; int Synced; cri_u8 Reserved1548[0xe4]; volatile int Resyncs; int Recovered;
                cri_u8 Reserved1634[0x1c4]; int Lost; volatile int LostCount; };
@@ -3291,6 +3599,45 @@ int FUN_140052950(longlong a1,uint a2,cri_u64 a3)
   }
   return result;
 }
+#else   // MS2_GMS2
+{
+  struct Obj { cri_u8 Reserved00[0x1544]; int Synced; cri_u8 Reserved1548[0xe4]; volatile int Resyncs; int Recovered;
+               cri_u8 Reserved1634[0x1c4]; int Lost; volatile int LostCount; };
+  Obj *o = (Obj *)a1;
+  longlong *s = (longlong *)a3;
+  int synced = o->Synced;
+  int missed;
+  int result;
+  uint code;
+
+  if (o->Lost != 0) {
+    o->LostCount++;
+    o->Lost = 0;
+    o->Resyncs++;
+    if (synced == 0) {
+      return -2;
+    }
+    o->Recovered++;
+  }
+  missed = synced ? -3 : -2;
+  for (;;) {
+    code = FUN_140051d90(s);
+    if (code == 0) {
+      result = missed;
+      break;
+    }
+    if ((a2 & code) != 0) {
+      result = 0;
+      break;
+    }
+    if (FUN_140052010(s,1,4) != 4) {
+      result = missed;
+      break;
+    }
+  }
+  return result;
+}
+#endif  // !MS2_GMS2
 
 // @0x140052a10
 // The third parameter is unused; 0x140052ae0 passes it (r8d).

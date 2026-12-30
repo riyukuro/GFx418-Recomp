@@ -533,8 +533,12 @@ void DrawingContext::UpdateRenderNode() const
         Ptr<ShapeMeshProvider> meshProv = *SF_HEAP_NEW(pHeap) ShapeMeshProvider(Shapes);
         Ptr<TreeShape>         tshp     = *RenContext.CreateEntry<TreeShape>();
         tshp->SetShape(meshProv);
+#ifndef MS2_GMS2
         UPInt n = pTreeContainer->GetSize();
         pTreeContainer->Insert(n, tshp);
+#else   // MS2_GMS2
+        pTreeContainer->Insert(pTreeContainer->GetSize(), tshp);
+#endif  // !MS2_GMS2
 
         self->Shapes = *SF_HEAP_NEW(pHeap) PackedShape(pHeap);
 

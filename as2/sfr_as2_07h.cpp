@@ -12,6 +12,10 @@
 
 #include "../include/gfx/as2/as2_action.h"
 #include "../include/gfx/as2/as2_avmcharacter.h"
+
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#endif  // MS2_GMS2
 #include "../include/gfx/as2/as2_avmsprite.h"
 #include "../include/gfx/as2/as2_builtinobjects.h"
 #include "../include/gfx/as2/as2_matrixobject.h"
@@ -70,9 +74,21 @@ struct IMEStyleData : public NewOverrideBase<0x145>
 // Value::ToFunction without a function name to resolve (no environment).
 SF_FORCEINLINE FunctionRef FunctionOf(const Value& v)
 {
+#ifndef MS2_GMS2
     if (v.GetType() == Value::FUNCTION)
         return v.V.FunctionValue;
     return FunctionRef();
+#else   // MS2_GMS2
+    switch (v.GetType())
+    {
+    case Value::FUNCTIONNAME:           // no environment, so a name stays unresolved
+        return FunctionRef();
+    case Value::FUNCTION:
+        return FunctionRef(v.V.FunctionValue, FunctionRefCopyTag());
+    default:;
+    }
+    return FunctionRef();
+#endif  // !MS2_GMS2
 }
 
 // Value::ToCharacter as the exe has it inline.
@@ -206,6 +222,14 @@ void BitmapData::SetImage(Environment* penv, ImageResource* pimg, MovieDef* pmov
 // Makes the clip _level<level>: its render node goes in among the levels' nodes in level order, and it takes
 // the level name.
 // MS2-FUNCTIONAL: stack layout (the exe reuses the level slot for the name string, so its frame is 0x10 smaller); same behavior
+
+#ifdef MS2_GMS2
+static inline void FormatLevelName(char (&nameBuff)[64], int number)
+{
+    Format(StringDataPtr(nameBuff, sizeof(nameBuff)), "_level{0}", number);
+}
+
+#endif  // MS2_GMS2
 // @0x142981bf0
 void AvmSprite::SetLevel(int level)
 {
@@ -223,7 +247,11 @@ void AvmSprite::SetLevel(int level)
     Level = lvl;
 
     char nameBuff[64] = "";
+#ifndef MS2_GMS2
     Format(StringDataPtr(nameBuff, sizeof(nameBuff)), "_level{0}", level);
+#else   // MS2_GMS2
+    FormatLevelName(nameBuff, lvl);
+#endif  // !MS2_GMS2
     GetSprite()->SetName(Env.CreateString(nameBuff));
 }
 

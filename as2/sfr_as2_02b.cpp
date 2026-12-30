@@ -6,6 +6,10 @@
 // MS2-RANGE: 0x14290b4c0-0x14290b91e .text$mn
 
 #define MS2_AS2_TEXTSNAPSHOT_CTOR_INLINE // MovieClip.getTextSnapshot inlines the TextSnapshotObject ctor
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA
+#endif  // MS2_GMS2
 #include "../include/gfx/as2/as2_action.h"
 #include "../include/gfx/as2/as2_arrayobject.h"
 #include "../include/gfx/as2/as2_avmcharacter.h"

@@ -321,11 +321,19 @@ public:
         encoder.WriteChar(Tag_MoveTo);
         encoder.WriteFloat(x);
         encoder.WriteFloat(y);
+#ifndef MS2_GMS2
         StartX = x;
         StartY = y;
         LastX  = x;
         LastY  = y;
         Status = Status_MoveTo;
+#else   // MS2_GMS2
+        Status = Status_MoveTo;
+        StartX = x;
+        StartY = y;
+        LastX  = x;
+        LastY  = y;
+#endif  // !MS2_GMS2
     }
     // MoveTo as the exe inlines it in ShapeDataFloatMP::RectanglePath (DrawableImage::Draw 0x1425eb8c0): the SDK body,
     // Status stored before the points; cl 19.16 keeps MoveTo itself out of line there

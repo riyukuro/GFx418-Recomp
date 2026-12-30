@@ -4,6 +4,10 @@
 // MS2-UNIT: sfr_as3_07
 // MS2-FLAGS: scaleform
 // MS2-RANGE: 0x142447390-0x142458c10 .text$mn
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA // String::GetData in the SDK union form (register allocation)
+#endif  // MS2_GMS2
 #include "ms2/scaleform/include/gfx/as3/obj/as3_obj_natives.h"
 
 // THUNKS-BEGIN (work/sfr5/gen_thunks.py)
@@ -1184,12 +1188,35 @@ namespace Instances { namespace fl_display
                     Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
                     set->AddFilter(copy);
                 }
+#ifndef MS2_GMS2
                 else if (!strcmp(pname, "BevelFilter") || !strcmp(pname, "DropShadowFilter") ||
                          !strcmp(pname, "BlurFilter") || !strcmp(pname, "ColorMatrixFilter"))
                 {
                     Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
                     FUN_142440dd0(set, copy);
                 }
+#else   // MS2_GMS2
+                else if (!strcmp(pname, "BevelFilter"))
+                {
+                    Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
+                    set->AddFilter(copy);
+                }
+                else if (!strcmp(pname, "DropShadowFilter"))
+                {
+                    Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
+                    set->AddFilter(copy);
+                }
+                else if (!strcmp(pname, "BlurFilter"))
+                {
+                    Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
+                    set->AddFilter(copy);
+                }
+                else if (!strcmp(pname, "ColorMatrixFilter"))
+                {
+                    Ptr<Render::Filter> copy = *static_cast<Instances::fl_filters::BitmapFilter*>(v.GetObject())->GetFilterData()->Clone(GetVM().GetMemoryHeap());
+                    set->AddFilter(copy);
+                }
+#endif  // !MS2_GMS2
             }
         }
         pDispObj->SetFilters(set);
@@ -1219,7 +1246,17 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifdef MS2_GMS2
+    // The whole pixels a Rectangle covers.
+    static SF_FORCEINLINE void BitmapRect(Render::Rect<SInt32>& to, const Instances::fl_geom::Rectangle& rect)
+    {
+        to.SetRect((SInt32)rect.x, (SInt32)rect.y, (SInt32)(rect.x + rect.width), (SInt32)(rect.y + rect.height));
+    }
+#endif  // MS2_GMS2
+
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The area a filter would cover when applied to sourceRect, as a new Rectangle in whole pixels.
     // MS2-FUNCTIONAL: frame 0x10 smaller (the exe saves rdi inside its own frame instead of the home area); same code otherwise
     // @0x14244c590
@@ -1243,8 +1280,14 @@ namespace Instances { namespace fl_display
         else
         {
             RectF bounds(0);
+#ifndef MS2_GMS2
             RectF src((float)(SInt32)sourceRect->x, (float)(SInt32)sourceRect->y,
                       (float)(SInt32)(sourceRect->x + sourceRect->width), (float)(SInt32)(sourceRect->y + sourceRect->height));
+#else   // MS2_GMS2
+            Render::Rect<SInt32> r;
+            BitmapRect(r, *sourceRect);
+            RectF src((float)r.x1, (float)r.y1, (float)r.x2, (float)r.y2);
+#endif  // !MS2_GMS2
             RectF twips(Render::PixelsToTwips(src.x1), Render::PixelsToTwips(src.y1), Render::PixelsToTwips(src.x2), Render::PixelsToTwips(src.y2));
             Render::DrawableImage::CalcFilterRect(&bounds, Render::Rect<SInt32>((SInt32)twips.x1, (SInt32)twips.y1, (SInt32)twips.x2, (SInt32)twips.y2),
                                                   filter->GetFilterData());
@@ -1257,7 +1300,9 @@ namespace Instances { namespace fl_display
             asvm.ConstructInstance(result, asvm.RectangleClass, 4, args);
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244c8f0
     SPtr<Instances::fl_geom::Rectangle> DisplayObject::getBounds(Instances::fl_display::DisplayObject* a0)
@@ -1267,7 +1312,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The bounds in the target's space (or our own without one) as a new Rectangle in pixels. Like Flash, the
     // local box is taken first and only then mapped through (our world matrix, then the target's inverse).
     // @0x14244c910
@@ -1294,7 +1341,9 @@ namespace Instances { namespace fl_display
         static_cast<ASVM&>(GetVM()).RectangleClass->Construct(r, 4, args, true);
         result = static_cast<Instances::fl_geom::Rectangle*>(r.GetObject());
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244cc80
     SPtr<Instances::fl_display::DisplayObject> DisplayObjectContainer::getChildAt(SInt32 a0)
@@ -1344,7 +1393,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The bounds without strokes in the target's space (or our own without one) as a new Rectangle in pixels. Like Flash, the
     // local box is taken first and only then mapped through (our world matrix, then the target's inverse).
     // @0x14244d760
@@ -1371,7 +1422,9 @@ namespace Instances { namespace fl_display
         static_cast<ASVM&>(GetVM()).RectangleClass->Construct(r, 4, args, true);
         result = static_cast<Instances::fl_geom::Rectangle*>(r.GetObject());
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244dad0
     SPtr<Instances::fl_vec::Vector_uint> BitmapData::getVector(Instances::fl_geom::Rectangle* a0)
@@ -1389,7 +1442,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // A new Vector3D (pixels) through the movie VM's Vector3D class.
     // MS2-FUNCTIONAL: stack slot order differs (exe puts the result Value below the returned Point3F temp); same
     // code otherwise
@@ -1403,7 +1458,9 @@ namespace Instances { namespace fl_display
         static_cast<ASVM&>(GetVM()).Vector3DClass->Construct(r, 3, args, true);
         result = static_cast<Instances::fl_geom::Vector3D*>(r.GetObject());
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244df20
     SPtr<Instances::fl_geom::Point> DisplayObject::globalToLocal(Instances::fl_geom::Point* a0)
@@ -1573,7 +1630,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The bitmap's rect (0, 0, width, height) as a new Rectangle; the size is read unsigned.
     // @0x142451c10
     SF_NOINLINE void BitmapData::rectGet(SPtr<Instances::fl_geom::Rectangle>& result)
@@ -1592,7 +1651,9 @@ namespace Instances { namespace fl_display
         ASVM& asvm = static_cast<ASVM&>(GetVM());
         asvm.ConstructInstance(result, asvm.RectangleClass, 4, args);
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142451ed0
     SPtr<Instances::fl_display::DisplayObject> DisplayObjectContainer::removeChildAt(SInt32 a0)
@@ -1610,7 +1671,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // A new Rectangle (pixels) through the movie VM's Rectangle class, or null without a grid.
     // MS2-FUNCTIONAL: the grid temp sits in a different stack slot (exe: above the result Value); same code otherwise
     // @0x142452290
@@ -1628,7 +1691,9 @@ namespace Instances { namespace fl_display
         else
             result = NULL;
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142452750
     SPtr<Instances::fl::Array> MovieClip::scenesGet()
@@ -1677,7 +1742,9 @@ namespace Instances { namespace fl_display
         return result;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // @0x142452a80
     SF_NOINLINE void DisplayObject::scrollRectGet(SPtr<Instances::fl_geom::Rectangle>& result)
     {
@@ -1696,7 +1763,9 @@ namespace Instances { namespace fl_display
         else
             result = NULL;
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142453470
     SPtr<Instances::fl_display::Stage> DisplayObject::stageGet()
@@ -2310,9 +2379,12 @@ namespace Instances { namespace fl_display
         result = *reinterpret_cast<const ASString*>(reinterpret_cast<UByte*>(pDispObj.GetPtr()) + 0x120);
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: the exe lays out the frame and allocates registers differently; same calls, checks, matrix/cxform/clip setup and Draw calls
     // @0x142449eb0
+#ifndef MS2_GMS2
     void BitmapData::draw(const Value& result, Instances::fl::Object* source, Instances::fl_geom::Matrix* matrix,
                           Instances::fl_geom::ColorTransform* colorTransform, const ASString& blendMode,
                           Instances::fl_geom::Rectangle* clipRect, bool smoothing)
@@ -2367,9 +2439,94 @@ namespace Instances { namespace fl_display
             }
         }
     }
-#pragma strict_gs_check(pop)
+#else   // MS2_GMS2
+    // The refusals return at once, the drawing itself is not nested.
+    void BitmapData::draw(const Value& result, Instances::fl::Object* source, Instances::fl_geom::Matrix* matrix,
+                          Instances::fl_geom::ColorTransform* colorTransform, const ASString& blendMode,
+                          Instances::fl_geom::Rectangle* clipRect, bool smoothing)
+    {
+        SF_UNUSED(result);
+        if (!pImage)
+        {
+            VM& vm = GetVM();
+            vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
+            return;
+        }
+        if (!source)
+        {
+            VM& vm = GetVM();
+            vm.ThrowArgumentError(VM::Error(VM::eInvalidArgumentError, vm, "source"));
+            return;
+        }
+        Render::Matrix2F m;
+        if (matrix)
+            m.Append(matrix->GetMatrixF());
+        Render::Cxform cx;
+        if (colorTransform)
+            cx = ClassTraits::fl_geom::ColorTransform::GetCxformFromColorTransform(colorTransform);
+        Render::BlendMode mode = Classes::fl_display::BlendMode::GetBlendMode(blendMode);
+        Render::Rect<SInt32> clip(0, 0, 0, 0);
+        if (clipRect)
+            clip = Render::Rect<SInt32>((SInt32)clipRect->x, (SInt32)clipRect->y,
+                                        (SInt32)(clipRect->x + clipRect->width), (SInt32)(clipRect->y + clipRect->height));
+        Render::DrawableImage* pdest = reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr());
 
+        // A BitmapData (of this class) is drawn as an image, a display object through its render tree.
+        if (FUN_1425146d0(GetVM(), Value(source), FUN_142508460(&GetTraits()).GetClassTraits()))
+        {
+            Render::Image* psource = reinterpret_cast<Render::Image*>(static_cast<BitmapData*>(source)->pImage.GetPtr());
+            pdest->Draw(psource, m, cx, mode, clipRect ? &clip : NULL, smoothing);
+        }
+        else if (FUN_1425145d0(GetVM(), Value(source), "flash.display.DisplayObject"))
+        {
+            m.PrependScaling(0.05f, 0.05f);     // twips to pixels
+            DisplayObject* pdobj = static_cast<DisplayObject*>(source);
+            if (pdobj->pDispObj)
+            {
+                Render::TreeNode* pnode = pdobj->pDispObj->GetRenderNode();
+                FUN_142577c60(static_cast<ASVM&>(GetVM()).GetMovieImpl());
+                pdest->Draw(pnode, m, cx, mode, clipRect ? &clip : NULL);
+            }
+        }
+        else
+        {
+            VM& vm = GetVM();
+            vm.ThrowArgumentError(VM::Error(VM::eInvalidArgumentError, vm, "source"));
+        }
+    }
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
+#pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
+
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
+#ifdef MS2_GMS2
+    // the image of a bitmap that may be missing
+    static SF_INLINE Render::DrawableImage* BitmapDataImage(BitmapData* bitmap)
+    {
+        if (!bitmap)
+            return NULL;
+        return reinterpret_cast<Render::DrawableImage*>(bitmap->pImage.GetPtr());
+    }
+#endif  // MS2_GMS2
+
+
+#ifdef MS2_GMS2
+    // whether a bitmap has an alpha channel; one without an image raises the error and leaves the result
+    static SF_INLINE void BitmapDataTransparent(BitmapData* bitmap, bool& result)
+    {
+        if (!bitmap->pImage)
+        {
+            VM& vm = bitmap->GetVM();
+            vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
+            return;
+        }
+        result = BitmapDataImage(bitmap)->IsTransparent();
+    }
+
+#endif  // MS2_GMS2
     // MS2-FUNCTIONAL: exe uses an rbp frame and other registers (and keeps the source image in a cmov); same checks, filter-type switch and calls
     // @0x142447f10
     void BitmapData::applyFilter(const Value& result, Instances::fl_display::BitmapData* sourceBitmapData,
@@ -2410,9 +2567,18 @@ namespace Instances { namespace fl_display
 
         Render::Filter* pfilter = filter->GetFilterData();
         Render::DrawableImage* psource = reinterpret_cast<Render::DrawableImage*>(sourceBitmapData->pImage.GetPtr());
+#ifndef MS2_GMS2
         Render::DrawableImage* pdest = reinterpret_cast<Render::DrawableImage*>(this ? pImage.GetPtr() : NULL);
+#else   // MS2_GMS2
+        Render::DrawableImage* pdest = BitmapDataImage(this);
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
         Render::Rect<SInt32> r((SInt32)sourceRect->x, (SInt32)sourceRect->y,
                                (SInt32)(sourceRect->x + sourceRect->width), (SInt32)(sourceRect->y + sourceRect->height));
+#else   // MS2_GMS2
+        Render::Rect<SInt32> r;
+        r.SetRect((SInt32)sourceRect->x, (SInt32)sourceRect->y, (SInt32)(sourceRect->x + sourceRect->width), (SInt32)(sourceRect->y + sourceRect->height));
+#endif  // !MS2_GMS2
         Render::Point<SInt32> dp((SInt32)destPoint->x, (SInt32)destPoint->y);
         if (!pfilter)
         {
@@ -2432,14 +2598,36 @@ namespace Instances { namespace fl_display
         case Render::Filter_Glow:
         case Render::Filter_Bevel:
             if (!transparent)
+#ifndef MS2_GMS2
                 goto failed;
+#else   // MS2_GMS2
+                {
+                    VM& vm = GetVM();
+                    vm.ThrowArgumentError(VM::Error(VM::eIllegalOperationError, vm,
+                                                    "This filter operation cannot be performed with the specified input parameters."));
+                    return;
+                }
+#endif  // !MS2_GMS2
             break;
         case Render::Filter_DisplacementMap:
         {
             bool sourceTransparent;
+#ifndef MS2_GMS2
             sourceBitmapData->transparentGet(sourceTransparent);
+#else   // MS2_GMS2
+            BitmapDataTransparent(sourceBitmapData, sourceTransparent);
+#endif  // !MS2_GMS2
             if (sourceTransparent != transparent)
+#ifndef MS2_GMS2
                 goto failed;
+#else   // MS2_GMS2
+                {
+                    VM& vm = GetVM();
+                    vm.ThrowArgumentError(VM::Error(VM::eIllegalOperationError, vm,
+                                                    "This filter operation cannot be performed with the specified input parameters."));
+                    return;
+                }
+#endif  // !MS2_GMS2
             break;
         }
         default:
@@ -2449,12 +2637,16 @@ namespace Instances { namespace fl_display
         pdest->ApplyFilter(psource, r, dp, pfilter);
         return;
 
+#ifndef MS2_GMS2
     failed:
         VM& vm = GetVM();
         vm.ThrowArgumentError(VM::Error(VM::eIllegalOperationError, vm,
                                         "This filter operation cannot be performed with the specified input parameters."));
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x1424529e0
     void BitmapData::scroll(const Value& result, SInt32 x, SInt32 y)
@@ -2469,7 +2661,9 @@ namespace Instances { namespace fl_display
         FUN_1425eed00(pImage, x, y);
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: exe keeps pImage and this in registers across the cxform call (push rsi frame); ours reloads pImage after it; same checks and calls
     // @0x142448ba0
     void BitmapData::colorTransform(const Value& result, Instances::fl_geom::Rectangle* rect, Instances::fl_geom::ColorTransform* cTransform)
@@ -2492,15 +2686,26 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             Render::Cxform cxform = ClassTraits::fl_geom::ColorTransform::GetCxformFromColorTransform(cTransform);
             Render::ImageBase* pimage = this ? pImage.GetPtr() : NULL;
             Render::Rect<SInt32> r((SInt32)rect->x, (SInt32)rect->y, (SInt32)(rect->x + rect->width), (SInt32)(rect->y + rect->height));
+#else   // MS2_GMS2
+            Render::ImageBase* pimage = reinterpret_cast<Render::ImageBase*>(BitmapDataImage(this));
+            Render::Cxform cxform = ClassTraits::fl_geom::ColorTransform::GetCxformFromColorTransform(cTransform);
+            Render::Rect<SInt32> r;
+            BitmapRect(r, *rect);
+#endif  // !MS2_GMS2
             FUN_1425eb200(pimage, r, cxform);
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: exe keeps this in rdx from the entry and picks the image (this-null cmov) before the rect; same loads and calls
     // @0x14244ba30
     void BitmapData::fillRect(const Value& result, Instances::fl_geom::Rectangle* rect, UInt32 color)
@@ -2518,12 +2723,18 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             Render::ImageBase* pimage = this ? pImage.GetPtr() : NULL;
+#else   // MS2_GMS2
+            Render::ImageBase* pimage = reinterpret_cast<Render::ImageBase*>(BitmapDataImage(this));
+#endif  // !MS2_GMS2
             Render::Rect<SInt32> r((SInt32)rect->x, (SInt32)rect->y, (SInt32)(rect->x + rect->width), (SInt32)(rect->y + rect->height));
             FUN_1425ec860(pimage, r, Render::Color(color));
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244bfd0
     void BitmapData::floodFill(const Value& result, SInt32 x, SInt32 y, UInt32 color)
@@ -2552,7 +2763,9 @@ namespace Instances { namespace fl_display
     }
 
     // threshold(sourceBitmapData, sourceRect, destPoint, operation, threshold[, color, mask, copySource]).
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: stack slots of the converted arguments and the error temporaries; same code otherwise
     // @0x142453eb0
     void BitmapData::threshold(Value& result, unsigned argc, const Value* argv)
@@ -2627,7 +2840,9 @@ namespace Instances { namespace fl_display
                                  (SInt32)(sourceRect->x + sourceRect->width), (SInt32)(sourceRect->y + sourceRect->height)),
             Render::Point<SInt32>((SInt32)destPoint->x, (SInt32)destPoint->y), op, thresholdValue, color, mask, copySource);
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // perlinNoise(baseX, baseY, numOctaves, randomSeed, stitch, fractalNoise[, channelOptions, grayScale, offsets]):
     // offsets is an array of flash.geom.Point, read as x / y float pairs (at most 128 floats).
@@ -2695,7 +2910,9 @@ namespace Instances { namespace fl_display
     }
 
     // pixelDissolve(sourceBitmapData, sourceRect, destPoint, randomSeed, numPixels, fillColor).
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: slots match; the exe computes the rect after the color / point temps (named rect keeps the /GS cookie)
     // @0x142451770
     void BitmapData::pixelDissolve(SInt32& result, Instances::fl_display::BitmapData* sourceBitmapData, Instances::fl_geom::Rectangle* sourceRect,
@@ -2729,15 +2946,25 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             alignas(16) Render::Rect<SInt32> rect((SInt32)sourceRect->x, (SInt32)sourceRect->y,
                                       (SInt32)(sourceRect->x + sourceRect->width), (SInt32)(sourceRect->y + sourceRect->height));
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
             result = pimage->PixelDissolve(Render::AsDrawableImage(sourceBitmapData->pImage), rect,
                                            Render::Point<SInt32>((SInt32)destPoint->x, (SInt32)destPoint->y), randomSeed, numPixels,
                                            Render::Color(fillColor));
+#else   // MS2_GMS2
+            result = BitmapDataImage(this)->PixelDissolve(
+                BitmapDataImage(sourceBitmapData),
+                Render::Rect<SInt32>((SInt32)sourceRect->x, (SInt32)sourceRect->y, (SInt32)(sourceRect->x + sourceRect->width),
+                                     (SInt32)(sourceRect->y + sourceRect->height)),
+                Render::Point<SInt32>((SInt32)destPoint->x, (SInt32)destPoint->y), randomSeed, numPixels, Render::Color(fillColor));
+#endif  // !MS2_GMS2
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244e3c0
     SF_NOINLINE void Sprite::graphicsGet(SPtr<Instances::fl_display::Graphics>& result)
@@ -2838,7 +3065,9 @@ namespace Instances { namespace fl_display
         result = ptransform;
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // Copies the color transform, the 2D or 3D matrix, and any view / projection matrix from the transform's object.
     // @0x142454470
     void DisplayObject::transformSet(const Value& result, Instances::fl_geom::Transform* value)
@@ -2857,7 +3086,9 @@ namespace Instances { namespace fl_display
         if (value->pDispObj->GetProjectionMatrix3D(&proj))
             pDispObj->SetProjectionMatrix3D(proj);
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x1424496d0
     void MovieClip::currentFrameLabelGet(ASString& result)
@@ -3038,7 +3269,9 @@ namespace Instances { namespace fl_display
         }
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // paletteMap(sourceBitmapData, sourceRect, destPoint, redArray, greenArray, blueArray, alphaArray): the channel
     // arrays are read into 256-entry tables; a missing or null array leaves its channel unmapped.
 
@@ -3094,9 +3327,13 @@ namespace Instances { namespace fl_display
 
 
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // merge(sourceBitmapData, sourceRect, destPoint, redMultiplier, greenMultiplier, blueMultiplier, alphaMultiplier):
     // only the full seven-argument form does anything.
     // MS2-FUNCTIONAL: the exe shrink-wraps the rbp save past the argc check and lays dp/rect out in other slots
@@ -3114,7 +3351,11 @@ namespace Instances { namespace fl_display
             Instances::fl_display::BitmapData* sourceBitmapData = static_cast<Instances::fl_display::BitmapData*>(argv[0].GetObject());
             Instances::fl_geom::Point* destPoint = static_cast<Instances::fl_geom::Point*>(argv[2].GetObject());
             Instances::fl_geom::Rectangle* sourceRect = static_cast<Instances::fl_geom::Rectangle*>(argv[1].GetObject());
+#ifndef MS2_GMS2
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
             if (!sourceBitmapData)
                 return;
             Render::ImageBase* psource = sourceBitmapData->pImage;
@@ -3129,7 +3370,9 @@ namespace Instances { namespace fl_display
                           Render::Point<SInt32>((SInt32)destPoint->x, (SInt32)destPoint->y), mult[0], mult[1], mult[2], mult[3]);
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142450540
     void DisplayObject::maskSet(const Value& result, Instances::fl_display::DisplayObject* value)
@@ -3169,6 +3412,12 @@ namespace Instances { namespace fl_display
         SF_UNUSED(result);
         // no IsDragging check in this build: a new drag replaces the current one
         MovieImpl::DragState st;
+
+#ifdef MS2_GMS2
+        st.BoundLT.x = st.BoundLT.y = 0;
+        st.BoundRB.x = st.BoundRB.y = 0;
+        st.CenterDelta.x = st.CenterDelta.y = 0;
+#endif  // MS2_GMS2
         if (bounds)
         {
             st.Bound = true;
@@ -3486,7 +3735,9 @@ struct ValueAssignCopies
 
 namespace Instances { namespace fl_display
 {
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: the exe reads the rect through GetRect's returned pointer (rax); ours reads its frame slot
     // @0x142454960
     SF_NOINLINE void BitmapData::widthGet(SInt32& result)
@@ -3498,13 +3749,21 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             const Render::ImageRect& r = pImage->GetRect();
             result = r.Width();
+#else   // MS2_GMS2
+            result = pImage->GetRect().Width();
+#endif  // !MS2_GMS2
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: the exe reads the rect through GetRect's returned pointer (rax); ours reads its frame slot
     // @0x14244e480
     SF_NOINLINE void BitmapData::heightGet(SInt32& result)
@@ -3516,11 +3775,17 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             const Render::ImageRect& r = pImage->GetRect();
             result = r.Height();
+#else   // MS2_GMS2
+            result = pImage->GetRect().Height();
+#endif  // !MS2_GMS2
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142450940
     void DisplayObject::nameGet(ASString& result)
@@ -3813,7 +4078,9 @@ namespace Instances { namespace fl_display
         RectF& Get() { return *reinterpret_cast<RectF*>(Edges); }
     };
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The point (stage pixels) against the bounds or, with shapeFlag, the shapes; 3D objects map it through the
     // movie's screen-to-world state first.
     // MS2-FUNCTIONAL: SDK body; only the pt and TransformByInverse result slots (rsp+0x20/0x28) are swapped
@@ -3862,9 +4129,13 @@ namespace Instances { namespace fl_display
             }
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // @0x14244ef60
     void DisplayObject::hitTestObject(bool& result, Instances::fl_display::DisplayObject* obj)
     {
@@ -3891,7 +4162,9 @@ namespace Instances { namespace fl_display
         }
         result = world1.Intersects(world2);
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 }}
 
 namespace Instances { namespace fl_display
@@ -4194,7 +4467,19 @@ namespace Instances { namespace fl_display
         return AvmDisplayObjContainer::FromBase(p->GetAvmObjImpl()->ToAvmDispContainerBase());
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
+
+#ifdef MS2_GMS2
+    static SF_FORCEINLINE void Sfr07Push2(Instances::fl::Array* a, const Value& v) { a->SA.PushBack(v); }
+    static SF_FORCEINLINE AvmDisplayObj* Sfr07ObjectOf(GFx::DisplayObjectBase* p)
+    {
+        if (!p)
+            return NULL;
+        return static_cast<AvmDisplayObj*>(p->GetAvmObjImpl());
+    }
+#endif  // MS2_GMS2
     // The scriptable display objects under a stage point (pixels) as a new Array of their AS3 objects, each made
     // on first use.
     // MS2-FUNCTIONAL: register allocation (exe keeps this in rsi) and stack slots; the exe re-tests the inlined container / AvmDisplayObj casts for null
@@ -4211,18 +4496,32 @@ namespace Instances { namespace fl_display
         SPtr<Instances::fl::Array> arr = GetVM().MakeArray();
         for (UPInt i = 0, n = objects.GetSize(); i < n; ++i)
         {
+#ifndef MS2_GMS2
             DisplayObjectBase* pch = objects[i];
+#else   // MS2_GMS2
+            const Ptr<DisplayObjectBase>& pch = objects[i];
+#endif  // !MS2_GMS2
             if (pch->IsScriptableObject())
             {
+#ifndef MS2_GMS2
                 AvmDisplayObj* pavm = ToAvmDisplayObj(static_cast<GFx::DisplayObject*>(pch));
+#else   // MS2_GMS2
+                AvmDisplayObj* pavm = Sfr07ObjectOf(pch);
+#endif  // !MS2_GMS2
                 if (!pavm->GetAS3Obj())
                     pavm->CreateASInstance(true);
+#ifndef MS2_GMS2
                 arr->SA.PushBack(Value(pavm->GetAS3Obj()));
+#else   // MS2_GMS2
+                Sfr07Push2(arr, Value(pavm->GetAS3Obj()));
+#endif  // !MS2_GMS2
             }
         }
         result = arr;
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x142453890
     SF_NOINLINE void DisplayObjectContainer::swapChildren(const Value& result, Instances::fl_display::DisplayObject* child1,
@@ -4351,7 +4650,11 @@ namespace Instances { namespace fl_display
         GFx::DisplayObjContainer* pcont = static_cast<GFx::DisplayObjContainer*>(pDispObj.GetPtr());
         result = NULL;
         AvmDisplayObjContainer* pavm = ToAvmDispContainer(pcont);
+#ifndef MS2_GMS2
         GFx::DisplayObjectBase* pchild = pcont->GetChildAt(index);
+#else   // MS2_GMS2
+        GFx::DisplayObjectBase* pchild = static_cast<GFx::DisplayObjContainer*>(pDispObj.GetPtr())->GetChildAt(index);
+#endif  // !MS2_GMS2
         if (pchild)
         {
             GFx::DisplayObject* pdisp = static_cast<GFx::DisplayObject*>(pchild);
@@ -4360,8 +4663,12 @@ namespace Instances { namespace fl_display
         }
         else
         {
+#ifndef MS2_GMS2
             VM& vm = GetVM();
             vm.ThrowRangeError(VM::Error(VM::eParamRangeError, vm));
+#else   // MS2_GMS2
+            GetVM().ThrowRangeError(VM::Error(VM::eParamRangeError, GetVM()));
+#endif  // !MS2_GMS2
             return;
         }
         pavm->RemoveChildAt(index);
@@ -4596,7 +4903,9 @@ namespace Instances { namespace fl_display
         pVector->V.Set(Index++, Value(v), pVector->GetVM().GetClassTraitsUInt());
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The pixels of rect into a new ByteArray (4 bytes each); null for an empty rect.
     // MS2-FUNCTIONAL: frame size / register allocation (exe shrink-wraps the callee saves)
 // @0x14244d560
@@ -4606,16 +4915,30 @@ namespace Instances { namespace fl_display
         {
             VM& vm = GetVM();
             vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
+
+#ifdef MS2_GMS2
+            return;
+#endif  // MS2_GMS2
         }
-        else if (!rect)
+        else /*GMS2 */ if (!rect)
         {
             VM& vm = GetVM();
             vm.ThrowArgumentError(VM::Error(VM::eNullPointerError, vm, "rect"));
+
+#ifdef MS2_GMS2
+            return;
+#endif  // MS2_GMS2
         }
+#ifndef MS2_GMS2
         else
         {
             Render::Rect<SInt32> r((SInt32)rect->x, (SInt32)rect->y, (SInt32)(rect->x + rect->width), (SInt32)(rect->y + rect->height));
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+            Render::Rect<SInt32> r;
+            BitmapRect(r, *rect);
+#endif  // !MS2_GMS2
             if (r.Width() == 0 || r.Height() == 0)
                 return;
             if (!GetVM().ConstructBuiltinObject(result, "flash.utils.ByteArray"))
@@ -4623,10 +4946,17 @@ namespace Instances { namespace fl_display
                 result = NULL;
                 return;
             }
+#ifndef MS2_GMS2
             result->lengthSet(Value::GetUndefined(), r.Width() * r.Height() * 4);
+#else   // MS2_GMS2
+            const Render::Size<SInt32> size(r.x2 - r.x1, r.y2 - r.y1);
+            result->lengthSet(Value::GetUndefined(), size.Area() * 4);
+#endif  // !MS2_GMS2
             ByteArrayPixelProvider provider(result);
             pimage->GetPixels(provider, r);
+#ifndef MS2_GMS2
         }
+#endif  // !MS2_GMS2
     }
 
     // The pixels of rect into a new Vector.<uint>; null for an empty rect.
@@ -4638,16 +4968,30 @@ namespace Instances { namespace fl_display
         {
             VM& vm = GetVM();
             vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
+
+#ifdef MS2_GMS2
+            return;
+#endif  // MS2_GMS2
         }
-        else if (!rect)
+        else /*GMS2 */ if (!rect)
         {
             VM& vm = GetVM();
             vm.ThrowArgumentError(VM::Error(VM::eNullPointerError, vm, "rect"));
+
+#ifdef MS2_GMS2
+            return;
+#endif  // MS2_GMS2
         }
+#ifndef MS2_GMS2
         else
         {
             Render::Rect<SInt32> r((SInt32)rect->x, (SInt32)rect->y, (SInt32)(rect->x + rect->width), (SInt32)(rect->y + rect->height));
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+            Render::Rect<SInt32> r;
+            BitmapRect(r, *rect);
+#endif  // !MS2_GMS2
             if (r.Width() == 0 || r.Height() == 0)
                 return;
             if (!GetVM().ConstructBuiltinObject(result, "Vector.<uint>"))
@@ -4656,10 +5000,17 @@ namespace Instances { namespace fl_display
                 return;
             }
             // The length is set to four entries a pixel, as for the ByteArray.
+#ifndef MS2_GMS2
             result->lengthSet(Value::GetUndefined(), r.Width() * r.Height() * 4);
+#else   // MS2_GMS2
+            const Render::Size<SInt32> size(r.x2 - r.x1, r.y2 - r.y1);
+            result->lengthSet(Value::GetUndefined(), size.Area() * 4);
+#endif  // !MS2_GMS2
             VectorPixelProvider provider(result);
             pimage->GetPixels(provider, r);
+#ifndef MS2_GMS2
         }
+#endif  // !MS2_GMS2
     }
     static SF_FORCEINLINE Render::Rect<SInt32> Sfr07RectangleToRect(const Instances::fl_geom::Rectangle& rect) { return Render::Rect<SInt32>((SInt32)rect.x, (SInt32)rect.y, (SInt32)(rect.x + rect.width), (SInt32)(rect.y + rect.height)); }
     // The pixels of inputByteArray (from its position) into rect; EOFError when it runs out first.
@@ -4676,7 +5027,11 @@ namespace Instances { namespace fl_display
         ByteArrayPixelProvider provider(inputByteArray);
         {
             Render::Rect<SInt32> r = Sfr07RectangleToRect(*rect);
+#ifndef MS2_GMS2
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
             if (pimage->SetPixels(r, provider)) return; }
         if (inputByteArray->GetLength() < provider.pBytes->GetLength())
             return GetVM().ThrowError(VM::Error(VM::eEOFError, GetVM(), "EOF"));
@@ -4712,7 +5067,11 @@ namespace Instances { namespace fl_display
         VectorPixelProvider provider(inputVector);
         {
             Render::Rect<SInt32> r((SInt32)rect->x, (SInt32)rect->y, (SInt32)(rect->x + rect->width), (SInt32)(rect->y + rect->height));
+#ifndef MS2_GMS2
             Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
             if (pimage->SetPixels(r, provider))
                 return;
         }
@@ -4736,9 +5095,13 @@ namespace Instances { namespace fl_display
 
 
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The bounds of the pixels matching color under mask, as a new flash.geom.Rectangle.
     // MS2-FUNCTIONAL: register use (the exe keeps the pImage load in rax for the this-cmov)
     // @0x14244cfe0
@@ -4750,12 +5113,18 @@ namespace Instances { namespace fl_display
             vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
             return;
         }
+#ifndef MS2_GMS2
         Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+        Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
         Render::Rect<SInt32> bounds = pimage->GetColorBoundsRect(mask, color, findColor);
         Value args[4] = { Value(bounds.x1), Value(bounds.y1), Value(bounds.Width()), Value(bounds.Height()) };
         GetVM().ConstructBuiltinObject(result, "flash.geom.Rectangle", 4, args);
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // The difference of two equally sized bitmaps as a new BitmapData; -3 / -4 when the widths / heights differ.
     // @0x142448d10
@@ -4795,7 +5164,9 @@ namespace Instances { namespace fl_display
         }
     }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: the error temp sits at rsp+0x30 here, rsp+0x38 in the exe (the exe shares that slot with rect)
     // @0x142449220
     void BitmapData::copyChannel(const Value& result, Instances::fl_display::BitmapData* sourceBitmapData,
@@ -4836,9 +5207,13 @@ namespace Instances { namespace fl_display
                                 (Render::DrawableImage::ChannelBits)sourceChannel, (Render::DrawableImage::ChannelBits)destChannel);
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // MS2-FUNCTIONAL: stack slot order differs (the exe puts the alpha point lowest and the rect and Error temporaries at +0x50); same code otherwise
     // @0x142449440
     void BitmapData::copyPixels(const Value& result, Instances::fl_display::BitmapData* sourceBitmapData,
@@ -4872,7 +5247,11 @@ namespace Instances { namespace fl_display
             return;
         }
         {
+#ifndef MS2_GMS2
             Render::DrawableImage* pimage = !this ? NULL : reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr());
+#else   // MS2_GMS2
+            Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
             Render::DrawableImage* palpha = alphaBitmapData ? Render::AsDrawableImage(alphaBitmapData->pImage.GetPtr()) : NULL;
             Render::DrawableImage* psource = Render::AsDrawableImage(sourceBitmapData->pImage);
             // The alpha point is left unset without an alphaPoint; the image only reads it with an alpha source.
@@ -4887,9 +5266,13 @@ namespace Instances { namespace fl_display
                                Render::Point<SInt32>((SInt32)destPoint->x, (SInt32)destPoint->y), palpha, &ap, mergeAlpha);
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 static SF_FORCEINLINE bool Sfr07ConstructBuiltinValue(VM& vm, Value& v, const char* gname, unsigned argc, const Value* argv) { vm.Construct(gname, v, argc, argv, true); return !vm.IsException() && !v.IsNullOrUndefined(); }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // Per-channel 256-bucket histograms of the bitmap (or of hRect), returned as a Vector.<Vector.<Number>>
     // holding the red, green, blue and alpha counts.
     // MS2-FUNCTIONAL: slot order (the exe puts the result spill and the Error at rbp-0x80 and the Vector Value lowest) and result in rdi; same code otherwise
@@ -4906,12 +5289,22 @@ static SF_FORCEINLINE bool Sfr07ConstructBuiltinValue(VM& vm, Value& v, const ch
         Render::Rect<SInt32>* prect = NULL;
         if (hRect)
         {
+#ifndef MS2_GMS2
             rect = Render::Rect<SInt32>((SInt32)hRect->x, (SInt32)hRect->y,
                                         (SInt32)(hRect->x + hRect->width), (SInt32)(hRect->y + hRect->height));
+#else   // MS2_GMS2
+            Render::Rect<SInt32> r;
+            BitmapRect(r, *hRect);
+            rect = r;
+#endif  // !MS2_GMS2
             prect = &rect;
         }
         unsigned colors[4][256];
+#ifndef MS2_GMS2
         (this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL)->Histogram(prect, colors);
+#else   // MS2_GMS2
+        BitmapDataImage(this)->Histogram(prect, colors);
+#endif  // !MS2_GMS2
 
         Value count[] = {Value(UInt32(4))};
         Value vec;
@@ -4937,9 +5330,13 @@ static SF_FORCEINLINE bool Sfr07ConstructBuiltinValue(VM& vm, Value& v, const ch
                 return;
         }
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
     // The alpha hit test of this bitmap at firstPoint against a Rectangle, a Point (a 1x1 rect), the image of a
     // Bitmap or a second BitmapData at secondBitmapDataPoint.
     // MS2-FUNCTIONAL: frame layout (the exe keeps one rect slot apart from sp, with no zero init) and register allocation; same calls and checks
@@ -4954,22 +5351,40 @@ static SF_FORCEINLINE bool Sfr07ConstructBuiltinValue(VM& vm, Value& v, const ch
             vm.ThrowArgumentError(VM::Error(VM::eInvalidBitmapData, vm, "Invalid BitmapData"));
             return;
         }
+#ifndef MS2_GMS2
         Render::DrawableImage* pimage = this ? reinterpret_cast<Render::DrawableImage*>(pImage.GetPtr()) : NULL;
+#else   // MS2_GMS2
+        Render::DrawableImage* pimage = BitmapDataImage(this);
+#endif  // !MS2_GMS2
         Render::Point<SInt32> fp((SInt32)firstPoint->x, (SInt32)firstPoint->y);
 
         if (FUN_1425145d0(GetVM(), secondObject, "flash.geom.Rectangle"))
         {
             Instances::fl_geom::Rectangle* r = static_cast<Instances::fl_geom::Rectangle*>(secondObject.GetObject());
+#ifndef MS2_GMS2
             Render::Rect<SInt32> rect = Sfr07RectangleToRect(*r);
             result = pimage->HitTest(fp, rect, firstAlphaThreshold); return;
+#else   // MS2_GMS2
+            const Value::Number y = r->y, x = r->x, h = r->height, w = r->width;
+            Render::Rect<SInt32> rect;
+            rect.SetRect((SInt32)x, (SInt32)y, (SInt32)(x + w), (SInt32)(y + h));
+            result = pimage->HitTest(fp, rect, firstAlphaThreshold); return;
+#endif  // !MS2_GMS2
         }
         else if (FUN_1425145d0(GetVM(), secondObject, "flash.geom.Point"))
         {
             Instances::fl_geom::Point* pt = static_cast<Instances::fl_geom::Point*>(secondObject.GetObject());
+#ifndef MS2_GMS2
             Render::Point<SInt32> p((SInt32)pt->x, (SInt32)pt->y); Render::Rect<SInt32> rect(p.x, p.y, p.x + 1, p.y + 1);
             result = pimage->HitTest(fp, rect, firstAlphaThreshold); return;
+#else   // MS2_GMS2
+            const SInt32 y = (SInt32)pt->y, x = (SInt32)pt->x;
+            result = pimage->HitTest(fp, Render::Rect<SInt32>(x, y, x + 1, y + 1), firstAlphaThreshold); return;
+#endif  // !MS2_GMS2
         }
+#ifndef MS2_GMS2
         {
+#endif  // !MS2_GMS2
             Render::ImageBase* psecond = NULL;
             Render::Point<SInt32> sp(0, 0);
             if (FUN_1425145d0(GetVM(), secondObject, "flash.display.Bitmap"))
@@ -4999,10 +5414,14 @@ static SF_FORCEINLINE bool Sfr07ConstructBuiltinValue(VM& vm, Value& v, const ch
             }
             result = pimage->HitTest(psecond, fp, sp, firstAlphaThreshold, secondAlphaThreshold);
 
+#ifndef MS2_GMS2
         }
+#endif  // !MS2_GMS2
 
     }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
     // @0x14244d460
     void BitmapData::getPixel32(UInt32& result, SInt32 x, SInt32 y)

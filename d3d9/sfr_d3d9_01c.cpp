@@ -569,14 +569,28 @@ bool MeshCache::evictMeshesInBuffer(MeshCacheListSet::ListSlot* plist, UPInt cou
                 {
                     evictionFailed = true;
                     // the buffer is going away, so its addresses still have to be freed
+#ifndef MS2_GMS2
                     if (pitem->pVertexBuffer == pbuffer)
                     {
                         VertexBuffers.Free(pitem->VBAllocSize, pitem->pVertexBuffer, pitem->VBAllocOffset);
+#else   // MS2_GMS2
+                    MeshBuffer* pvb = pitem->pVertexBuffer;
+                    if (pvb == pbuffer)
+                    {
+                        VertexBuffers.Free(pitem->VBAllocSize, pvb, pitem->VBAllocOffset);
+#endif  // !MS2_GMS2
                         pitem->pVertexBuffer = 0;
                     }
+#ifndef MS2_GMS2
                     if (pitem->pIndexBuffer == pbuffer)
                     {
                         IndexBuffers.Free(pitem->IBAllocSize, pitem->pIndexBuffer, pitem->IBAllocOffset);
+#else   // MS2_GMS2
+                    MeshBuffer* pib = pitem->pIndexBuffer;
+                    if (pib == pbuffer)
+                    {
+                        IndexBuffers.Free(pitem->IBAllocSize, pib, pitem->IBAllocOffset);
+#endif  // !MS2_GMS2
                         pitem->pIndexBuffer = 0;
                     }
                 }

@@ -290,8 +290,23 @@ public:
     // Arithmetic in place (the script operators).
     void Add(Environment* penv, const Value& v); // exe 0x14292e180
     void Add(Environment* penv, int v2);         // exe 0x14292e460
+#ifndef MS2_GMS2
     void Sub(Environment* penv, const Value& v) { SetNumber(ToNumber(penv) - v.ToNumber(penv)); }
     void Mul(Environment* penv, const Value& v) { SetNumber(ToNumber(penv) * v.ToNumber(penv)); }
+#else   // MS2_GMS2
+    void Sub(Environment* penv, const Value& v)
+    {
+        Number a = ToNumber(penv);
+        Number b = v.ToNumber(penv);
+        SetNumber(a - b);
+    }
+    void Mul(Environment* penv, const Value& v)
+    {
+        Number a = ToNumber(penv);
+        Number b = v.ToNumber(penv);
+        SetNumber(a * b);
+    }
+#endif  // !MS2_GMS2
     // The out-of-line copy of Sub (exe 0x142990b70).
     void Sub_Call(Environment* penv, const Value& v);
     // Number division, NaN for 0 / 0 and a signed infinity for x / 0 (exe 0x142938ae0).

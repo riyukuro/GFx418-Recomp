@@ -14,6 +14,10 @@
 #include "../include/kernel/sf_std.h"
 #include "../include/render/text_core.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 // The SDK body is empty: the members (LevelRoots .. TopNode) and the inline ~ASMovieRootBase run after it. Inline
@@ -33,7 +37,7 @@ void* DeleteAs2_14292c3e0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x640);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x640);
     }
     return p;
 }

@@ -26,6 +26,7 @@ struct Unk_M2vCtx;
 // A bit-reader step of the CRI header parsers: n bits off the top of buf into dst, pulling the next big-endian
 // word into nxt when buf runs out. The caller's locals hold the state: pos (bits used of the word in buf), buf,
 // nxt and the read pointer p.
+#ifndef MS2_GMS2
 #define CRI06_GETBITS(dst, n) \
   if (pos >= 32 - (n)) { \
     pos = pos - (32 - (n)); \
@@ -45,6 +46,36 @@ struct Unk_M2vCtx;
     pos = pos + (n); \
     buf = buf << (n); \
   }
+#else   // MS2_GMS2
+// Loads the next big-endian word as the reader of the image does: byte by byte, the pointer moves with each of them.
+#define CRI06_READ32(value, p) \
+  { \
+    value = (signed char)*p++; \
+    value = value << 8 | *p++; \
+    value = value << 8 | *p++; \
+    value = value << 8 | *p++; \
+  }
+#define CRI06_GETBITS(value, n) \
+  { \
+    if (pos >= 32 - (n)) { \
+      pos -= 32 - (n); \
+      if (pos != 0) { \
+        value = (buf | nxt >> ((n) - pos)) >> (32 - (n)); \
+        buf = nxt << pos; \
+      } \
+      else { \
+        value = buf >> (32 - (n)); \
+        buf = nxt; \
+      } \
+      CRI06_READ32(nxt, p) \
+    } \
+    else { \
+      pos += (n); \
+      value = buf >> (32 - (n)); \
+      buf <<= (n); \
+    } \
+  }
+#endif  // !MS2_GMS2
 
 // A byte-stream chunk as SJ_SplitChunk (0x140069020) splits it: data pointer and a 32-bit size, 16 bytes on the stack.
 // Typed by its fields rather than as a byte array, which the exe would not guard with a /GS cookie.
@@ -154,9 +185,17 @@ extern "C" int DAT_143d4a0c0;
 extern "C" int DAT_143d4a0e0;
 extern "C" int DAT_143d4a100;
 extern "C" int DAT_143d4a130;
+#ifndef MS2_GMS2
 extern "C" int DAT_143d4a200;
+#else   // MS2_GMS2
+extern "C" short DAT_143d4a200[];
+#endif  // !MS2_GMS2
 extern "C" int DAT_143d4a204;
+#ifndef MS2_GMS2
 extern "C" int DAT_143d4a240;
+#else   // MS2_GMS2
+extern "C" short DAT_143d4a240[];
+#endif  // !MS2_GMS2
 extern "C" int DAT_143d4a248;
 extern "C" int DAT_143d4a2c0;
 extern "C" int DAT_143d4a2e0;
@@ -183,15 +222,27 @@ extern "C" unsigned char DAT_143d4a87c;
 extern "C" unsigned char DAT_143d4a87d;
 extern "C" unsigned char DAT_143d4a87e;
 extern "C" unsigned char DAT_143d4a87f;
+#ifndef MS2_GMS2
 extern "C" int DAT_143d4a880;
+#else   // MS2_GMS2
+extern "C" short DAT_143d4a880[];
+#endif  // !MS2_GMS2
 extern "C" int DAT_143d4a8a4;
 extern "C" int DAT_143d4a8c0;
 extern "C" int DAT_143d4a8e0;
+#ifndef MS2_GMS2
 extern "C" int DAT_143d4aa80;
+#else   // MS2_GMS2
+extern "C" short DAT_143d4aa80[];
+#endif  // !MS2_GMS2
 extern "C" int DAT_143d4aab0;
 extern "C" int DAT_143d4ab90;
 extern "C" int DAT_143d4abf8;
 extern "C" int DAT_143d4adf8;
+
+#ifdef MS2_GMS2
+extern "C" double DAT_143d4abb0[8][8];   // the scaled weights of the inverse DCT
+#endif  // MS2_GMS2
 extern "C" unsigned int DAT_143d74a80;    // uint32 entries (CFT_Ycc420plnToArgb8888IntInit builds it)
 extern "C" int DAT_143d74a84;
 extern "C" int DAT_143db4a84;
@@ -214,6 +265,10 @@ extern "C" unsigned char DAT_143e65821;
 extern "C" unsigned char DAT_143e66820;
 extern "C" unsigned char DAT_143e66821;
 extern "C" unsigned char DAT_143e66830;
+
+#ifdef MS2_GMS2
+extern "C" unsigned char DAT_143e65800;
+#endif  // MS2_GMS2
 extern "C" unsigned char DAT_143e66831;
 extern "C" unsigned char DAT_143e66840;
 extern "C" unsigned char DAT_143e66841;
@@ -615,7 +670,11 @@ void calcVector(longlong arg1, int arg2, int arg3, int arg4);
 void calcPatternCode(cri_any = cri_any());
 void FUN_14005b860(longlong);
 void calcMotionType(longlong);
+#ifndef MS2_GMS2
 cri_u8 parseMb(longlong arg1);
+#else   // MS2_GMS2
+int parseMb(longlong arg1);
+#endif  // !MS2_GMS2
 void M2VFRM_ParseSsc(cri_any = cri_any(), cri_any = cri_any());
 void FUN_14005e5b0(longlong, void *);
 void FUN_14005e600(longlong, cri_u4 *);
@@ -685,7 +744,11 @@ void MPVSL_Destroy(cri_any = cri_any());
 void MPVSL_DecSliceOne(longlong arg1, longlong *arg2, int *arg3);
 void * mpvsl_DuplicateObj(cri_any = cri_any(), cri_any = cri_any());
 void FUN_140065410(cri_any = cri_any(), cri_any = cri_any(), cri_any = cri_any());
+#ifndef MS2_GMS2
 cri_u8 MPVSL_DecPicture(longlong arg1, longlong *arg2);
+#else   // MS2_GMS2
+uint MPVSL_DecPicture(longlong arg1, longlong *arg2);
+#endif  // !MS2_GMS2
 void mpvsl_DecTaskOne(longlong arg1, cri_u8 arg2, int *arg3);
 void MPVUMC_Init();
 void MPVUMC_Finish();
@@ -712,10 +775,23 @@ cri_u8 FUN_140068380(cri_any = cri_any());
 void SJ_SplitChunk(__int64 *, int, __int64 *, __int64 *);  // 0x140069020
 void FUN_14006aa90(cri_any = cri_any());
 void DCT_Isse2Trans(V16 *, V16 *, int);
+#ifndef MS2_GMS2
 __int64 FUN_14006b0d0(__int64);  // C3: the definition's signature
+#else   // MS2_GMS2
+int FUN_14006b0d0(__int64);  // the definition's signature
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
 __int64 FUN_140073c80(__int64);  // C3: the definition's signature
+#else   // MS2_GMS2
+int FUN_140073c80(__int64);  // the definition's signature
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
 __int64 FUN_14007ba60(__int64);  // C3: the definition's signature
 __int64 FUN_140083350(__int64);  // C3: the definition's signature
+#else   // MS2_GMS2
+int FUN_14007ba60(__int64);  // the definition's signature
+int FUN_140083350(__int64);  // the definition's signature
+#endif  // !MS2_GMS2
 void M2VSL_DecPicture(__int64, unsigned __int64);  // C3: the definition's signature
 void M2VMC_MacroBlock(__int64);  // sfr_cri_07, 0x14008a3c0
 void M2VMC_Skipped(__int64, unsigned int);  // sfr_cri_07, 0x14008a970
@@ -1070,6 +1146,7 @@ void calcQuantMatrix(longlong arg1)
 // choice (the exe keeps pos in edi and p in rbx, ours pos in ebx and p in rdi) and a loop-alignment nop of ours.
 // @0x140054cf0
 longlong parseShc(uint *arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   cri_u1 *p;
   int pos;
@@ -1139,11 +1216,83 @@ longlong parseShc(uint *arg1, ulonglong arg2)
   pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
   return (longlong)(pos / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  int i;
+  
+  arg1[0x329] = arg1[0x329] + 1;
+  arg1[0x347] = 0;
+  arg1[0x348] = 0;
+  arg1[0x349] = 0;
+  arg1[0x325] = 1;
+  if (((arg1[0x1c2] != 0) && (arg1[0x1c2] != 0x40)) || (arg1[0x1c3] != 0)) {
+    arg1[0x343] = arg1[0x343] + 1;
+  }
+  resetQuantiserMatrix((longlong)arg1);  // the exe passes rcx through
+  p = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  pos = ((int)arg2 << 3) - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    arg1[0] = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    arg1[0] = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  CRI06_GETBITS(arg1[1], 12);
+  CRI06_GETBITS(arg1[2], 12);
+  CRI06_GETBITS(arg1[3], 4);
+  CRI06_GETBITS(arg1[4], 4);
+  CRI06_GETBITS(arg1[5], 18);
+  CRI06_GETBITS(arg1[6], 1);
+  CRI06_GETBITS(arg1[7], 10);
+  CRI06_GETBITS(arg1[8], 1);
+  CRI06_GETBITS(arg1[9], 1);
+  if (arg1[9] != 0) {
+    for (i = 0; i < 0x40; i++) {
+      CRI06_GETBITS(arg1[10 + i], 8);
+    }
+  }
+  CRI06_GETBITS(arg1[0x4a], 1);
+  if (arg1[0x4a] != 0) {
+    for (i = 0; i < 0x40; i++) {
+      CRI06_GETBITS(arg1[0x4b + i], 8);
+    }
+  }
+  calcHvSize(arg1);
+  calcQuantMatrix((longlong)arg1);  // calcHvSize keeps rcx
+  if (arg1[0x1b1] == 0) {
+    arg1[0x343] = arg1[0x343] + 1;
+  }
+  if (arg1[0x1b2] == 0) {
+    arg1[0x343] = arg1[0x343] + 1;
+  }
+  if ((arg1[3] == 0) || (arg1[3] >= 5)) {
+    arg1[0x343] = arg1[0x343] + 1;
+  }
+  if ((arg1[4] == 0) || (arg1[4] >= 9)) {
+    arg1[0x343] = arg1[0x343] + 1;
+  }
+  arg1[0x1c2] = 0x10;
+  arg1[0x1c3] = 1;
+  pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
+  return (longlong)(pos / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140055410
 longlong parseSec(longlong arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   int i_v1;
   cri_u1 *pu_v2;
@@ -1173,6 +1322,36 @@ longlong parseSec(longlong arg1, ulonglong arg2)
   i_v1 = i_v1 + -0x19 + ((int)pu_v2 - (int)arg2) * 8;
   return (longlong)(i_v1 / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  int i_v1;
+  cri_u1 *pu_v2;
+  uint u_v3;
+  uint u_v4;
+  
+  *(int *)((char *)arg1 + 0xca8) = *(int *)((char *)arg1 + 0xca8) + 1;
+  *(cri_u4 *)((char *)arg1 + 0xc94) = 1;
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 0x80)) ||
+     (*(int *)((char *)arg1 + 0x70c) != 0)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  pu_v2 = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  i_v1 = ((int)arg2 << 3) - ((int)pu_v2 << 3);
+  CRI06_READ32(u_v3, pu_v2)
+  CRI06_READ32(u_v4, pu_v2)
+  u_v3 <<= i_v1;
+  if (i_v1 != 0) {
+    *(uint *)((char *)arg1 + 0x22c) = u_v3 | u_v4 >> (0x20 - i_v1);
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x22c) = u_v3;
+  }
+  *(cri_u4 *)((char *)arg1 + 0x708) = 0;
+  *(cri_u4 *)((char *)arg1 + 0x70c) = 0;
+  i_v1 = i_v1 + -0x19 + ((int)pu_v2 - (int)arg2) * 8;
+  return (longlong)(i_v1 / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 // @0x140055510
 void appendUd(longlong arg1, void *arg2, int arg3)
@@ -1199,6 +1378,7 @@ void appendUd(longlong arg1, void *arg2, int arg3)
 // keeps pos in edi, ours in ebx).
 // @0x140055550
 longlong parseEsc(longlong arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   cri_u1 *p;
   int pos;
@@ -1423,12 +1603,239 @@ longlong parseEsc(longlong arg1, ulonglong arg2)
   *(cri_u4 *)((char *)arg1 + 0x70c) = 0;
   return (longlong)(pos / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  int i_v9;
+  uint *pu;
+  longlong l;
+
+  *(int *)((char *)arg1 + 0xcb0) = *(int *)((char *)arg1 + 0xcb0) + 1;
+  p = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  pos = ((int)arg2 << 3) - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    *(uint *)((char *)arg1 + 0x234) = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x234) = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x240), 4)
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 0x10)) ||
+     ((*(int *)((char *)arg1 + 0x70c) != 0 && (*(int *)((char *)arg1 + 0x70c) != *(int *)((char *)arg1 + 0x240)))))
+  {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  // the part of the stream must be followed by an extension that belongs to it
+  if ((*(int *)((char *)arg1 + 0xc94) != 1 && *(int *)((char *)arg1 + 0x240) == 1) ||
+      (*(int *)((char *)arg1 + 0xc94) != 1 && *(int *)((char *)arg1 + 0x240) == 2) ||
+      (*(int *)((char *)arg1 + 0xc94) != 1 && *(int *)((char *)arg1 + 0x240) == 5) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 3) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 4) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 7) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 8) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 9) ||
+      (*(int *)((char *)arg1 + 0xc94) != 3 && *(int *)((char *)arg1 + 0x240) == 10)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  switch(*(cri_u4 *)((char *)arg1 + 0x240)) {
+  case 1:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x244), 8)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x248), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x24c), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x250), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x254), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x258), 12)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x25c), 8)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x260), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x264), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x268), 5)
+    if (*(int *)((char *)arg1 + 0x24c) != 1) {
+      *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+      *(cri_u4 *)((char *)arg1 + 0x24c) = 1;
+    }
+    *(cri_u4 *)((char *)arg1 + 0x718) =
+         *(cri_u4 *)(&DAT_1431baa10 + (ulonglong)*(uint *)((char *)arg1 + 0x24c) * 4);
+    calcHvSize(arg1);
+    *(uint *)((char *)arg1 + 0x6d4) = *(int *)(arg1 + 600) << 0x12 | *(uint *)((char *)arg1 + 0x14);
+    *(uint *)((char *)arg1 + 0x6d8) = *(int *)((char *)arg1 + 0x25c) << 10 | *(uint *)((char *)arg1 + 0x1c);
+    break;
+  case 2:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x26c), 3)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x270), 1)
+    if (*(int *)((char *)arg1 + 0x270) != 0) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x274), 8)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x278), 8)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x27c), 8)
+    }
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x280), 14)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x284), 14)
+    break;
+  case 3:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x24), 1)
+    if (*(int *)((char *)arg1 + 0x24) != 0) {
+      pu = (uint *)((char *)arg1 + 0x28);
+      l = 0x40;
+      do {
+        CRI06_GETBITS(*pu, 8)
+        pu = pu + 1;
+        l = l - 1;
+      } while (l != 0);
+    }
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x128), 1)
+    if (*(int *)((char *)arg1 + 0x128) != 0) {
+      pu = (uint *)((char *)arg1 + 0x12c);
+      l = 0x40;
+      do {
+        CRI06_GETBITS(*pu, 8)
+        pu = pu + 1;
+        l = l - 1;
+      } while (l != 0);
+    }
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x358), 1)
+    if (*(int *)((char *)arg1 + 0x358) != 0) {
+      pu = (uint *)((char *)arg1 + 0x35c);
+      l = 0x40;
+      do {
+        CRI06_GETBITS(*pu, 8)
+        pu = pu + 1;
+        l = l - 1;
+      } while (l != 0);
+    }
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x45c), 1)
+    if (*(int *)((char *)arg1 + 0x45c) != 0) {
+      pu = (uint *)((char *)arg1 + 0x460);
+      l = 0x40;
+      do {
+        CRI06_GETBITS(*pu, 8)
+        pu = pu + 1;
+        l = l - 1;
+      } while (l != 0);
+    }
+    calcQuantMatrix((longlong)arg1);
+    break;
+  case 4:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x59c), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5a0), 8)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5a4), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5a8), 7)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5ac), 20)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5b0), 22)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5b4), 22)
+    break;
+  case 5:
+    *(cri_u4 *)((char *)arg1 + 0x710) = 1;
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x288), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x28c), 4)
+    if (*(int *)((char *)arg1 + 0x288) == 1) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x290), 14)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x294), 14)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x298), 5)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x29c), 5)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2a0), 5)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2a4), 5)
+    }
+    else if (*(int *)((char *)arg1 + 0x288) == 3) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2a8), 1)
+      if (*(int *)((char *)arg1 + 0x2a8) != 0) {
+        CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2ac), 1)
+      }
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2b0), 3)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2b4), 3)
+    }
+    break;
+  default:
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+    break;
+  case 7:
+    calcNumberOfFrameCentreOffsets(arg1);
+    i_v9 = 0;
+    if (0 < *(int *)((char *)arg1 + 0x238)) {
+      pu = (uint *)((char *)arg1 + 0x56c);
+      do {
+        CRI06_GETBITS(pu[-3], 16)
+        CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+        CRI06_GETBITS(*pu, 16)
+        CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+        i_v9 = i_v9 + 1;
+        pu = pu + 1;
+      } while (i_v9 < *(int *)((char *)arg1 + 0x238));
+    }
+    break;
+  case 8:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x304), 4)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x308), 4)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x30c), 4)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x310), 4)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x314), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x318), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x31c), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x320), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x324), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x328), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x32c), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x330), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x334), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x338), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x33c), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x340), 1)
+    if (*(int *)((char *)arg1 + 0x340) != 0) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x344), 1)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x348), 3)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x34c), 1)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x350), 7)
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x354), 8)
+    }
+    calcHvSize(arg1);
+    calcPictureCodingExt(arg1);
+    if (*(int *)((char *)arg1 + 0xc0c) == 0) {
+      *(cri_u4 *)((char *)arg1 + 0x1c54) = 0;
+    }
+    break;
+  case 9:
+    *(cri_u4 *)((char *)arg1 + 0x714) = 1;
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x584), 10)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x588), 15)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x58c), 15)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x590), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x594), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x598), 1)
+    break;
+  case 10:
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x578), 2)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x57c), 10)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1)
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x580), 10)
+  }
+  pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
+  *(cri_u4 *)((char *)arg1 + 0x708) = 0;
+  *(cri_u4 *)((char *)arg1 + 0x70c) = 0;
+  return (longlong)(pos / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 
 // MS2-FUNCTIONAL: written as CRI06_GETBITS steps (VS2008 build, our toolset differs). What is left is register
 // choice: the exe keeps p in r10 and arg1 in rbx, ours p in rbx and arg1 in r11.
 // @0x140057fe0
 longlong parseGsc(longlong arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   cri_u1 *p;
   int pos;
@@ -1468,11 +1875,53 @@ longlong parseGsc(longlong arg1, ulonglong arg2)
   pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
   return (longlong)(pos / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  
+  *(int *)((char *)arg1 + 0xcb4) = *(int *)((char *)arg1 + 0xcb4) + 1;
+  *(cri_u4 *)((char *)arg1 + 0xd1c) = 0;
+  *(cri_u4 *)((char *)arg1 + 0xd20) = 0;
+  *(cri_u4 *)((char *)arg1 + 0xd24) = 0;
+  *(cri_u4 *)((char *)arg1 + 0xc94) = 2;
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 8)) || (*(int *)((char *)arg1 + 0x70c) != 0)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  p = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  pos = ((int)arg2 << 3) - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    *(uint *)((char *)arg1 + 0x2b8) = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x2b8) = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2bc), 1);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2c0), 5);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2c4), 6);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x18), 1);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2c8), 6);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2cc), 6);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2d0), 1);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2d4), 1);
+  pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
+  return (longlong)(pos / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: written as CRI06_GETBITS steps (VS2008 build, our toolset differs). What is left is register
 // choice: the exe keeps arg1 in rbx and p in r10, ours arg1 in r11 and p in rbx.
 // @0x1400584e0
 longlong parsePsc(longlong arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   cri_u1 *p;
   int pos;
@@ -1534,6 +1983,69 @@ longlong parsePsc(longlong arg1, ulonglong arg2)
   pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
   return (longlong)(pos / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  uint type;
+  
+  *(int *)((char *)arg1 + 0xcb8) = *(int *)((char *)arg1 + 0xcb8) + 1;
+  *(cri_u4 *)((char *)arg1 + 0xc94) = 3;
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 4)) || (*(int *)((char *)arg1 + 0x70c) != 0)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  p = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  pos = ((int)arg2 << 3) - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    *(uint *)((char *)arg1 + 0x2d8) = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x2d8) = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2dc), 10);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2e0), 3);
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2e4), 16);
+  type = *(uint *)((char *)arg1 + 0x2e0);
+  if ((type == 0) || (type >= 4)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  if ((type == 1) || (type == 2)) {
+    *(int *)((char *)arg1 + 0xd1c) = *(int *)((char *)arg1 + 0xd1c) + 1;
+    *(cri_u4 *)((char *)arg1 + 0xd20) = 0;
+    *(uint *)((char *)arg1 + 0xd24) = *(int *)((char *)arg1 + 0xd1c) << 0x10;
+  }
+  else {
+    *(int *)((char *)arg1 + 0xd20) = *(int *)((char *)arg1 + 0xd20) + 1;
+    *(uint *)((char *)arg1 + 0xd24) = (*(int *)((char *)arg1 + 0xd1c) << 0x10) - 0x10000 | *(uint *)((char *)arg1 + 0xd20);
+  }
+  if ((type == 2) || (type == 3)) {
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2e8), 1);
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2ec), 3);
+    if (type == 3) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2f0), 1);
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2f4), 3);
+    }
+  }
+  for (;;) {
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2f8), 1);
+    if (*(int *)((char *)arg1 + 0x2f8) == 0) break;
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x2fc), 8);
+  }
+  *(int *)((char *)arg1 + 0xcbc + (ulonglong)type * 4) = *(int *)((char *)arg1 + 0xcbc + (ulonglong)type * 4) + 1;
+  *(cri_u4 *)((char *)arg1 + 0x708) = 0x10;
+  *(cri_u4 *)((char *)arg1 + 0x70c) = 8;
+  pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
+  return (longlong)(pos / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
@@ -1581,6 +2093,7 @@ void m2vhdec_AnalyUd(longlong arg1, void *arg2, int arg3)
 // What is left is register choice: the exe keeps p in rbx and pos in edi, ours the other way round.
 // @0x140058c50
 longlong parseUdsc(longlong arg1, ulonglong arg2)
+#ifndef MS2_GMS2
 {
   cri_u1 *p;
   int pos;
@@ -1635,6 +2148,61 @@ longlong parseUdsc(longlong arg1, ulonglong arg2)
   pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
   return (longlong)(pos / 8) + arg2;
 }
+#else   // MS2_GMS2
+{
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  uint code;
+  int sh;
+  int n;
+  
+  *(int *)((char *)arg1 + 0xcac) = *(int *)((char *)arg1 + 0xcac) + 1;
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 0x20)) ||
+     (*(int *)((char *)arg1 + 0x70c) != 0)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  p = (cri_u1 *)(arg2 & 0xfffffffffffffffc);
+  pos = (int)arg2 * 8 - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    *(uint *)((char *)arg1 + 0x230) = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x230) = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  n = 0;
+  sh = 0x28 - pos;
+  do {
+    code = buf >> 8;
+    if (pos > 8) {
+      code = code | nxt >> sh;
+    }
+    if (code == 1) break;
+    pos = pos + 8;
+    sh = sh - 8;
+    if (pos >= 32) {
+      pos = pos - 32;
+      sh = sh + 32;
+      buf = nxt << pos;
+      CRI06_READ32(nxt, p)
+    }
+    else {
+      buf = buf << 8;
+    }
+    n = n + 1;
+  } while (n < 0x100000);
+  m2vhdec_AnalyUd(arg1,(void *)arg2,n + 4);
+  pos = pos + ((int)p - (int)arg2) * 8 - 0x39;
+  return (longlong)(pos / 8) + arg2;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140058e00
@@ -1954,9 +2522,37 @@ void FUN_14005a1b0(const cri_u1* src, cri_u1* dst, int off, int stride, int h)
 }
 #undef CRI_MC_LDQ
 
+
+#ifdef MS2_GMS2
+// A code of a variable length table: its length in bits and the decoded value. The defining lists hold the code itself in front.
+struct cri06_vlc { byte Length; byte Value; };
+struct cri06_vlc_def { ushort Code; cri06_vlc Vlc; };
+
+// every entry of a decoder table: no code, the value for "not found"
+inline void m2vvlc_Clear(cri06_vlc* table, uint size, byte none)
+{
+  for (uint i = 0; i < size; i++) {
+    table[i].Length = 0;
+    table[i].Value = none;
+  }
+}
+
+// writes each code of the list to all entries that begin with it
+inline void m2vvlc_Fill(cri06_vlc* table, ulonglong size, const cri06_vlc_def* def, int count)
+{
+  for (int i = 0; i < count; i++, def++) {
+    cri06_vlc vlc = def->Vlc;
+    int n = (int)(size >> vlc.Length);
+    for (int j = 0; j < n; j++) {
+      table[def->Code + j] = vlc;
+    }
+  }
+}
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005a4b0
 void m2vvlc_InitMbai()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   cri_u1 *pu_v2;
@@ -1986,10 +2582,17 @@ void m2vvlc_InitMbai()
   } while (l_v3 != 0);
   return;
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_Clear((cri06_vlc*)&DAT_143ee68c0, 0x800, 0x24);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143ee68c0, 0x800, (const cri06_vlc_def*)&DAT_1431bac00, 0x23);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005a530
 void m2vvlc_InitMbType()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   cri_u1 *pu_v2;
@@ -2143,10 +2746,32 @@ void m2vvlc_InitMbType()
   } while (l_v3 != 0);
   return;
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_Clear((cri06_vlc*)&DAT_143fe8240, 4, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143fe8240, 4, (const cri06_vlc_def*)&DAT_1431bac90, 2);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e66840, 0x40, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e66840, 0x40, (const cri06_vlc_def*)&DAT_1431bac98, 7);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143f680c0, 0x40, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143f680c0, 0x40, (const cri06_vlc_def*)&DAT_1431bacb8, 0xb);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e65800, 2, 0x7f);
+  // the one bit code: the last entry of the macroblock address list
+  ((cri06_vlc*)&DAT_143e65800)[1] = ((const cri06_vlc_def*)&DAT_1431bac00)[35].Vlc;
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e64be0, 0x10, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e64be0, 0x10, (const cri06_vlc_def*)&DAT_1431bace8, 5);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143f68140, 0x80, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143f68140, 0x80, (const cri06_vlc_def*)&DAT_1431bad00, 0x10);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143f67cc0, 0x200, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143f67cc0, 0x200, (const cri06_vlc_def*)&DAT_1431bad40, 0x14);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e66830, 8, 0x7f);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e66830, 8, (const cri06_vlc_def*)&DAT_1431bad90, 3);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005a820
 void m2vvlc_InitMotion()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   cri_u1 *pu_v2;
@@ -2195,10 +2820,19 @@ void m2vvlc_InitMotion()
   } while (l_v3 != 0);
   return;
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e65820, 0x800, 0x80);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e65820, 0x800, (const cri06_vlc_def*)&DAT_1431bada0, 0x21);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e66820, 4, 0x80);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e66820, 4, (const cri06_vlc_def*)&DAT_1431bae28, 3);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005a900
 void m2vvlc_InitCbp()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   cri_u1 *pu_v2;
@@ -2228,10 +2862,17 @@ void m2vvlc_InitCbp()
   } while (l_v3 != 0);
   return;
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e65400, 0x200, 0x80);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e65400, 0x200, (const cri06_vlc_def*)&DAT_1431bae40, 0x40);
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005a980
 void m2vvlc_InitDcSiz()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   cri_u1 *pu_v2;
@@ -2281,10 +2922,63 @@ void m2vvlc_InitDcSiz()
   } while (l_v8 != 0);
   return;
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_Clear((cri06_vlc*)&DAT_143ee78c0, 0x200, 0x80);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143ee78c0, 0x200, (const cri06_vlc_def*)&DAT_1431baf40, 0xc);
+  m2vvlc_Clear((cri06_vlc*)&DAT_143e64c00, 0x400, 0x80);
+  m2vvlc_Fill((cri06_vlc*)&DAT_143e64c00, 0x400, (const cri06_vlc_def*)&DAT_1431baf70, 0xc);
+}
+#endif  // !MS2_GMS2
 
+
+#ifdef MS2_GMS2
+// A code of the run and level tables. The escape code has the level 0x81.
+struct cri06_rl { byte Length; byte Run; byte Level; byte Pad; };
+struct cri06_rl_def { int Code; cri06_rl Rl; };
+
+// every entry of a run and level table: no code
+__forceinline void m2vvlc_ClearRunLevel(cri06_rl* table, uint size)
+{
+  for (uint i = 0; i < size; i++) {
+    table[i].Length = 0;
+    table[i].Run = 0x80;
+    table[i].Level = 0x80;
+    table[i].Pad = 0;
+  }
+}
+
+// writes each code of the list to all entries that begin with it, a second time with the sign bit set and the level negated
+__forceinline void m2vvlc_FillRunLevel(cri06_rl* table, ulonglong size, const cri06_rl_def* def, int count)
+{
+  for (int i = 0; i < count; i++, def++) {
+    int code = def->Code;
+    cri06_rl rl = def->Rl;
+    int n = (int)(size >> rl.Length);
+    int j;
+    for (j = 0; j < n; j++) table[code + j] = rl;
+    if (rl.Level == 0) {
+      for (j = 0; j < n; j++) table[code + j] = rl;
+    } else if (rl.Level == 0x81) {
+      // escape: the run follows in the next six bits
+      for (uint run = 0; run < 0x40; run++) {
+        rl.Run = (byte)run;
+        int first = code | (run * n >> 6);
+        for (j = 0; j < (n >> 6); j++) table[first + j] = rl;
+      }
+    } else {
+      for (j = 0; j < n; j++) table[code + j] = rl;
+      rl.Level = -rl.Level;
+      code |= n;
+      for (j = 0; j < n; j++) table[code + j] = rl;
+    }
+  }
+}
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005aa60
 void m2vvlc_InitRunLevel()
+#ifndef MS2_GMS2
 {
   uint u_v1;
   uint u_v2;
@@ -2522,6 +3216,16 @@ joined_r0x00014005adc8:
     }
   } while( true );
 }
+#else   // MS2_GMS2
+{
+  m2vvlc_ClearRunLevel((cri06_rl*)&DAT_143ee7cc0, 0x20000);
+  m2vvlc_FillRunLevel((cri06_rl*)&DAT_143ee7cc0, 0x20000, (const cri06_rl_def*)&DAT_1431bafa0, 0x70);
+  m2vvlc_ClearRunLevel((cri06_rl*)&DAT_143e668c0, 0x20000);
+  m2vvlc_FillRunLevel((cri06_rl*)&DAT_143e668c0, 0x20000, (const cri06_rl_def*)&DAT_1431bb320, 0x71);
+  m2vvlc_ClearRunLevel((cri06_rl*)&DAT_143f68240, 0x20000);
+  m2vvlc_FillRunLevel((cri06_rl*)&DAT_143f68240, 0x20000, (const cri06_rl_def*)&DAT_1431bb6b0, 0x71);
+}
+#endif  // !MS2_GMS2
 
 // @0x14005ae00
 void M2VVLC_SetFunction(cri_any cri_p0)
@@ -2975,6 +3679,7 @@ void calcFieldMotionType(cri_any cri_p0)
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x14005b6d0
+#ifndef MS2_GMS2
 void calcVector(longlong arg1, int arg2, int arg3, int arg4)
 {
   longlong l_v1;
@@ -3030,6 +3735,54 @@ void calcVector(longlong arg1, int arg2, int arg3, int arg4)
   *(int *)(arg1 + 0xb9c + l_v2 * 4) = i_v5;
   return;
 }
+#else   // MS2_GMS2
+// One component of a motion vector: code and residual give the difference to the predicted value.
+// The result wraps into the range of the f code; field vectors of a frame picture count half vertically.
+void calcVector(longlong arg1, int r, int s, int t)
+{
+  typedef int VectorTable[2][2];
+  int code = ((VectorTable *)(arg1 + 0x60c))[r][s][t];
+  int f = 1 << (((int (*)[2])(arg1 + 0x304))[s][t] - 1);
+  int high = f * 16 - 1;
+  int range = f * 32;
+  int low = -f * 16;
+  int delta;
+  int scale = 1;
+  int pred;
+  int vec;
+
+  if (f != 1 && code != 0) {
+    if (code < 0) {
+      delta = (-1 - ((VectorTable *)(arg1 + 0x64c))[r][s][t]) - (-1 - code) * f;
+    }
+    else {
+      delta = ((VectorTable *)(arg1 + 0x64c))[r][s][t] + 1 + (code - 1) * f;
+    }
+  }
+  else {
+    delta = code;
+  }
+  if (*(int *)(arg1 + 0xb94) == 1 && t == 1 && *(int *)(arg1 + 0x318) == 3) {
+    pred = ((VectorTable *)(arg1 + 0xb9c))[r][s][t] >> 1;
+  }
+  else {
+    pred = ((VectorTable *)(arg1 + 0xb9c))[r][s][t];
+    scale = 0;
+  }
+  ((VectorTable *)(arg1 + 0xbbc))[r][s][t] = pred + delta;
+  if (((VectorTable *)(arg1 + 0xbbc))[r][s][t] < low) {
+    ((VectorTable *)(arg1 + 0xbbc))[r][s][t] += range;
+  }
+  if (((VectorTable *)(arg1 + 0xbbc))[r][s][t] > high) {
+    ((VectorTable *)(arg1 + 0xbbc))[r][s][t] -= range;
+  }
+  vec = ((VectorTable *)(arg1 + 0xbbc))[r][s][t];
+  if (scale) {
+    vec = vec * 2;
+  }
+  ((VectorTable *)(arg1 + 0xb9c))[r][s][t] = vec;
+}
+#endif  // !MS2_GMS2
 
 // @0x14005b810
 // Builds the 6-bit mask at +0x71c: all set under flag 4, else bit 5-k of +0x694 lands in bit k under flag 8.
@@ -3088,6 +3841,7 @@ void calcMotionType(longlong arg1)
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs). Shift counts are plain int and the pos >= limit refill arms come first, as in the exe; left: block placement inside the 0x5e8 motion-vector blocks and register choice.
 // @0x14005b8c0
+#ifndef MS2_GMS2
 cri_u8 parseMb(longlong arg1)
 {
   int *pi_v1;
@@ -4561,12 +5315,277 @@ LAB_14005dbf5:
   }
   return 0xffffffff;
 }
+#else   // MS2_GMS2
+#define CRI06_MB(offset) (*(int *)(arg1 + (offset)))
+// A code of the table with 1 << bits entries: the decoded value goes to dst, the reader moves on by the code's length.
+#define CRI06_GETVLC(dst, table, bits, none) \
+  { \
+    uint code = buf >> (32 - (bits)); \
+    if (pos > 32 - (bits)) { \
+      code |= nxt >> (64 - (bits) - pos); \
+    } \
+    dst = (signed char)((const cri06_vlc*)&table)[code].Value; \
+    int length = (signed char)((const cri06_vlc*)&table)[code].Length; \
+    if (dst == (none)) { \
+      CRI06_MB(0xd0c)++; \
+    } \
+    else { \
+      pos += length; \
+      if (pos >= 32) { \
+        pos -= 32; \
+        buf = nxt << pos; \
+        CRI06_READ32(nxt, p) \
+      } \
+      else { \
+        buf <<= length; \
+      } \
+    } \
+  }
+// One component of a motion vector: its code, the residual of (f_code - 1) bits, the dual prime difference.
+#define CRI06_VECTOR(code, f_code, residual, dual, r, s, t) \
+  CRI06_GETVLC(CRI06_MB(code), DAT_143e65820, 11, -0x80) \
+  size = CRI06_MB(f_code); \
+  if (size != 1 && CRI06_MB(code) != 0) { \
+    CRI06_GETBITS(CRI06_MB(residual), size - 1) \
+  } \
+  if (CRI06_MB(0xb98) == 1) { \
+    CRI06_GETVLC(CRI06_MB(dual), DAT_143e66820, 2, -0x80) \
+  } \
+  calcVector(arg1, r, s, t);
+int parseMb(longlong arg1)
+{
+  int state = CRI06_MB(0xc94);
+  CRI06_MB(0xc94) = 5;
+  ((int *)(arg1 + 0xce4))[*(uint *)(arg1 + 0x2e0)]++;
+  uint buf = *(uint *)(arg1 + 0xc7c);
+  uint nxt = *(uint *)(arg1 + 0xc80);
+  int pos = CRI06_MB(0xc78);
+  cri_u1 *p = *(cri_u1 **)(arg1 + 0xc88);
+  int previous = CRI06_MB(0x6f0);
+  int size;
+
+  // macroblock_escape: 33 more macroblocks each
+  for (;;) {
+    uint escape = buf >> 21;
+    if (pos > 21) {
+      escape |= nxt >> (53 - pos);
+    }
+    if (escape != 8) {
+      break;
+    }
+    CRI06_GETBITS(CRI06_MB(0x5e0), 11)
+    CRI06_MB(0x6f0) += 33;
+    if (CRI06_MB(0x6cc) != 0 && CRI06_MB(0x6d0) != 0 && CRI06_MB(0x6f0) >= CRI06_MB(0x6d0) * CRI06_MB(0x6cc)) {
+      CRI06_MB(0xd0c)++;
+      goto done;
+    }
+  }
+  CRI06_GETVLC(CRI06_MB(0x5e4), DAT_143ee68c0, 11, 0x24)
+  if (CRI06_MB(0x5e4) == 0x24) {
+    CRI06_MB(0xd0c)++;
+    goto done;
+  }
+  if (CRI06_MB(0x5e4) == 0x22) {
+    CRI06_MB(0xd0c)++;
+    goto done;
+  }
+  CRI06_MB(0x6f0) += CRI06_MB(0x5e4);
+  if (CRI06_MB(0x6cc) != 0 && CRI06_MB(0x6d0) != 0 && CRI06_MB(0x6f0) >= CRI06_MB(0x6d0) * CRI06_MB(0x6cc)) {
+    CRI06_MB(0xd0c)++;
+    goto done;
+  }
+  if (state != 4) {
+    if (CRI06_MB(0x6cc) != 0 && previous / CRI06_MB(0x6cc) != CRI06_MB(0x6f0) / CRI06_MB(0x6cc)) {
+      CRI06_MB(0xd0c)++;
+      goto done;
+    }
+    if ((uint)(CRI06_MB(0x6f0) - previous) > 1) {
+      resetDcDctPred(arg1);
+      if (CRI06_MB(0x2e0) == 2) {
+        resetVector(arg1);
+      }
+      M2VMC_Skipped(arg1, previous);
+      M2VCONCEAL_SkippedMb(arg1);
+    }
+  }
+  (**(cri_code **)(arg1 + 0x1be0))(arg1);
+  CRI06_MB(0x6f8) = *(uint *)(arg1 + 0x6f0) % *(uint *)(arg1 + 0x6cc);
+
+  int type;
+  // macroblock_type
+  if (CRI06_MB(0x710) == 1 && CRI06_MB(0x288) == 2) {
+    CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143e66830, 3, 0x7f)
+  }
+  else if (CRI06_MB(0x710) == 1 && CRI06_MB(0x288) == 1 && CRI06_MB(0x714) == 1) {
+    switch (*(uint *)(arg1 + 0x2e0)) {
+    case 1:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143e64be0, 4, 0x7f)
+      break;
+    case 2:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143f68140, 7, 0x7f)
+      break;
+    case 3:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143f67cc0, 9, 0x7f)
+      break;
+    }
+  }
+  else {
+    switch (*(uint *)(arg1 + 0x2e0)) {
+    case 1:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143fe8240, 2, 0x7f)
+      break;
+    case 2:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143e66840, 6, 0x7f)
+      break;
+    case 3:
+      CRI06_GETVLC(CRI06_MB(0x5e8), DAT_143f680c0, 6, 0x7f)
+      break;
+    }
+  }
+  if (CRI06_MB(0x5e8) == 0x7f) {
+    CRI06_MB(0xd0c)++;
+    goto done;
+  }
+  if (!(CRI06_MB(0x5e8) & 4)) {
+    resetDcDctPred(arg1);
+  }
+  if (CRI06_MB(0x324) == 0 && (CRI06_MB(0x5e8) & 4)) {
+    resetVector(arg1);
+  }
+  if (CRI06_MB(0x2e0) == 2 && !(CRI06_MB(0x5e8) & 0x20) && !(CRI06_MB(0x5e8) & 4)) {
+    resetVector(arg1);
+    CRI06_MB(0x5fc) = CRI06_MB(0x318) == 2;
+  }
+  type = CRI06_MB(0x5e8);
+  if (!(type & 8)) {
+    CRI06_MB(0x694) = 0;
+  }
+  if (type & 2) {
+    if (CRI06_MB(0x590) != 0) {
+      CRI06_GETBITS(CRI06_MB(0x5ec), 2)
+      CRI06_MB(0xc14) = ((const cri_u1 (*)[4])&DAT_1431bba40)[*(uint *)(arg1 + 0x590) - 1][*(uint *)(arg1 + 0x5ec)];
+    }
+    else {
+      CRI06_MB(0xc14) = 4;
+    }
+  }
+  else {
+    CRI06_MB(0xc14) = (type & 1) << 3;
+  }
+  CRI06_MB(0xb84) = (&DAT_1431bba50)[CRI06_MB(0xc14)];
+
+  // motion type and dct type
+  CRI06_MB(0x5f0) = 2;
+  CRI06_MB(0x5f4) = 1;
+  if ((type & 0x20) || (type & 0x10)) {
+    if (CRI06_MB(0x318) == 3) {
+      if (CRI06_MB(0x320) == 0) {
+        CRI06_GETBITS(CRI06_MB(0x5f0), 2)
+      }
+    }
+    else {
+      CRI06_GETBITS(CRI06_MB(0x5f4), 2)
+    }
+  }
+  calcMotionType(arg1);
+  if (CRI06_MB(0x318) == 3 && CRI06_MB(0x320) == 0 && ((CRI06_MB(0x5e8) & 4) || (CRI06_MB(0x5e8) & 8))) {
+    CRI06_GETBITS(CRI06_MB(0x5f8), 1)
+  }
+  else {
+    CRI06_MB(0x5f8) = 0;
+  }
+  type = CRI06_MB(0x5e8);
+  if (type & 0x40) {
+    CRI06_GETBITS(CRI06_MB(0x5c4), 5)
+    *(cri_u1 *)(arg1 + 0x774) = ((const cri_u1 (*)[32])&DAT_1431bba60)[*(uint *)(arg1 + 0x328)][*(uint *)(arg1 + 0x5c4)];
+  }
+
+  // forward motion vectors
+  if ((type & 0x20) || ((type & 4) && CRI06_MB(0x324) != 0)) {
+    if (CRI06_MB(0xb8c) == 1) {
+      if (CRI06_MB(0xb94) == 1 && CRI06_MB(0xb98) != 1) {
+        CRI06_GETBITS(CRI06_MB(0x5fc), 1)
+      }
+      CRI06_VECTOR(0x60c, 0x304, 0x64c, 0x68c, 0, 0, 0)
+      CRI06_VECTOR(0x610, 0x308, 0x650, 0x690, 0, 0, 1)
+      CRI06_MB(0xbac) = CRI06_MB(0xb9c);
+      CRI06_MB(0xbb0) = CRI06_MB(0xba0);
+    }
+    else {
+      CRI06_GETBITS(CRI06_MB(0x5fc), 1)
+      CRI06_VECTOR(0x60c, 0x304, 0x64c, 0x68c, 0, 0, 0)
+      CRI06_VECTOR(0x610, 0x308, 0x650, 0x690, 0, 0, 1)
+      CRI06_GETBITS(CRI06_MB(0x604), 1)
+      CRI06_VECTOR(0x61c, 0x304, 0x65c, 0x68c, 1, 0, 0)
+      CRI06_VECTOR(0x620, 0x308, 0x660, 0x690, 1, 0, 1)
+    }
+  }
+  // backward motion vectors
+  if (CRI06_MB(0x5e8) & 0x10) {
+    if (CRI06_MB(0xb8c) == 1) {
+      if (CRI06_MB(0xb94) == 1 && CRI06_MB(0xb98) != 1) {
+        CRI06_GETBITS(CRI06_MB(0x600), 1)
+      }
+      CRI06_VECTOR(0x614, 0x30c, 0x654, 0x68c, 0, 1, 0)
+      CRI06_VECTOR(0x618, 0x310, 0x658, 0x690, 0, 1, 1)
+      CRI06_MB(0xbb4) = CRI06_MB(0xba4);
+      CRI06_MB(0xbb8) = CRI06_MB(0xba8);
+    }
+    else {
+      CRI06_GETBITS(CRI06_MB(0x600), 1)
+      CRI06_VECTOR(0x614, 0x30c, 0x654, 0x68c, 0, 1, 0)
+      CRI06_VECTOR(0x618, 0x310, 0x658, 0x690, 0, 1, 1)
+      CRI06_GETBITS(CRI06_MB(0x608), 1)
+      CRI06_VECTOR(0x624, 0x30c, 0x664, 0x68c, 1, 1, 0)
+      CRI06_VECTOR(0x628, 0x310, 0x668, 0x690, 1, 1, 1)
+    }
+  }
+  type = CRI06_MB(0x5e8);
+  if ((type & 4) && CRI06_MB(0x324) != 0) {
+    CRI06_GETBITS(CRI06_MB(0x18), 1)
+  }
+  // coded_block_pattern
+  if (type & 8) {
+    CRI06_GETVLC(CRI06_MB(0x694), DAT_143e65400, 9, -0x80)
+    if (CRI06_MB(0x694) == -0x80) {
+      CRI06_MB(0xd0c)++;
+    }
+  }
+
+done:
+  if (CRI06_MB(0xd0c) == 0) {
+    calcPatternCode(arg1);
+    *(uint *)(arg1 + 0xc7c) = buf;
+    *(uint *)(arg1 + 0xc80) = nxt;
+    CRI06_MB(0xc78) = pos;
+    *(cri_u1 **)(arg1 + 0xc88) = p;
+    CRI06_MB(0xc94) = 6;
+    int result;
+    if (CRI06_MB(0x5e8) & 4) {
+      result = (**(cri_code **)(arg1 + 0x1bd0))(arg1);
+    }
+    else {
+      result = (**(cri_code **)(arg1 + 0x1bd8))(arg1);
+    }
+    if (result != 0) {
+      CRI06_MB(0xd0c)++;
+      return -1;
+    }
+    return 0;
+  }
+  return -1;
+}
+#undef CRI06_VECTOR
+#undef CRI06_GETVLC
+#undef CRI06_MB
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: written as CRI06_GETBITS steps (VS2008 build, our toolset differs). The bit offsets are shifts
 // ((addr << 3) - (p << 3)); `* 8 - * 8` folds to (addr - p) << 3. What is left: the exe reads the +0x5b8 low byte
 // as a dword then movzx, our toolset adds a loop-alignment nop, and register choice.
 // @0x14005dc70
 void M2VFRM_ParseSsc(cri_any cri_p0, cri_any cri_p1)
+#ifndef MS2_GMS2
 {
   longlong arg1 = cri_p0;
   longlong *arg2 = cri_p1;
@@ -4706,6 +5725,143 @@ void M2VFRM_ParseSsc(cri_any cri_p0, cri_any cri_p1)
   }
   return;
 }
+#else   // MS2_GMS2
+{
+  longlong arg1 = cri_p0;
+  longlong *arg2 = cri_p1;
+  int *pi_v3;
+  cri_u4 u_v6;
+  int i_v12;
+  cri_u1 *p;
+  int pos;
+  uint buf;
+  uint nxt;
+  uint rem;
+  uint peek;
+  cri06_chunk loc_18;
+  
+  *(cri_u4 *)((char *)arg1 + 0xc94) = 4;
+  pi_v3 = (int *)(arg1 + 0xcd0 + (ulonglong)*(uint *)((char *)arg1 + 0x2e0) * 4);
+  *pi_v3 = *pi_v3 + 1;
+  *(cri_u4 *)((char *)arg1 + 0xb80) = 0;
+  if (((*(int *)((char *)arg1 + 0x708) != 0) && (*(int *)((char *)arg1 + 0x708) != 1)) ||
+     (*(int *)((char *)arg1 + 0x70c) != 0)) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+    return;
+  }
+  resetDcDctPred(arg1);
+  resetVector(arg1);
+  (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,arg1 + 0xd30);
+  p = (cri_u1 *)(*(ulonglong *)((char *)arg1 + 0xd30) & 0xfffffffffffffffc);
+  pos = (*(int *)((char *)arg1 + 0xd30) << 3) - ((int)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    *(uint *)((char *)arg1 + 0x5b8) = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x5b8) = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  if (0xaf0 < *(uint *)((char *)arg1 + 0x6c8)) {
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5bc), 3);
+  }
+  if ((*(int *)((char *)arg1 + 0x710) == 1) && (*(int *)((char *)arg1 + 0x288) == 0)) {
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5c0), 7);
+  }
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5c4), 5);
+  *(cri_u1 *)((char *)arg1 + 0x774) =
+       (&DAT_1431bba60)
+       [(ulonglong)*(uint *)((char *)arg1 + 0x328) * 0x20 + (ulonglong)*(uint *)((char *)arg1 + 0x5c4)];
+  if ((int)buf < 0) {
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5c8), 1);
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5cc), 1);
+    CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5d0), 7);
+    while ((int)buf < 0) {
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5d4), 1);
+      CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5d8), 8);
+    }
+  }
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x5d4), 1);
+  *(uint *)((char *)arg1 + 0x6ec) = *(uint *)((char *)arg1 + 0x5b8);
+  *(uint *)((char *)arg1 + 0x6ec) &= 0xff;
+  if (0xaf0 < *(uint *)((char *)arg1 + 0x6c8)) {
+    *(uint *)((char *)arg1 + 0x6f4) = *(int *)((char *)arg1 + 0x5bc) * 0x80 - 1 + *(uint *)((char *)arg1 + 0x6ec);
+  }
+  else {
+    *(uint *)((char *)arg1 + 0x6f4) = *(uint *)((char *)arg1 + 0x6ec) - 1;
+  }
+  *(int *)((char *)arg1 + 0x6f0) = *(int *)((char *)arg1 + 0x6cc) * *(int *)((char *)arg1 + 0x6f4) - 1;
+  if (((*(int *)((char *)arg1 + 0x6cc) == 0) || (*(int *)((char *)arg1 + 0x6d0) == 0)) ||
+     (*(int *)((char *)arg1 + 0x6f0) < *(int *)((char *)arg1 + 0x6d0) * *(int *)((char *)arg1 + 0x6cc))) {
+    do {
+      rem = pos & 7;
+      i_v12 = (((int)((pos - rem) + 7) >> 3) - *(int *)((char *)arg1 + 0xd30)) + -8 + (int)p;
+      if (*(int *)((char *)arg1 + 0xd38) - i_v12 <= 0x800) {
+        SJ_SplitChunk((__int64 *)((char *)arg1 + 0xd30),i_v12,(__int64 *)((char *)arg1 + 0xd30),(__int64 *)&loc_18);
+        (**(cri_code **)(*arg2 + 0x40))(arg2,0,arg1 + 0xd30);
+        (**(cri_code **)(*arg2 + 0x38))(arg2,1,&loc_18);
+        (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,arg1 + 0xd30);
+        p = (cri_u1 *)(*(ulonglong *)((char *)arg1 + 0xd30) & 0xfffffffffffffffc);
+        pos = (*(int *)((char *)arg1 + 0xd30) << 3) - ((int)p << 3);
+        CRI06_READ32(buf, p)
+        CRI06_READ32(nxt, p)
+        buf <<= pos;
+        pos += rem;
+        if (pos >= 0x20) {
+          pos -= 0x20;
+          buf = nxt << pos;
+          CRI06_READ32(nxt, p)
+        }
+        else {
+          buf <<= rem;
+        }
+      }
+      *(uint *)((char *)arg1 + 0xc7c) = buf;
+      *(uint *)((char *)arg1 + 0xc80) = nxt;
+      *(int *)((char *)arg1 + 0xc78) = pos;
+      *(cri_u1 **)((char *)arg1 + 0xc88) = p;
+      i_v12 = parseMb(arg1);
+      if (i_v12 == 0) {
+        (**(cri_code **)((char *)arg1 + 0x1bc8))(arg1);
+        M2VMC_MacroBlock(arg1);
+      }
+      buf = *(uint *)((char *)arg1 + 0xc7c);
+      nxt = *(uint *)((char *)arg1 + 0xc80);
+      pos = *(int *)((char *)arg1 + 0xc78);
+      p = *(cri_u1 **)((char *)arg1 + 0xc88);
+      if ((i_v12 != 0) || (*(int *)((char *)arg1 + 0x1bc0) != 0)) break;
+      peek = buf >> 9;
+      if (9 < pos) {
+        peek = peek | nxt >> (0x29 - pos);
+      }
+    } while (peek != 0);
+    u_v6 = 0;
+    if (((*(int *)((char *)arg1 + 0x6cc) != 0) && (*(int *)((char *)arg1 + 0x6d0) != 0)) &&
+       (u_v6 = 0,
+       *(int *)((char *)arg1 + 0x6f0) != *(int *)((char *)arg1 + 0x6d0) * *(int *)((char *)arg1 + 0x6cc) + -1)) {
+      u_v6 = 1;
+    }
+    *(cri_u4 *)((char *)arg1 + 0x708) = u_v6;
+    *(cri_u4 *)((char *)arg1 + 0x70c) = 0;
+  }
+  else {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  SJ_SplitChunk((__int64 *)((char *)arg1 + 0xd30),
+                (((int)(pos + 7) >> 3) - *(int *)((char *)arg1 + 0xd30)) + -8 + (int)p,
+                (__int64 *)((char *)arg1 + 0xd30),(__int64 *)&loc_18);
+  (**(cri_code **)(*arg2 + 0x40))(arg2,0,arg1 + 0xd30);
+  (**(cri_code **)(*arg2 + 0x38))(arg2,1,&loc_18);
+  if (*(int *)((char *)arg1 + 0xb80) != 0) {
+    *(int *)((char *)arg1 + 0xd0c) = *(int *)((char *)arg1 + 0xd0c) + 1;
+  }
+  return;
+}
+#endif  // !MS2_GMS2
 
 
 // @0x14005e5b0
@@ -6723,6 +7879,7 @@ int MPVDEC_CheckVersion(cri_any cri_p0, cri_any cri_p1, cri_any cri_p2);
 
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs). The bit buffer and VLC index are 32-bit, shift counts plain int, refill arms pos >= 32 first; left: the init refills' schedule, register choice, and the closing call (the exe tail-jumps to FUN_140051d90, our cl does not once &loc_28 escapes).
 // @0x140062c10
+#ifndef MS2_GMS2
 void MPVDEC_DecDpicMb(longlong arg1, longlong *arg2)
 {
   short s_v4;
@@ -6867,6 +8024,132 @@ void MPVDEC_DecDpicMb(longlong arg1, longlong *arg2)
   FUN_140051d90(arg2);
   return;
 }
+#else   // MS2_GMS2
+// Takes n bits off the reader; the next word of the stream moves up when the current one is used.
+#define CRI06_SKIPBITS(n) \
+  { \
+    pos += (n); \
+    if (pos >= 32) { \
+      pos -= 32; \
+      word = next << pos; \
+      CRI06_READ32(next, p) \
+    } \
+    else { \
+      word <<= (n); \
+    } \
+  }
+// Opens the reader at the chunk's data: from the aligned word in front of it, skip bits further.
+#define CRI06_OPENBITS(skip) \
+  { \
+    p = (cri_u1 *)(*(ulonglong *)(arg1 + 0x1800) & ~(ulonglong)3); \
+    pos = *(int *)(arg1 + 0x1800) << 3; \
+    pos -= (int)p << 3; \
+    CRI06_READ32(word, p) \
+    CRI06_READ32(next, p) \
+    word <<= pos; \
+    CRI06_SKIPBITS(skip) \
+  }
+void MPVDEC_DecDpicMb(longlong arg1, longlong *arg2)
+{
+  cri_u1 *p;
+  int pos;
+  uint word;
+  uint next;
+  uint code;
+  int vlc;
+  int increment;
+  int last;
+  int run;
+  int endOfMb;
+  int bits;
+  int size;
+
+  (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,arg1 + 0x1800);
+  CRI06_OPENBITS(*(int *)(arg1 + 0x1810))
+  for (;;) {
+    // 23 zero bits: a start code follows
+    code = word >> 9;
+    if (pos > 9) {
+      code |= next >> (41 - pos);
+    }
+    if (code == 0) break;
+    last = *(int *)(arg1 + 0x1794);
+    for (;;) {
+      code = word >> 20;
+      if (pos > 20) {
+        code |= next >> (52 - pos);
+      }
+      if ((code & 0xffffff00) == 0) {
+        vlc = ((short *)DAT_143d74a30)[code];
+      }
+      else {
+        vlc = ((short *)DAT_143d749f0)[code >> 6];
+      }
+      CRI06_SKIPBITS(vlc & 0xf)
+      increment = (cri_u1)((uint)vlc >> 2) >> 2;
+      if (increment == 0x22) continue;    // stuffing
+      if (increment != 0x23) break;
+      *(int *)(arg1 + 0x1794) += 0x21;    // escape
+    }
+    if (increment == 0x24) break;
+    *(int *)(arg1 + 0x1794) += increment;
+    *(uint *)(arg1 + 0x17a4) = (uint)vlc >> 10;
+    if (*(int *)(arg1 + 0x1794) > *(int *)(arg1 + 0x17a0)) break;
+    run = *(int *)(arg1 + 0x1794) - last;
+    *(int *)(arg1 + 0x179c) += run;
+    while (*(int *)(arg1 + 0x179c) >= *(int *)(arg1 + 0x15a0)) {
+      *(int *)(arg1 + 0x179c) -= *(int *)(arg1 + 0x15a0);
+      *(int *)(arg1 + 0x1798) += 1;
+    }
+    if (run == -2) break;
+    *(uint *)(arg1 + 0x1280) = word;
+    *(uint *)(arg1 + 0x1284) = next;
+    *(int *)(arg1 + 0x1288) = pos;
+    *(cri_u1 **)(arg1 + 0x1290) = p;
+    (**(cri_code **)(arg1 + 0x1700))(arg1);
+    (**(cri_code **)(arg1 + 0x1710))(arg1);
+    if (*(int *)(arg1 + 0x18f0) != 0) break;
+    *(int *)(arg1 + 0x1830) -= 1;
+    if (*(int *)(arg1 + 0x1830) <= 0) {
+      *(int *)(arg1 + 0x1830) = *(int *)(arg1 + 0x1580);
+      (**(cri_code **)(arg1 + 0x1588))(*(cri_u8 *)(arg1 + 0x1590));
+    }
+    word = *(uint *)(arg1 + 0x1280);
+    pos = *(int *)(arg1 + 0x1288);
+    next = *(uint *)(arg1 + 0x1284);
+    p = *(cri_u1 **)(arg1 + 0x1290);
+    endOfMb = (int)word < 0;
+    if (pos == 31) {
+      word = next;
+      pos = 0;
+      CRI06_READ32(next, p)
+    }
+    else {
+      pos++;
+      word <<= 1;
+    }
+    if (endOfMb != 1) break;
+    bits = pos & 7;
+    size = ((pos - bits + 7) >> 3) - *(int *)(arg1 + 0x1800) + (int)p - 8;
+    if (*(int *)(arg1 + 0x1808) - size <= 0x800) {
+      cri06_chunk used;
+      SJ_SplitChunk((__int64 *)(arg1 + 0x1800),size,(__int64 *)(arg1 + 0x1800),(__int64 *)&used);
+      (**(cri_code **)(*arg2 + 0x40))(arg2,0,arg1 + 0x1800);
+      (**(cri_code **)(*arg2 + 0x38))(arg2,1,&used);
+      (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,arg1 + 0x1800);
+      CRI06_OPENBITS(bits)
+    }
+  }
+  {
+    cri06_chunk used;
+    SJ_SplitChunk((__int64 *)(arg1 + 0x1800),((pos + 7) >> 3) - *(int *)(arg1 + 0x1800) + (int)p - 8,
+                  (__int64 *)(arg1 + 0x1800),(__int64 *)&used);
+    (**(cri_code **)(*arg2 + 0x40))(arg2,0,arg1 + 0x1800);
+    (**(cri_code **)(*arg2 + 0x38))(arg2,1,&used);
+  }
+  FUN_140051d90(arg2);
+}
+#endif  // !MS2_GMS2
 
 // @0x1400630c0
 cri_u8 MPVVLC_IsVlcSizErr()
@@ -6877,6 +8160,7 @@ cri_u8 MPVVLC_IsVlcSizErr()
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x1400630d0
 void mpvvlc_InitMbaiIpic()
+#ifndef MS2_GMS2
 {
   short *p;
   short *q;
@@ -6941,9 +8225,67 @@ void mpvvlc_InitMbaiIpic()
   }
   return;
 }
+#else   // MS2_GMS2
+{
+  short *p;
+  int i;
+  int k;
+
+  p = (short *)CRI_FILL_ADDR(DAT_143d4a880);
+  for (k = 0; k < 16; k++) *p++ = 0x240;
+  for (k = 0; k < 2; k++) *p++ = 0x23b;
+  for (k = 0; k < 12; k++) *p++ = 0x240;
+  for (k = 0; k < 2; k++) *p++ = 0x22b;
+  for (k = 0; k < 16; k++) *p++ = 0x240;
+  for (i = 0x21; i >= 0x16; i--) {
+    *p++ = (short)(i << 4 | 0x440d);
+    *p++ = (short)(i << 4 | 0x40c);
+  }
+  for (i = 0x15; i >= 0x10; i--) {
+    short a = (short)(i << 4 | 0x440c);
+    for (k = 0; k < 2; k++) *p++ = a;
+    short b = (short)(i << 4 | 0x40b);
+    for (k = 0; k < 2; k++) *p++ = b;
+  }
+  for (i = 0xf; i >= 0xa; i--) {
+    short a = (short)(i << 4 | 0x440a);
+    for (k = 0; k < 8; k++) *p++ = a;
+    short b = (short)(i << 4 | 0x409);
+    for (k = 0; k < 8; k++) *p++ = b;
+  }
+  for (i = 9; i >= 8; i--) {
+    short a = (short)(i << 4 | 0x4409);
+    for (k = 0; k < 0x10; k++) *p++ = a;
+    short b = (short)(i << 4 | 0x408);
+    for (k = 0; k < 0x10; k++) *p++ = b;
+  }
+  p = (short *)CRI_FILL_ADDR(DAT_143d4a240);
+  for (k = 0; k < 4; k++) *p++ = 0x240;
+  for (i = 7; i >= 6; i--) {
+    *p++ = (short)(i << 4 | 0x4407);
+    *p++ = (short)(i << 4 | 0x406);
+  }
+  for (i = 5; i >= 4; i--) {
+    short a = (short)(i << 4 | 0x4406);
+    for (k = 0; k < 2; k++) *p++ = a;
+    short b = (short)(i << 4 | 0x405);
+    for (k = 0; k < 2; k++) *p++ = b;
+  }
+  for (i = 3; i >= 2; i--) {
+    short a = (short)(i << 4 | 0x4405);
+    for (k = 0; k < 4; k++) *p++ = a;
+    short b = (short)(i << 4 | 0x404);
+    for (k = 0; k < 4; k++) *p++ = b;
+  }
+  for (k = 0; k < 16; k++) *p++ = 0x4413;
+  for (k = 0; k < 16; k++) *p++ = 0x412;
+  return;
+}
+#endif  // !MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x1400633e0
 void mpvvlc_InitMbaiPpic()
+#ifndef MS2_GMS2
 {
   short *p;
   int i;
@@ -7014,6 +8356,58 @@ void mpvvlc_InitMbaiPpic()
   for (k = 0; k < 8; k++) *p++ = (short)0xa812;
   return;
 }
+#else   // MS2_GMS2
+{
+  short *p;
+  int i;
+  int k;
+  
+  p = (short *)CRI_FILL_ADDR(DAT_143d4aa80);
+  for (k = 0; k < 8; k++) *p++ = 0x240;
+  *p++ = 0x23b;
+  for (k = 0; k < 6; k++) *p++ = 0x240;
+  *p++ = 0x22b;
+  for (k = 0; k < 8; k++) *p++ = 0x240;
+  for (i = 0x21; i >= 0x16; i--) {
+    *p++ = (short)(i << 4 | 0xb);
+  }
+  for (i = 0x15; i >= 0x10; i--) {
+    *p++ = (short)(i << 4 | 10);
+    *p++ = (short)(i << 4 | 0xa80b);
+  }
+  for (i = 0xf; i >= 0xa; i--) {
+    *p++ = (short)(i << 4 | 8);
+    *p++ = (short)(i << 4 | 0xa00b);
+    for (k = 0; k < 2; k++) *p++ = (short)(i << 4 | 0x880a);
+    for (k = 0; k < 4; k++) *p++ = (short)(i << 4 | 0xa809);
+  }
+  for (i = 9; i >= 8; i--) {
+    for (k = 0; k < 2; k++) *p++ = (short)(i << 4 | 7);
+    for (k = 0; k < 2; k++) *p++ = (short)(i << 4 | 0xa00a);
+    for (k = 0; k < 4; k++) *p++ = (short)(i << 4 | 0x8809);
+    for (k = 0; k < 8; k++) *p++ = (short)(i << 4 | 0xa808);
+  }
+  p = (short *)CRI_FILL_ADDR(DAT_143d4a200);
+  for (k = 0; k < 2; k++) *p++ = 0x240;
+  for (i = 7; i >= 6; i--) {
+    *p++ = (short)(i << 4 | 5);
+  }
+  for (i = 5; i >= 4; i--) {
+    *p++ = (short)(i << 4 | 4);
+    *p++ = (short)(i << 4 | 0xa805);
+  }
+  for (i = 3; i >= 2; i--) {
+    *p++ = (short)(i << 4 | 3);
+    *p++ = (short)(i << 4 | 0x8805);
+    for (k = 0; k < 2; k++) *p++ = (short)(i << 4 | 0xa804);
+  }
+  for (k = 0; k < 2; k++) *p++ = 0x11;
+  for (k = 0; k < 2; k++) *p++ = (short)0xa014;
+  for (k = 0; k < 4; k++) *p++ = (short)0x8813;
+  for (k = 0; k < 8; k++) *p++ = (short)0xa812;
+  return;
+}
+#endif  // !MS2_GMS2
 // @0x140063730
 void mpvvlc_InitMbaiBpic()
 {
@@ -8010,6 +9404,7 @@ void MPVSL_Destroy(cri_any cri_p0)
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140065060
 void MPVSL_DecSliceOne(longlong arg1, longlong *arg2, int *arg3)
+#ifndef MS2_GMS2
 {
   int mbx;
   int mby;
@@ -8111,6 +9506,95 @@ void MPVSL_DecSliceOne(longlong arg1, longlong *arg2, int *arg3)
   MPVCONCEAL_GetMbaInfo(arg1,(unsigned int *)(arg3 + 3),(unsigned int *)(arg3 + 4));
   return;
 }
+#else   // MS2_GMS2
+{
+  int mbx;
+  int mby;
+  int row;
+  int pos;
+  uint hdr;
+  uint buf;
+  uint nxt;
+  cri_u1 *p;
+  struct Chunk { void *Data; int Size; } loc_48;
+  
+  arg3[3] = -1;
+  *arg3 = 0;
+  arg3[1] = 0;
+  arg3[2] = 0;
+  arg3[5] = 0;
+  arg3[4] = -1;
+  mbx = *(int *)((char *)arg1 + 0x162c);
+  mby = *(int *)((char *)arg1 + 0x1630);
+  *(cri_u4 *)((char *)arg1 + 0x18ec) = 0;
+  *(cri_u4 *)((char *)arg1 + 0x1830) = *(cri_u4 *)((char *)arg1 + 0x1580);
+  (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,arg1 + 0x1800);
+  // The slice start code (00 00 01 xx) sits in the first word; buf/nxt are the bit window after it.
+  p = (cri_u1 *)(*(ulonglong *)((char *)arg1 + 0x1800) & 0xfffffffffffffffc);
+  pos = (int)((uint)*(ulonglong *)((char *)arg1 + 0x1800) << 3);
+  pos -= (int)((uint)(ulonglong)p << 3);
+  CRI06_READ32(buf, p)
+  CRI06_READ32(nxt, p)
+  buf <<= pos;
+  if (pos != 0) {
+    hdr = buf | nxt >> (32 - pos);
+    buf = nxt << pos;
+  }
+  else {
+    hdr = buf;
+    buf = nxt;
+  }
+  CRI06_READ32(nxt, p)
+  row = (hdr & 0xff) - 1;
+  *(int *)((char *)arg1 + 0x1798) = row;
+  *(cri_u4 *)((char *)arg1 + 0x179c) = 0xffffffff;
+  *(int *)((char *)arg1 + 0x1794) = *(int *)((char *)arg1 + 0x15a0) * row - 1;
+  // quantiser_scale_code (5 bits)
+  CRI06_GETBITS(*(uint *)((char *)arg1 + 0x1748), 5)
+  MPVDEC_ResetMv((CriMpvDecoderState *)((char *)arg1 + 0x174c));
+  MPVDEC_ResetMv((CriMpvDecoderState *)((char *)arg1 + 6000));
+  MPVDEC_ResetDc((CriMpvDecoderState *)arg1);
+  // extra_bit_slice + extra_information_slice (9 bits each)
+  while ((int)buf < 0) {
+    pos += 9;
+    if (pos >= 0x20) {
+      pos -= 0x20;
+      buf = nxt << pos;
+      CRI06_READ32(nxt, p)
+    }
+    else {
+      buf <<= 9;
+    }
+    if (*(int *)((char *)arg1 + 0x1808) <= ((pos + 7) >> 3) - *(int *)((char *)arg1 + 0x1800) - 8 + (int)(ulonglong)p) {
+      return;
+    }
+  }
+  pos += 1;
+  if (pos >= 0x20) {
+    pos -= 0x20;
+    buf = nxt << pos;
+    CRI06_READ32(nxt, p)
+  }
+  else {
+    buf <<= 1;
+  }
+  *(uint *)((char *)arg1 + 0x1810) = pos & 7;
+  SJ_SplitChunk((__int64 *)((char *)arg1 + 0x1800),
+                (((pos - (pos & 7)) + 7) >> 3) - *(int *)((char *)arg1 + 0x1800) - 8 + (int)(ulonglong)p,
+                (__int64 *)((char *)arg1 + 0x1800),(__int64 *)&loc_48);
+  (**(cri_code **)(*arg2 + 0x40))(arg2,0,arg1 + 0x1800);
+  (**(cri_code **)(*arg2 + 0x38))(arg2,1,&loc_48);
+  (**(cri_code **)((char *)arg1 + 0x16f0))(arg1,arg2);
+  if (*(int *)((char *)arg1 + 0x1794) >= *(int *)((char *)arg1 + 0x17a0)) {
+    arg3[5] = 1;
+  }
+  *arg3 = *(int *)((char *)arg1 + 0x162c) - mbx;
+  arg3[1] = *(int *)((char *)arg1 + 0x1630) - mby;
+  arg3[2] = *(int *)((char *)arg1 + 0x18ec);
+  MPVCONCEAL_GetMbaInfo(arg1,(unsigned int *)(arg3 + 3),(unsigned int *)(arg3 + 4));
+  return;
+}
+#endif  // !MS2_GMS2
 
 // @0x1400653b0
 void * mpvsl_DuplicateObj(cri_any cri_p0, cri_any cri_p1)
@@ -8152,8 +9636,15 @@ void FUN_140065410(cri_any cri_p0, cri_any cri_p1, cri_any cri_p2)
   return;
 }
 
+
+#ifdef MS2_GMS2
+// What MPVSL_DecPicture keeps on its frame: the chunk read, the result of one slice, and the task of the threaded way.
+struct cri06_slres { int f0; int f4; int Count; int fc; int f10; int Last; };
+struct cri06_sltask { longlong Handle; cri_u1 **Func; int f10; cri_u4 f14; cri_u4 f18; int Done; int MbCount; int SkipCount; cri_u2 SliceCount; };
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140065450
+#ifndef MS2_GMS2
 cri_u8 MPVSL_DecPicture(longlong arg1, longlong *arg2)
 {
   uint u_v1;
@@ -8237,10 +9728,91 @@ cri_u8 MPVSL_DecPicture(longlong arg1, longlong *arg2)
   *(int *)((char *)arg1 + 0x162c) = *(int *)((char *)arg1 + 0x162c) + i_v6;
   return 0;
 }
+#else   // MS2_GMS2
+uint MPVSL_DecPicture(longlong arg1, longlong *arg2)
+{
+  cri06_chunk chunk;
+  cri06_slres res;
+  cri06_sltask task;
+  uint code;
+  uint last;
+  int n;
+  int err;
+  cri_u8 ret;
 
+  MPVCONCEAL_StartFrame(arg1);  // the exe passes rcx through
+  if (*(longlong *)((char *)arg1 + 0x18f8) != 0) {
+    MPVMULTI_SetProcessorMask(*(longlong *)((char *)arg1 + 0x18f8),*(cri_u4 *)((char *)arg1 + 0x1574));
+    task.Handle = arg1;
+    task.f10 = 1;
+    task.Func = &PTR_FUN_143a4a0d8;
+    task.f14 = *(cri_u4 *)((char *)arg1 + 0x17a0);
+    task.f18 = *(cri_u4 *)((char *)arg1 + 0x159c);
+    ret = MPVMULTI_DecPicture(*(cri_u8 *)((char *)arg1 + 0x18f8),(unsigned __int64)arg2,arg1 + 0x1638,(unsigned __int64 *)&task);
+    if (task.Done != 0) {
+      *(int *)((char *)arg1 + 0x162c) += task.MbCount;
+      *(int *)((char *)arg1 + 0x1630) += task.SkipCount;
+      *(cri_u2 *)((char *)arg1 + 0x16a8) = task.SliceCount;
+      return ret;
+    }
+  }
+  n = 0;
+  *(cri_u2 *)((char *)arg1 + 0x16a8) = 0;
+  last = 0x101;
+  while (*(int *)((char *)arg1 + 0x18f0) == 0) {
+    err = FUN_140052950(arg1,0xffffffff,(unsigned __int64)arg2);
+    if (err != 0) {
+      return FUN_14004ff50(arg1,err);
+    }
+    (**(cri_code **)(*arg2 + 0x30))(arg2,1,0x7fffffff,&chunk);
+    (**(cri_code **)(*arg2 + 0x38))(arg2,1,&chunk);
+    if (chunk.size < 4 || (FUN_140053000((unsigned char *)chunk.data) & 1) == 0) goto done;
+    code = chunk.data[3] | 0x100;
+    if (last > code) {
+      *(int *)((char *)arg1 + 0x162c) += 1;
+      goto done;
+    }
+    *(short *)((char *)arg1 + 0x16a8) += 1;
+    last = code;
+    MPVSL_DecSliceOne(arg1,arg2,(int *)&res);
+    n += res.Count;
+    if (res.Last != 0) goto done;
+  }
+  return 0;
+done:
+  if (*(int *)((char *)arg1 + 0x1794) != *(int *)((char *)arg1 + 0x17a0)) {
+    *(int *)((char *)arg1 + 0x162c) += 1;
+    *(int *)((char *)arg1 + 0x1794) = *(int *)((char *)arg1 + 0x17a0) + 1;
+    *(cri_u4 *)((char *)arg1 + 0x179c) = 0;
+    *(cri_u4 *)((char *)arg1 + 0x1798) = *(cri_u4 *)((char *)arg1 + 0x15a4);
+    (**(cri_code **)((char *)arg1 + 0x18d0))(arg1);
+  }
+  if (n != 0) {
+    *(int *)((char *)arg1 + 0x162c) += n;
+  }
+  return 0;
+}
+#endif  // !MS2_GMS2
+
+
+#ifdef MS2_GMS2
+// What the slices of one task found: errors by kind, the first and the last position, and the error of the last slice.
+struct cri06_result { int Errors; int Unknown4; int Lost; int First; int Last; int Error; };
+// The part of a decoder the slice task uses.
+struct cri06_ply {
+  char Unknown0[0x1544];
+  int Conceal;           // 0x1544
+  char Unknown1548[0x162c - 0x1548];
+  int ErrorCount;        // 0x162c
+  int ConcealCount;      // 0x1630
+  char Unknown1634[0x18f0 - 0x1634];
+  int Stop;              // 0x18f0
+};
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: transcribed from the decompile of the CRI vendor cri_code (VS2008 build, our toolset differs).
 // @0x140065660
 void mpvsl_DecTaskOne(longlong arg1, cri_u8 arg2, int *arg3)
+#ifndef MS2_GMS2
 {
   int i_v1;
   ulonglong u_v2;
@@ -8288,6 +9860,41 @@ LAB_140065742:
        (FUN_140051ec0((__int64 *)arg2,(unsigned int *)local_res8), local_res18[0] != local_res8[0])) goto LAB_140065742;
   } while( true );
 }
+#else   // MS2_GMS2
+{
+  cri06_ply* ply = (cri06_ply*)arg1;
+  cri06_result* r = (cri06_result*)arg3;
+  uint code, next;
+  cri06_result slice;
+  int errors;
+  r->Errors = 0;
+  r->Unknown4 = 0;
+  r->Lost = 0;
+  r->First = -1;
+  r->Last = -1;
+  r->Error = 0;
+  if ((FUN_140051ec0((longlong*)arg2, &code) & 1) == 0) return;
+  MPVCONCEAL_StartTask((longlong)ply);
+  do {
+    MPVSL_DecSliceOne((longlong)ply, (longlong*)arg2, (int*)&slice);
+    r->Errors += slice.Errors;
+    r->Unknown4 += slice.Unknown4;
+    r->Lost += slice.Lost;
+    errors = slice.Lost + slice.Errors;
+    if (errors != 0) {
+      ply->ErrorCount += errors;
+      if (ply->Conceal == 0) break;
+      ply->ConcealCount += errors;
+    }
+    if (slice.Error != 0 || ply->Stop != 0) break;
+    if (FUN_140052950((longlong)ply, 0xffffffff, arg2) != 0) break;
+    FUN_140051ec0((longlong*)arg2, &next);
+  } while (code == next);
+  r->First = slice.First;
+  r->Last = slice.Last;
+  r->Error = slice.Error;
+}
+#endif  // !MS2_GMS2
 
 // @0x140065770
 void MPVUMC_Init()
@@ -8324,6 +9931,7 @@ void MPVUMC_EndOfFrame()
 // @0x140065800
 void FUN_140065800()
 {
+#ifndef MS2_GMS2
   static const double c[8] = {0.3535533905932738, 0.4903926402016152, 0.46193976625564337, 0.4157348061512726,
                               0.3535533905932738, 0.2777851165098011, 0.1913417161825449, 0.09754516100806414};
   double d_v1;
@@ -8348,6 +9956,18 @@ void FUN_140065800()
     pd_v2 = pd_v3;
   } while ((longlong)pd_v3 < ((longlong)&DAT_143d4adf8));
   return;
+#else   // MS2_GMS2
+  static const double scale[8] = {0.3535533905932738, 0.4903926402016152, 0.46193976625564337, 0.4157348061512726,
+                                  0.3535533905932738, 0.2777851165098011, 0.1913417161825449, 0.09754516100806414};
+  int i;
+  int j;
+
+  for (i = 0; i < 8; i++) {
+    for (j = 0; j < 8; j++) {
+      DAT_143d4abb0[i][j] = scale[i] * scale[j];
+    }
+  }
+#endif  // !MS2_GMS2
 }
 
 // @0x140065900

@@ -89,6 +89,178 @@
 #include "ms2/scaleform/include/gfx/as3/as3_stage.h"
 #include <algorithm>
 #include <vector>
+
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
+#ifdef MS2_GMS2
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) void Value::ReleaseInternal()
+{
+    const Value::KindType kind = GetKind();
+    switch (kind)
+    {
+    case kString:
+        value.VS._1.VStr->Release();
+        break;
+    case kNamespace:
+        {
+            Instances::Namespace* ns = value.VS._1.VNs;
+            if ((UPInt)ns & 1)
+                value.VS._1.VNs = (Instances::Namespace*)((UPInt)ns - 1);
+            else if (ns)
+                ns->Release();
+        }
+        break;
+    case kClass:
+    case kFunction:
+    case kThunkFunction:
+    case kObject:
+        {
+            Object* obj = value.VS._1.VObj;
+            if ((UPInt)obj & 1)
+                value.VS._1.VObj = (Object*)((UPInt)obj - 1);
+            else if (obj)
+                obj->Release();
+        }
+        break;
+    case kThunkClosure:
+    case kVTableIndClosure:
+        {
+            Object* obj = value.VS._2.VObj;
+            if ((UPInt)obj & 1)
+                value.VS._2.VObj = (Object*)((UPInt)obj - 1);
+            else if (obj)
+                obj->Release();
+        }
+        break;
+    default:
+        break;
+    }
+}
+}}}
+#include "ms2/scaleform/include/kernel/sf_simd.h"
+
+extern "C" void (*const __identifier("??_7MovieDefRootNode@AS3@GFx@Scaleform@@6B@")[])();
+
+
+extern "C" void (*const __identifier("??_7AS3ValueObjectInterface@GFx@Scaleform@@6B@")[])();
+
+
+extern "C" void (*const __identifier("??_7UserDefinedFunction@AS3@GFx@Scaleform@@6B@")[])();      // UserDefinedFunction vftable
+
+namespace Scaleform { namespace GFx { namespace AS3 {
+typedef void (*Sfr33GcOp)(void* prcc, void* pchild, void* powner);
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+extern "C" void __identifier("??1Tracer@AS3@GFx@Scaleform@@UEAA@XZ")(void* tracer);   // Tracer::~Tracer (sfr_as3_16)
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) SF_NOINLINE void Value::Assign(const Value& other)
+{
+    if (&other != this)
+    {
+        Release();
+        SIMD::PrefetchObj(&other);
+        memcpy(this, &other, sizeof(Value));
+        AddRef();
+    }
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) const UInt32* Slots::FindSlotValues(const ASString& k) const
+{
+    return Set.Get(Ptr<ASStringNode>(k.GetNode()));
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) SPInt Slots::GetPrevSlotIndex(SPInt ind) const
+{
+    const Slots* slots = this;
+    while (static_cast<UPInt>(ind) < slots->FirstOwnSlotNum)
+        slots = slots->Parent;
+    return slots->VArray[static_cast<UPInt>(ind - static_cast<SPInt>(slots->FirstOwnSlotNum))].Prev;
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) VTable& Traits::GetVT() const
+{
+    if (!pVTable)
+    {
+        if (pParent.GetPtr())
+            pVTable = SF_HEAP_NEW(pVM->GetMemoryHeap()) VTable(*const_cast<Traits*>(this), pParent->GetVT());
+        else
+            pVTable = SF_HEAP_NEW(pVM->GetMemoryHeap()) VTable(*const_cast<Traits*>(this));
+    }
+    return *pVTable;
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) const SlotInfo& Slots::GetSlotInfo(AbsoluteIndex ind) const
+{
+    if (ind < FirstOwnSlotNum)
+        return Parent->GetSlotInfo(ind);
+    return VArray[static_cast<UInt32>(ind.Get()) - FirstOwnSlotNum].Value;
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) void VTable::SetMethodName(AbsoluteIndex ind, SlotInfo::BindingType dt, const ASString& name)
+{
+    if (ind.Get() >= static_cast<SPInt>(Names.GetSize()))
+        Names.Resize(static_cast<UInt32>(ind.Get() + 1));
+    switch (dt)
+    {
+    case SlotInfo::BT_Code:
+        Names[ind.Get()] = name;
+        break;
+    case SlotInfo::BT_Get:
+    {
+        String s = String("get ") + String(name.ToCStr(), name.GetSize());
+        ASString& d = Names[ind.Get()];
+        d.AssignNode(d.GetManager()->CreateStringNode(s.ToCStr(), s.GetSize()));
+        break;
+    }
+    case SlotInfo::BT_Set:
+    {
+        if (static_cast<UInt32>(ind.Get()) + 1 >= Names.GetSize())
+            Names.Resize(static_cast<UInt32>(ind.Get()) + 1 + 1);
+        String s = String("set ") + String(name.ToCStr(), name.GetSize());
+        ASString& d = Names[static_cast<UInt32>(ind.Get()) + 1];
+        d.AssignNode(d.GetManager()->CreateStringNode(s.ToCStr(), s.GetSize()));
+        break;
+    }
+    default:
+        break;
+    }
+}
+}}}
+namespace Scaleform { namespace GFx { namespace AS3 {
+inline __declspec(noinline) void VTable::SetMethod(AbsoluteIndex ind, const Value& m, SlotInfo::BindingType dt, const ASString& name)
+{
+    Value* vt_value = NULL;
+    switch (dt)
+    {
+    case SlotInfo::BT_Code:
+    case SlotInfo::BT_Get:
+        vt_value = &VTMethods[ind.Get()];
+        break;
+    case SlotInfo::BT_Set:
+        vt_value = &VTMethods[ind.Get() + 1];
+        break;
+    default:
+        break;
+    }
+    SetMethodName(ind, dt, name);
+    if (m.GetKind() == Value::kInt)
+        *vt_value = Value(m.AsInt(), GetTraits(), Value::kMethodInd);
+    else
+        *vt_value = m;
+}
+
+}}}
+#line 96
+#endif  // MS2_GMS2
 #undef GetObject   // windows.h
 
 SF_NOINLINE void FUN_1424dc9f0(void* self);
@@ -316,7 +488,7 @@ void* DeleteAs3_1424e3950(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::pGlobalHeap->Free(p);
         else
-            ::operator delete(p, 0x130);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x130);
     }
     return p;
 }
@@ -340,7 +512,7 @@ void* DeleteAs3_1424e4190(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::pGlobalHeap->Free(p);
         else
-            ::operator delete(p, 0x48);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x48);
     }
     return p;
 }
@@ -365,8 +537,13 @@ Scaleform::GFx::AS3::CallFrame::~CallFrame()
         // ValueStack::ReleaseReserved, which has no out-of-line copy in the exe: the frame's reservation ends, and an
         // emptied page with a predecessor goes back to the reserved list, its values moved onto the predecessor.
         Value* const first = PrevFirstStackPos;
+#ifndef MS2_GMS2
         const Scaleform::UInt16 prevReservedNum = PrevReservedNum;
         ValueStack& st = ValueStack::Of(pFile->GetVM());
+#else   // MS2_GMS2
+        ValueStack& st = ValueStack::Of(pFile->GetVM());
+        const Scaleform::UInt16 prevReservedNum = PrevReservedNum;
+#endif  // !MS2_GMS2
         --st.pCurrentPage->ReservationNum;
         st.ReservedNum = prevReservedNum;
         if (st.pCurrentPage->ReservationNum == 0 && st.pCurrentPage->pPrev)
@@ -389,10 +566,17 @@ Scaleform::GFx::AS3::CallFrame::~CallFrame()
             *pFile->GetAbcFile().MethodBodies.Info[static_cast<Scaleform::UPInt>(MBIIndex)];
         // ValueRegisterFile::ReleaseReserved (0x142521fb0), inlined
         ValueRegisterFile& rf = *static_cast<ValueRegisterFile*>(pRegisterFile);
+#ifndef MS2_GMS2
         const Scaleform::UInt16 num = static_cast<Scaleform::UInt16>(body.local_reg_count);
         for (Scaleform::UInt16 i = 0; i < num; ++i)
             rf.pRF[i].Release();
         rf.Unk00 -= num;
+#else   // MS2_GMS2
+        const Scaleform::UInt32 num = body.local_reg_count;
+        for (Scaleform::UInt16 i = 0; i < static_cast<Scaleform::UInt16>(num); ++i)
+            rf.pRF[i].Release();
+        rf.Unk00 -= static_cast<Scaleform::UInt16>(num);
+#endif  // !MS2_GMS2
         ValueRegisterFile::Page* cur = rf.pCurrentPage;
         --cur->CurrPos;
         rf.pRF -= ValueRegisterFile::GetReservations(cur)[cur->CurrPos];
@@ -639,10 +823,18 @@ template<> template<> __forceinline void Sfr16PageSetBase::Set<Sfr16Page*>(void*
 // SDBM page-pointer hash differently in the Find and the second Set (so the hoisted hash constants sit in other
 // registers), and the exe pads the epilog label.
 // @0x1424dfbf0
+#ifndef MS2_GMS2
 extern "C" void FUN_1424dfbf0(void* self)
+#else   // MS2_GMS2
+Scaleform::GFx::AS3::VMOpStackWords::~VMOpStackWords()
+#endif  // !MS2_GMS2
 {
     using Page = Sfr16ValueStackView::Page;
+#ifndef MS2_GMS2
     Sfr16ValueStackView& vs = *static_cast<Sfr16ValueStackView*>(self);
+#else   // MS2_GMS2
+    Sfr16ValueStackView& vs = *reinterpret_cast<Sfr16ValueStackView*>(W);
+#endif  // !MS2_GMS2
     Scaleform::HashSet<Page*> pages;
 
     // Take care of pReserved.
@@ -680,9 +872,51 @@ extern "C" void FUN_1424dfbf0(void* self)
         SF_FREE(*it);
 }
 
+#ifdef MS2_GMS2
+namespace Scaleform {
+using Sfr16ClassKey = GFx::AS3::TClassTraitsCache::Key;
+using Sfr16ClassNode = HashNode<Sfr16ClassKey, GFx::AS3::ClassTraits::Traits*, Sfr16ClassKey::HashFunctor>;
+using Sfr16ClassEntry = HashsetCachedNodeEntry<Sfr16ClassNode, Sfr16ClassNode::NodeHashF>;
+using Sfr16ClassSet = HashSetBase<Sfr16ClassNode, Sfr16ClassNode::NodeHashF, Sfr16ClassNode::NodeAltHashF,
+    AllocatorLH<Sfr16ClassKey, GFx::AS3::StatMV_VM_VM_Mem>, Sfr16ClassEntry>;
+// Out of line: the VM clears its class cache, then destroys the empty table.
+template<> SF_NOINLINE inline void Sfr16ClassSet::Clear()
+{
+    if (pTable)
+    {
+        for (UPInt i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr16ClassEntry* e = &E(i);
+            if (!e->IsEmpty())
+                e->Clear();
+        }
+        AllocatorLH<Sfr16ClassKey, GFx::AS3::StatMV_VM_VM_Mem>::Free(pTable);
+        pTable = 0;
+    }
+}
+
+template<> SF_NOINLINE inline Sfr16ClassSet::~HashSetBase()
+{
+    if (pTable)
+    {
+        for (UPInt i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr16ClassEntry* e = &E(i);
+            if (!e->IsEmpty())
+                e->Free();
+        }
+        AllocatorLH<Sfr16ClassKey, GFx::AS3::StatMV_VM_VM_Mem>::Free(pTable);
+        pTable = 0;
+    }
+}
+} // namespace Scaleform
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS3 {
 // The execution stacks and the GC guard are destroyed after the other members, in reverse declaration order.
+#ifndef MS2_GMS2
 VMOpStackWords::~VMOpStackWords() { FUN_1424dfbf0(W); }
+#endif  // !MS2_GMS2
 VMCallStackWords::~VMCallStackWords() { FUN_1424dc8e0(W); }
 VMDefaultFrameWords::~VMDefaultFrameWords() { reinterpret_cast<CallFrame*>(W)->~CallFrame(); }
 VMRegisterFileWords::~VMRegisterFileWords() { FUN_1424dfaf0(W); }
@@ -697,9 +931,11 @@ VM::~VM()
 {
     InDestructor = true;
     Scaleform::GFx::AS3::Sfr31ShutdownRegistered(reinterpret_cast<Scaleform::UPInt>(this));
+#ifndef MS2_GMS2
     // The exe's GlobalObjects is ArrayLH<GlobalObject*>: its data is freed without releasing the (unowned) elements.
     // as3_vm.h still declares SPtr elements (shared with the as3_17/18 lanes), so empty it here; the member dtor then only frees Data.
     reinterpret_cast<Scaleform::UPInt*>(&GlobalObjects)[1] = 0; // Size (+0x1b0)
+#endif  // !MS2_GMS2
 }
 }}} // namespace Scaleform::GFx::AS3
 
@@ -1009,6 +1245,17 @@ AbsoluteIndex Slots::Add(const ASString& k, const SlotInfo& v)
 
 // ==== objects ========================================================================================================
 
+#ifdef MS2_GMS2
+SF_INLINE Value::Value(Class* v)
+    : Flags(kClass)
+    , value(v)
+{
+    if (v)
+        v->AddRef();
+}
+
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: the exe inlines Value(Class*) and the string overload of AddDynamicSlotValuePair (one unity TU);
 // here Value(Class*) lives in sfr_as3_15.
 // @0x1424e6f90
@@ -1054,7 +1301,7 @@ void* DeleteAs3_1424e3d60(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::pGlobalHeap->Free(p);
         else
-            ::operator delete(p, 0x50);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x50);
     }
     return p;
 }
@@ -1325,7 +1572,11 @@ CheckResult AbstractEqual(bool& result, const Value& l, const Value& r)
             return true;
         }
         case Value::kBoolean:
+#ifndef MS2_GMS2
             result = (l.AsBool() && r.AsBool()) || (!l.AsBool() && !r.AsBool());
+#else   // MS2_GMS2
+            result = (!l.AsBool() && !r.AsBool()) || (l.AsBool() && r.AsBool());
+#endif  // !MS2_GMS2
             return true;
         case Value::kInt:
         case Value::kUInt:
@@ -1463,13 +1714,50 @@ CheckResult AbstractEqual(bool& result, const Value& l, const Value& r)
     return true;
 }
 
+
+#ifdef MS2_GMS2
+// The number of a value; the kinds without a direct number go through Convert2NumberInternal.
+static __forceinline CheckResult Sfr16Convert2Number(const Value& v, Value::Number& result)
+{
+    const Value::KindType kind = v.GetKind();
+    switch (kind)
+    {
+    case Value::kNumber:
+        result = v.AsNumber();
+        break;
+    case Value::kUndefined:
+        result = NumberUtil::NaN();
+        break;
+    case Value::kBoolean:
+        result = v.AsBool() ? 1.0 : NumberUtil::POSITIVE_ZERO();
+        break;
+    case Value::kInt:
+        result = static_cast<Value::Number>(v.AsInt());
+        break;
+    case Value::kUInt:
+        result = static_cast<Value::Number>(v.AsUInt());
+        break;
+    default:
+    {
+        const CheckResult ok = Sfr16ValueConvert::ToNumber(v, result, kind);
+        return ok;
+    }
+    }
+    return true;
+}
+
+#endif  // MS2_GMS2
 // The exe inlines ToNumberValueInline here (its out-of-line copy is 0x14252f6d0).
 static __forceinline CheckResult Sfr16ToNumberValueInline(Value& v)
 {
     CheckResult rc = true;
     Value::Number result;
 
+#ifndef MS2_GMS2
     if (v.Convert2NumberInline(result))
+#else   // MS2_GMS2
+    if (Sfr16Convert2Number(v, result))
+#endif  // !MS2_GMS2
         v.SetNumber(result);
     else
         rc = false;
@@ -1517,7 +1805,14 @@ CheckResult AbstractLessThan(Boolean3& result, const Value& l, const Value& r)
         return true;
     }
 
+#ifndef MS2_GMS2
     if (!Sfr16ToNumberValueInline(_1) || !Sfr16ToNumberValueInline(_2))
+#else   // MS2_GMS2
+    if (!Sfr16ToNumberValueInline(_1))
+        return false;
+
+    if (!Sfr16ToNumberValueInline(_2))
+#endif  // !MS2_GMS2
         return false;
 
     if (_1.IsNaN() || _2.IsNaN())
@@ -1559,18 +1854,45 @@ static bool IsSameNamespace(const Instances::Namespace& a, const Instances::Name
 
 // The namespace a native method is registered in: its own (the AS3 one, or interned by uri), else the package of a
 // nameless class, else public.
+#ifndef MS2_GMS2
 static __forceinline Pickable<const Instances::Namespace> GetMethodNamespace(VM& vm, const ClassInfo& ci, const ThunkInfo& func)
+#else   // MS2_GMS2
+static __forceinline Pickable<Instances::Namespace> Sfr16MakePublicNs(VM& vm, const ASString& uri)
+{
+    if (uri.IsEmpty())
+        return Pickable<Instances::Namespace>(&vm.GetPublicNamespace(), PickValue);
+    return static_cast<InstanceTraits::fl::Namespace&>(vm.GetClassTraitsNamespace().GetInstanceTraits())
+        .MakeInternedInstance(Abc::NS_Public, uri, Value::GetUndefined());
+}
+static __forceinline Pickable<Instances::Namespace> Sfr16MakePublicNs(VM& vm, const char* name)
+{
+    return Sfr16MakePublicNs(vm, vm.GetStringManager().GetStringManager()->CreateString(name));
+}
+static __forceinline Pickable<const Instances::Namespace> GetMethodNamespace(const Traits& t, const ClassInfo& ci, const ThunkInfo& func)
+#endif  // !MS2_GMS2
 {
     const char* ns_name = func.NamespaceName;
     if (ns_name && *ns_name)
     {
         if (ns_name == fl::NS_AS3 || strcmp(ns_name, fl::NS_AS3) == 0)
+#ifndef MS2_GMS2
             return Pickable<const Instances::Namespace>(&vm.GetAS3Namespace(), PickValue);
         return vm.MakeInternedNamespace(Abc::NS_Public, ns_name);
+#else   // MS2_GMS2
+            return Pickable<const Instances::Namespace>(&t.GetVM().GetAS3Namespace(), PickValue);
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
     if ((ci.Name == NULL || *ci.Name == '\0') && ci.PkgName && *ci.PkgName)
         return vm.MakeInternedNamespace(Abc::NS_Public, ci.PkgName);
     return Pickable<const Instances::Namespace>(&vm.GetPublicNamespace(), PickValue);
+#else   // MS2_GMS2
+    else if ((ci.Name == NULL || *ci.Name == '\0') && ci.PkgName && *ci.PkgName)
+        ns_name = ci.PkgName;
+    else
+        return Pickable<const Instances::Namespace>(&t.GetVM().GetPublicNamespace(), PickValue);
+    return Sfr16MakePublicNs(t.GetVM(), ns_name);
+#endif  // !MS2_GMS2
 }
 
 // @0x1424e5500
@@ -1645,10 +1967,18 @@ static __forceinline void Sfr16SetMethod(VTable& vt, AbsoluteIndex ind, const Va
     {
     case SlotInfo::BT_Code:
     case SlotInfo::BT_Get:
+#ifndef MS2_GMS2
         vt_value = &vt.VTMethods[ind.Get()];
+#else   // MS2_GMS2
+        vt_value = &vt.VTMethods[static_cast<UInt32>(ind.Get())];
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_Set:
+#ifndef MS2_GMS2
         vt_value = &vt.VTMethods[ind.Get() + 1];
+#else   // MS2_GMS2
+        vt_value = &vt.VTMethods[static_cast<UInt32>(ind.Get()) + 1];
+#endif  // !MS2_GMS2
         break;
     default:
         break;
@@ -1680,6 +2010,22 @@ static __forceinline void Sfr16UpdateVT(Traits& t, const SlotInfo& si, const Val
         vt.SetMethod(method_ind, v, new_bt, ASString(si.Name.GetPtr()));
 }
 
+
+#ifdef MS2_GMS2
+// Slots::GetSlotInfo and Slots::GetPrevSlotIndex, expanded: a parent's slot goes through the parent's own copy.
+static __forceinline const SlotInfo& Sfr16GetSlotInfo(const Slots& s, AbsoluteIndex ind)
+{
+    if (ind < s.FirstOwnSlotNum)
+        return s.Parent->GetSlotInfo(ind);
+    return s.VArray[static_cast<UInt32>(ind.Get()) - s.FirstOwnSlotNum].Value;
+}
+static __forceinline SPInt Sfr16GetPrevSlotIndex(const Slots& s, SPInt ind)
+{
+    if (static_cast<UPInt>(ind) < s.FirstOwnSlotNum)
+        return s.Parent->GetPrevSlotIndex(ind);
+    return s.VArray[static_cast<UPInt>(ind) - s.FirstOwnSlotNum].Prev;
+}
+#endif  // MS2_GMS2
 static __forceinline void Sfr16UpdateVT4IM(Traits& t, const ASString& mn_name, const Instances::Namespace& mn_ns,
                                            const Value& v, SlotInfo::BindingType bt)
 {
@@ -1687,9 +2033,17 @@ static __forceinline void Sfr16UpdateVT4IM(Traits& t, const ASString& mn_name, c
     if (&mn_ns == &vm.GetPublicNamespace())
     {
         const UInt32* values = t.FindSlotValues(mn_name);
+#ifndef MS2_GMS2
         for (SPInt ind = *values; ind >= 0; ind = t.GetPrevSlotIndex(ind))
+#else   // MS2_GMS2
+        for (SPInt ind = *values; ind >= 0; ind = Sfr16GetPrevSlotIndex(t, ind))
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             const SlotInfo& si = t.GetSlotInfo(AbsoluteIndex(ind));
+#else   // MS2_GMS2
+            const SlotInfo& si = Sfr16GetSlotInfo(t, AbsoluteIndex(ind));
+#endif  // !MS2_GMS2
             if (si.pNs->GetIsInterface())
             {
                 Sfr16UpdateVT<true>(t, si, v, bt);
@@ -1712,11 +2066,86 @@ static __forceinline void Sfr16Add2VT(Traits& t, const ASString& mn_name, const 
 }
 
 // Traits::RegisterWithVT, inlined.
+
+#ifdef MS2_GMS2
+void Sfr31VMRaiseError(UPInt vm, const unsigned long* error, UPInt classInfo);   // VM: raise the error as an instance of the class
+// VM::ThrowVerifyError of an error made in place.
+static __forceinline void Sfr16RaiseVerifyError(VM& vm, const VM::Error& err)
+{
+    Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&err), reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+}
+// Whether a method may take a slot bound as bt.
+static __forceinline bool CanBindCode(SlotInfo::BindingType bt)
+{
+    switch (bt)
+    {
+    case SlotInfo::BT_Unknown:
+    case SlotInfo::BT_Code:
+    case SlotInfo::BT_Get:
+    case SlotInfo::BT_Set:
+    case SlotInfo::BT_GetSet:
+        return true;
+    default:
+        return false;
+    }
+}
+// The slot of mn_name in a namespace equal to mn_ns, or -1.
+static __forceinline bool Sfr16SameNamespace(const Instances::Namespace& a, const Instances::Namespace& b)
+{
+    if (a.GetKind() != b.GetKind())
+        return false;
+    switch (b.GetKind())
+    {
+    case Abc::NS_Protected:
+        return true;
+    case Abc::NS_Private:
+        return &a == &b;
+    default:
+        if (a.GetUri().GetNode() == b.GetUri().GetNode())
+            return true;
+        return false;
+    }
+}
+static __forceinline SPInt Sfr16FindSlot(const Traits& t, const ASString& mn_name, const Instances::Namespace& mn_ns)
+{
+    if (const UInt32* values = t.FindSlotValues(mn_name))
+    {
+        for (SPInt ind = *values; ind >= 0; ind = Sfr16GetPrevSlotIndex(t, ind))
+        {
+            if (Sfr16SameNamespace(*Sfr16GetSlotInfo(t, AbsoluteIndex(ind)).pNs, mn_ns))
+                return ind;
+        }
+    }
+    return -1;
+}
+inline __declspec(noinline) void Traits::UpdateVT4IM(const ASString& name, const Instances::Namespace& ns, const Value& v,
+                                                    SlotInfo::BindingType bt)
+{
+    if (&ns == &GetVM().GetPublicNamespace())
+    {
+        const UInt32* values = FindSlotValues(name);
+        for (SPInt ind = *values; ind >= 0; ind = Sfr16GetPrevSlotIndex(*this, ind))
+        {
+            const SlotInfo& si = Sfr16GetSlotInfo(*this, AbsoluteIndex(ind));
+            if (si.pNs->GetIsInterface())
+            {
+                Sfr16UpdateVT<false>(*this, si, v, bt);
+                break;
+            }
+        }
+    }
+}
+// InlineUpdate: the interface methods are updated in place where the new binding replaces the old one.
+template <bool InlineUpdate>
+#endif  // MS2_GMS2
 static __forceinline bool Sfr16RegisterWithVT(Traits& t, const ASString& mn_name, const SlotInfo& nsi, const Value& v,
                                               SlotInfo::BindingType bt)
 {
+#ifndef MS2_GMS2
     bool result = false;
+#endif  // !MS2_GMS2
     const Instances::Namespace& mn_ns = *nsi.pNs;
+#ifndef MS2_GMS2
 
     SPInt ind = -1;
     if (const UInt32* values = t.FindSlotValues(mn_name))
@@ -1727,32 +2156,63 @@ static __forceinline bool Sfr16RegisterWithVT(Traits& t, const ASString& mn_name
                 break;
         }
     }
+#else   // MS2_GMS2
+    const SPInt ind = Sfr16FindSlot(t, mn_name, mn_ns);
+#endif  // !MS2_GMS2
 
     if (ind >= 0)
     {
+#ifndef MS2_GMS2
         const SlotInfo& si = t.GetSlotInfo(AbsoluteIndex(ind));
+#else   // MS2_GMS2
+        const SlotInfo& si = Sfr16GetSlotInfo(t, AbsoluteIndex(ind));
+#endif  // !MS2_GMS2
         const SlotInfo::BindingType cur_bt = static_cast<SlotInfo::BindingType>(si.BindType);
 
+#ifndef MS2_GMS2
         if (cur_bt == SlotInfo::BT_Unknown || (cur_bt >= SlotInfo::BT_Code && cur_bt <= SlotInfo::BT_GetSet))
+#else   // MS2_GMS2
+        if (CanBindCode(cur_bt))
+#endif  // !MS2_GMS2
         {
             const SlotInfo::BindingType new_bt = GetNewBT(cur_bt, bt);
             if (new_bt != bt)
                 Sfr16Add2VT(t, mn_name, mn_ns, si, v, bt);
             else
             {
+#ifndef MS2_GMS2
                 t.UpdateVT4IM(mn_name, mn_ns, v, bt);
+#else   // MS2_GMS2
+                if (InlineUpdate)
+                    Sfr16UpdateVT4IM(t, mn_name, mn_ns, v, bt);
+                else
+                    t.UpdateVT4IM(mn_name, mn_ns, v, bt);
+#endif  // !MS2_GMS2
                 Sfr16UpdateVT<false>(t, si, v, bt);
             }
+#ifndef MS2_GMS2
             result = true;
+#else   // MS2_GMS2
+            return true;
+#endif  // !MS2_GMS2
         }
+#ifndef MS2_GMS2
     }
     else
     {
         Sfr16Add2VT(t, mn_name, mn_ns, nsi, v, bt);
         result = true;
+#else   // MS2_GMS2
+        return false;
+#endif  // !MS2_GMS2
     }
 
+#ifndef MS2_GMS2
     return result;
+#else   // MS2_GMS2
+    Sfr16Add2VT(t, mn_name, mn_ns, nsi, v, bt);
+    return true;
+#endif  // !MS2_GMS2
 }
 
 static __forceinline SlotInfo::BindingType Sfr16GetDataType(TCodeType ct)
@@ -1767,6 +2227,48 @@ static __forceinline SlotInfo::BindingType Sfr16GetDataType(TCodeType ct)
     return bt;
 }
 
+#ifdef MS2_GMS2
+static __forceinline bool Sfr16RegisterSlotWithVT(Traits& t, const ASString& mn_name, const SlotInfo& nsi, const Value& v,
+                                              SlotInfo::BindingType bt)
+{
+    bool result = true;
+    const Instances::Namespace& mn_ns = *nsi.pNs;
+    const SPInt ind = Sfr16FindSlot(t, mn_name, mn_ns);
+
+    if (ind >= 0)
+    {
+        const SlotInfo& si = Sfr16GetSlotInfo(t, AbsoluteIndex(ind));
+        const SlotInfo::BindingType cur_bt = static_cast<SlotInfo::BindingType>(si.BindType);
+
+        if (CanBindCode(cur_bt))
+        {
+            const SlotInfo::BindingType new_bt = GetNewBT(cur_bt, bt);
+            if (new_bt != bt)
+                Sfr16Add2VT(t, mn_name, mn_ns, si, v, bt);
+            else
+            {
+                t.UpdateVT4IM(mn_name, mn_ns, v, bt);
+                Sfr16UpdateVT<false>(t, si, v, bt);
+            }
+        }
+        else
+            result = false;
+    }
+    else
+    {
+        Sfr16Add2VT(t, mn_name, mn_ns, nsi, v, bt);
+    }
+
+    return result;
+}
+
+static __forceinline void Sfr16RaiseOverrideError(VM& vm, const ASString& name, const Traits& t)
+{
+    Sfr16RaiseVerifyError(vm, VM::Error(VM::eIllegalOverrideError, vm, name.ToCStr(), t.GetName().ToCStr()));
+}
+
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: SDK form with RegisterWithVT, the five-argument Add2VT, UpdateVT4IM, UpdateVT and SetMethod inlined
 // through unit-local copies.
 // @0x1424e56f0
@@ -1775,11 +2277,25 @@ void Traits::Add2VT(const ClassInfo& ci, const ThunkInfo& func)
     ASString method_name = GetVM().GetStringManager().CreateConstString(func.Name);
     VM& vm = GetVM();
 
+#ifndef MS2_GMS2
     if (!Sfr16RegisterWithVT(*this, method_name,
                              SlotInfo(GetMethodNamespace(vm, ci, func), NULL, SlotInfo::aDontEnum, method_name.GetNode(), SlotInfo::SdkFlagsInBody),
                              Value(func), Sfr16GetDataType(func.GetCodeType())))
+#else   // MS2_GMS2
+    bool conflict;
     {
+        const Pickable<const Instances::Namespace> ns = GetMethodNamespace(*this, ci, func);
+        const Value v(func);
+        conflict = !Sfr16RegisterSlotWithVT(*this, method_name, SlotInfo(ns, NULL, SlotInfo::aDontEnum, method_name.GetNode(), SlotInfo::SdkFlagsInBody), v, Sfr16GetDataType(func.GetCodeType()));
+    }
+    if (conflict)
+#endif  // !MS2_GMS2
+    {
+#ifndef MS2_GMS2
         vm.ThrowVerifyError(VM::Error(VM::eIllegalOverrideError, vm, method_name.ToCStr(), GetName().ToCStr()));
+#else   // MS2_GMS2
+        Sfr16RaiseOverrideError(GetVM(), method_name, *this);
+#endif  // !MS2_GMS2
     }
 }
 
@@ -1791,6 +2307,7 @@ void Traits::Add2VT(const ClassInfo& ci, const ThunkInfo& func)
 SlotInfo& Traits::AddSetSlot(RelativeIndex ind, const ASString& name, Pickable<const Instances::Namespace> ns,
                              VMAbcFile& file, const Abc::TraitInfo& ti, bool const_)
 {
+#ifndef MS2_GMS2
     const SPInt  sum     = static_cast<SPInt>(static_cast<UInt32>(FirstOwnSlotInd.Get())) + static_cast<SPInt>(ind.Get());
     const UInt32 abs_ind = static_cast<UInt32>(sum);
 
@@ -1800,6 +2317,16 @@ SlotInfo& Traits::AddSetSlot(RelativeIndex ind, const ASString& name, Pickable<c
 
     AbsoluteIndex result(sum);
     if (static_cast<UInt32>(result.Get()) == GetSlotInfoNum())
+#else   // MS2_GMS2
+    const SPInt  sum     = static_cast<SPInt>(static_cast<UInt32>(FirstOwnSlotInd.Get())) + static_cast<SPInt>(ind.Get());
+    AbsoluteIndex result(sum);
+
+    // slot ids may skip: the gap gets unnamed placeholders
+    while (static_cast<UInt32>(result.Get()) > GetSlotInfoNum())
+        Add(GetVM().GetStringManager().CreateEmptyString(), SlotInfo());
+
+    if (static_cast<UPInt>(result.Get()) == GetSlotInfoNum())
+#endif  // !MS2_GMS2
         result = AddSlot(name, ns, file, ti, const_);
     else
         // SDK SetSlot / SetSlotInfo inlined: the SlotInfo temporary lives until after SetKey
@@ -1852,7 +2379,12 @@ void Traits::AddSlot(const MemberInfo& mi)
     const AbsoluteIndex ind =
         Add(name, SlotInfo(Pickable<const Instances::Namespace>(vm.PublicNamespace.GetPtr(), PickValue), NULL, attr,
                            name.GetNode(), SlotInfo::SdkFlagsInBody));
+#ifndef MS2_GMS2
     GetOwnSlotInfo(ind).Bind(static_cast<SlotInfo::BindingType>(mi.BT), AbsoluteIndex(mi.Offset));
+#else   // MS2_GMS2
+    SlotInfo& si = GetOwnSlotInfo(ind);
+    si.Bind(static_cast<SlotInfo::BindingType>(mi.BT), AbsoluteIndex(mi.Offset));
+#endif  // !MS2_GMS2
 }
 
 // @0x1424e9a50
@@ -1873,26 +2405,74 @@ static bool HasSlotID(const Abc::TraitInfo& ti)
     return type == Abc::TraitInfo::tSlot || (type >= Abc::TraitInfo::tClass && type <= Abc::TraitInfo::tConst);
 }
 
+#ifndef MS2_GMS2
 static bool IsCodeTrait(const Abc::TraitInfo& ti)
+#else   // MS2_GMS2
+static __forceinline bool IsCodeTrait(const Abc::TraitInfo& ti)
+#endif  // !MS2_GMS2
 {
+#ifndef MS2_GMS2
     const Abc::TraitInfo::Type type = ti.GetType();
     return (type >= Abc::TraitInfo::tMethod && type <= Abc::TraitInfo::tSetter) || type == Abc::TraitInfo::tFunction;
+#else   // MS2_GMS2
+    switch (ti.GetType())
+    {
+    case Abc::TraitInfo::tMethod:
+    case Abc::TraitInfo::tGetter:
+    case Abc::TraitInfo::tSetter:
+    case Abc::TraitInfo::tFunction:
+        return true;
+    default:
+        return false;
+    }
+}
+// A slot's or const's own type is named by its trait.
+static __forceinline bool HasOwnType(const Abc::TraitInfo& ti)
+{
+    switch (ti.GetType())
+    {
+    case Abc::TraitInfo::tSlot:
+    case Abc::TraitInfo::tConst:
+        return true;
+    default:
+        return false;
+    }
+#endif  // !MS2_GMS2
 }
 
 // The declared type of a slot or const; a class trait is typed by its class's name.
+#ifndef MS2_GMS2
 static const Abc::Multiname& GetTypeName(const Abc::File& f, const Abc::TraitInfo& ti)
+#else   // MS2_GMS2
+static __forceinline const Abc::Multiname& GetTypeName(const Abc::File& f, const Abc::TraitInfo& ti)
+#endif  // !MS2_GMS2
 {
+#ifndef MS2_GMS2
     const Abc::TraitInfo::Type type = ti.GetType();
     if (type == Abc::TraitInfo::tSlot || type == Abc::TraitInfo::tConst)
         return f.Const_Pool.GetMultiname(ti.Ind);
+#else   // MS2_GMS2
+    if (HasOwnType(ti))
+        return ti.Ind == 0 ? f.Const_Pool.GetMultiname(0) : f.Const_Pool.GetMultiname(ti.Ind);
+#endif  // !MS2_GMS2
     return f.Const_Pool.GetMultiname(f.AS3_Classes.Info[ti.Ind]->inst_info.name_ind);
 }
 
 // How trait ti binds; classes and consts are read only.
+#ifndef MS2_GMS2
 static SlotInfo::BindingType GetTraitBT(const Traits& tr, VMAbcFile& file, const Abc::TraitInfo& ti, bool& const_)
+#else   // MS2_GMS2
+static __forceinline SlotInfo::BindingType GetTraitBT(const Traits& tr, VMAbcFile& file, const Abc::TraitInfo& ti, bool& const_)
+#endif  // !MS2_GMS2
 {
+
+#ifdef MS2_GMS2
+    SlotInfo::BindingType bt = SlotInfo::BT_ValueArray;
+    const_ = false;
+#endif  // MS2_GMS2
     switch (ti.GetType())
     {
+#ifndef MS2_GMS2
     case Abc::TraitInfo::tMethod:
     case Abc::TraitInfo::tFunction:
         return SlotInfo::BT_Code;
@@ -1900,14 +2480,36 @@ static SlotInfo::BindingType GetTraitBT(const Traits& tr, VMAbcFile& file, const
         return SlotInfo::BT_Get;
     case Abc::TraitInfo::tSetter:
         return SlotInfo::BT_Set;
+#endif  // !MS2_GMS2
     case Abc::TraitInfo::tClass:
     case Abc::TraitInfo::tConst:
         const_ = true;
         // no break
     case Abc::TraitInfo::tSlot:
+#ifndef MS2_GMS2
         return tr.GetBindingType(file, GetTypeName(file.GetAbcFile(), ti));
+#else   // MS2_GMS2
+        bt = tr.GetBindingType(file, GetTypeName(file.GetAbcFile(), ti));
+        break;
+    case Abc::TraitInfo::tGetter:
+        bt = SlotInfo::BT_Get;
+        break;
+    case Abc::TraitInfo::tSetter:
+        bt = SlotInfo::BT_Set;
+        break;
+    case Abc::TraitInfo::tMethod:
+    case Abc::TraitInfo::tFunction:
+        bt = SlotInfo::BT_Code;
+        break;
+    default:
+        break;
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
     return SlotInfo::BT_ValueArray;
+#else   // MS2_GMS2
+    return bt;
+#endif  // !MS2_GMS2
 }
 
 // Method v (named name in nsi's namespace) overrides the slot of that name and namespace, or gets a new one. False
@@ -1948,12 +2550,73 @@ static bool RegisterWithVT(Traits& tr, const ASString& name, const SlotInfo& nsi
     return true;
 }
 
+#ifdef MS2_GMS2
+static __forceinline bool Sfr16BindSlot(Traits& t, SlotInfo& si, const Abc::TraitInfo& ti, SlotInfo::BindingType bt)
+{
+    const bool code = IsCodeTrait(ti);
+    const SlotInfo::BindingType cur_bt = static_cast<SlotInfo::BindingType>(si.BindType);
+    if (code)
+    {
+        if (CanBindCode(cur_bt))
+            t.Add2VT(si, Value(static_cast<SInt32>(ti.Ind)), bt);
+        else
+            return false;
+    }
+    else
+    {
+        if (cur_bt != SlotInfo::BT_Unknown)
+            return false;
+        si.Bind(bt, AbsoluteIndex(-1));
+    }
+    return true;
+}
+
+static __forceinline bool Sfr16RegisterTraitWithVT(Traits& t, const ASString& mn_name, const SlotInfo& nsi, const Value& v,
+                                              SlotInfo::BindingType bt)
+{
+    bool result = false;
+    const Instances::Namespace& mn_ns = *nsi.pNs;
+    const SPInt ind = Sfr16FindSlot(t, mn_name, mn_ns);
+
+    if (ind >= 0)
+    {
+        const SlotInfo& si = Sfr16GetSlotInfo(t, AbsoluteIndex(ind));
+        const SlotInfo::BindingType cur_bt = static_cast<SlotInfo::BindingType>(si.BindType);
+
+        if (!CanBindCode(cur_bt))
+            return false;
+
+        const SlotInfo::BindingType new_bt = GetNewBT(cur_bt, bt);
+        if (new_bt != bt)
+            Sfr16Add2VT(t, mn_name, mn_ns, si, v, bt);
+        else
+        {
+            Sfr16UpdateVT4IM(t, mn_name, mn_ns, v, bt);
+            Sfr16UpdateVT<false>(t, si, v, bt);
+        }
+        result = true;
+    }
+    else
+    {
+        Sfr16Add2VT(t, mn_name, mn_ns, nsi, v, bt);
+        result = true;
+    }
+
+    return result;
+}
+
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: same operations; the exe inlines UpdateVT4IM/UpdateVT (with VTable::SetMethod) and
 // VM::ThrowVerifyError from the same unity TU, ours calls them.
 // @0x1424e9b40
 CheckResult Traits::AddSlots(const Abc::HasTraits& traits, VMAbcFile& file, unsigned parent_size)
 {
     VM& vm = file.GetVM();
+
+#ifdef MS2_GMS2
+    bool result = true;
+#endif  // MS2_GMS2
 
     // slots with an id, in any order
     for (UInt32 i = 0; i < traits.obj_traits.GetSize(); ++i)
@@ -1962,20 +2625,35 @@ CheckResult Traits::AddSlots(const Abc::HasTraits& traits, VMAbcFile& file, unsi
         if (!HasSlotID(ti))
             continue;
         const Abc::Multiname& mn = file.GetAbcFile().Const_Pool.GetMultiname(ti.name_ind);
+#ifndef MS2_GMS2
         if (ti.SlotId == 0)
+#else   // MS2_GMS2
+        const UInt32 slot_id = ti.SlotId;
+        if (slot_id == 0)
+#endif  // !MS2_GMS2
             continue;
 
         bool const_ = false;
         const SlotInfo::BindingType bt = GetTraitBT(*this, file, ti, const_);
         const ASString name = file.GetInternedString(mn.NameIndex);
+#ifndef MS2_GMS2
         SlotInfo& si = AddSetSlot(RelativeIndex(ti.SlotId - 1), name,
+#else   // MS2_GMS2
+        const RelativeIndex rind(slot_id - 1);
+        SlotInfo& si = AddSetSlot(rind, name,
+#endif  // !MS2_GMS2
                                   Pickable<const Instances::Namespace>(&file.GetInternedNamespace(mn), PickValue),
                                   file, ti, const_);
 
+#ifndef MS2_GMS2
         const SlotInfo::BindingType cur_bt = static_cast<SlotInfo::BindingType>(si.BindType);
         bool ok;
         if (IsCodeTrait(ti))
+#else   // MS2_GMS2
+        if (!Sfr16BindSlot(*this, si, ti, bt))
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             ok = cur_bt == SlotInfo::BT_Unknown || (cur_bt >= SlotInfo::BT_Code && cur_bt <= SlotInfo::BT_GetSet);
             if (ok)
                 Add2VT(si, Value(static_cast<SInt32>(ti.Ind)), bt);
@@ -1990,16 +2668,25 @@ CheckResult Traits::AddSlots(const Abc::HasTraits& traits, VMAbcFile& file, unsi
         if (!ok)
         {
             vm.ThrowVerifyError(VM::Error(VM::eIllegalOverrideError, vm, name.ToCStr(), GetName().ToCStr()));
+#else   // MS2_GMS2
+            Sfr16RaiseVerifyError(vm, VM::Error(VM::eIllegalOverrideError, vm, name.ToCStr(), GetName().ToCStr()));
+#endif  // !MS2_GMS2
             return false;
         }
     }
 
     // the other members and the methods, in order
+#ifndef MS2_GMS2
     bool result = true;
+#endif  // !MS2_GMS2
     for (UInt32 i = 0; i < traits.obj_traits.GetSize(); ++i)
     {
         const Abc::TraitInfo& ti = *file.GetAbcFile().Traits.TraitInfos[traits.obj_traits[i]];
+#ifndef MS2_GMS2
         if (HasSlotID(ti) && ti.SlotId != 0)
+#else   // MS2_GMS2
+        if (HasSlotID(ti) && static_cast<UInt32>(ti.SlotId) > 0)
+#endif  // !MS2_GMS2
             continue;
 
         const Abc::Multiname& mn = file.GetAbcFile().Const_Pool.GetMultiname(ti.name_ind);
@@ -2010,14 +2697,26 @@ CheckResult Traits::AddSlots(const Abc::HasTraits& traits, VMAbcFile& file, unsi
         Instances::Namespace& ns = file.GetInternedNamespace(mn);
         const SlotInfo nsi(Pickable<const Instances::Namespace>(&ns, PickValue), file, ti,
                            const_ ? (SlotInfo::aDontEnum | SlotInfo::aReadOnly) : SlotInfo::aDontEnum,
+#ifndef MS2_GMS2
                            (GetQualifiedName() + "/" + name).GetNode());
+#else   // MS2_GMS2
+                           (GetQualifiedName() + "/" + name).GetNode(), SlotInfo::SdkFlagsInBody);
+#endif  // !MS2_GMS2
 
         if (IsCodeTrait(ti))
+#ifndef MS2_GMS2
             result = RegisterWithVT(*this, name, nsi, Value(static_cast<SInt32>(ti.Ind)), bt);
+#else   // MS2_GMS2
+            result = Sfr16RegisterTraitWithVT(*this, name, nsi, Value(static_cast<SInt32>(ti.Ind)), bt);
+#endif  // !MS2_GMS2
         else
         {
+#ifndef MS2_GMS2
             const AbsoluteIndex ind = Add(name, nsi);
             SlotInfo& si = GetOwnSlotInfo(ind);
+#else   // MS2_GMS2
+            SlotInfo& si = GetOwnSlotInfo(Add(name, nsi));
+#endif  // !MS2_GMS2
             if (si.BindType == SlotInfo::BT_Unknown)
                 si.Bind(bt, offset);
             else
@@ -2026,12 +2725,22 @@ CheckResult Traits::AddSlots(const Abc::HasTraits& traits, VMAbcFile& file, unsi
 
         if (!result)
         {
+#ifndef MS2_GMS2
             vm.ThrowVerifyError(VM::Error(VM::eIllegalOverrideError, vm, name.ToCStr(), GetName().ToCStr()));
             return false;
+#else   // MS2_GMS2
+            Sfr16RaiseVerifyError(vm, VM::Error(VM::eIllegalOverrideError, vm, name.ToCStr(), GetName().ToCStr()));
+            break;
+#endif  // !MS2_GMS2
         }
     }
 
+#ifndef MS2_GMS2
     CalculateMemSize(parent_size);
+#else   // MS2_GMS2
+    if (result)
+        CalculateMemSize(parent_size);
+#endif  // !MS2_GMS2
     return result;
 }
 
@@ -2574,7 +3283,7 @@ template SfrCx18ASStringValueSet::~HashSetBase();
 
 // The VMAbcFile member arrays whose destructors the exe calls out of line (instantiated elsewhere).
 namespace Scaleform {
-typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2>, ArrayDefaultPolicy> Sfr16AdbStr;
+typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2 /*GMS2 340*/>, ArrayDefaultPolicy> Sfr16AdbStr;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, 340>, ArrayDefaultPolicy> Sfr16AdbNsSet;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits>, 340>, ArrayDefaultPolicy> Sfr16AdbCtr;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::VMAbcFile>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::VMAbcFile>, 340>, ArrayDefaultPolicy> Sfr16AdbFile;

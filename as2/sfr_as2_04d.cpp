@@ -53,6 +53,10 @@ namespace Scaleform { class Range; } // gfx_textfield.h (WIP header) names Range
 #include "../include/render/text_fontmanager.h"
 #include "../include/render/render_font.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 
@@ -182,7 +186,7 @@ void* DeleteAs2_14292cae0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x20);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x20);
     }
     return p;
 }

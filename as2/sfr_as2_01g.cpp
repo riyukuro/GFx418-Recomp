@@ -8,6 +8,11 @@
 
 #include "../gfx/sfr_gfx_07raw.h"
 #include "ms2/scaleform/include/kernel/sf_refcount.h"
+
+#ifdef MS2_GMS2
+#include "ms2/scaleform/include/kernel/sf_hash.h"
+#include "ms2/scaleform/include/kernel/sf_array.h"
+#endif  // MS2_GMS2
 #include <windows.h>
 #include "fmod44464/api/inc/fmod.hpp"
 
@@ -23,9 +28,15 @@ extern "C" void __identifier("?__empty_global_delete@@YAXPEAX_K@Z")(void*, unsig
 namespace Scaleform { class Event { public: virtual ~Event(); void PulseEvent(); }; }
 // Only Thread's ctor (exe 0x14258a490) and its CreateParams, which the update thread is made from.
 namespace Scaleform {
+#ifndef MS2_GMS2
 class Thread
 {
 public:
+#else   // MS2_GMS2
+class Thread : public RefCountImpl
+{
+public:
+#endif  // !MS2_GMS2
     struct CreateParams
     {
         int (*Func)(void*, void*);
@@ -35,7 +46,18 @@ public:
         int      InitialState;
         int      Priority;
     };
+#ifndef MS2_GMS2
     explicit Thread(const CreateParams& params);
+#else   // MS2_GMS2
+    virtual int  Run();
+    virtual void OnExit();
+    virtual void V3();
+    virtual void V4();
+    virtual bool Start(int initialState);
+    virtual void V6();
+    virtual void SetThreadName(const char* name);
+    explicit Thread(const CreateParams& params);
+#endif  // !MS2_GMS2
 };
 }
 namespace Scaleform {
@@ -81,6 +103,17 @@ struct RawArrayPOD
 };
 
 void FUN_142743730(void* self);             // sound dtor
+
+#ifdef MS2_GMS2
+// The renderer's channels by FMOD sound, and a channel's sync points.
+typedef Array<void*> SoundList;
+typedef Hash<UPInt, SoundList> SoundListMap;
+struct SyncPointInfo
+{
+    UPInt Data[2];
+};
+typedef Hash<UPInt, SyncPointInfo> SyncPointMap;
+#endif  // MS2_GMS2
 U* FUN_142743900(U* self, const U* source);                                // ArrayPOD<VideoPlayerImpl*> assign
 void FUN_142742d10(U** self, void* heap, const NodeRef* node, U hash);     // array-valued set add
 int FUN_142747310(void* thread, void* renderer);                            // the FMOD update thread's body
@@ -202,6 +235,7 @@ __declspec(safebuffers) void FUN_142744070(char* self, void* psound)
     char* data = RawField<char*>(psound, 0x30);
     if (!data || !RawField<U>(data, 0x40))
         return;
+#ifndef MS2_GMS2
     EnterCriticalSection((LPCRITICAL_SECTION)(self + 0x80));
     U k = RawField<U>(data, 0x40);
     U key = k;
@@ -283,6 +317,42 @@ __declspec(safebuffers) void FUN_142744070(char* self, void* psound)
             RawField<char>(self, 0xf1) = 0;
         }
     }
+#else   // MS2_GMS2
+    EnterCriticalSection((LPCRITICAL_SECTION)(self + 0x80));
+    void* k = RawField<void*>(data, 0x40);
+    UPInt newKey, sampleKey;
+    SoundList empty;
+    SoundListMap* map = RawFieldPtr<SoundListMap>(self, 0xa8);
+    UPInt key = (UPInt)k;
+    SoundList* list = map->Get(key);
+    if (!list)
+    {
+        newKey = (UPInt)k;
+        map->Set(newKey, empty);
+        sampleKey = (UPInt)RawField<void*>(data, 0x40);
+        list = map->Get(sampleKey);
+    }
+    list->PushBack(psound);
+    RawRefCountAddRef(psound);
+    LeaveCriticalSection((LPCRITICAL_SECTION)(self + 0x80));
+
+    if (RawField<char>(self, 0xf1) && !RawField<void*>(self, 0x18))
+    {
+        RawField<char>(self, 0x78) = 0;
+        Thread::CreateParams params = { FUN_142747310, self, 0x100000, -1, 0, 1 };
+        Ptr<Thread>& updateThread = *RawFieldPtr<Ptr<Thread> >(self, 0x18);
+        void* mem = Memory::Alloc(0x60);
+        updateThread = *(mem ? new (mem) Thread(params) : NULL);
+        if (updateThread->Start(1))
+            updateThread->SetThreadName("Scaleform FMOD Update");
+        else
+        {
+            RawField<char>(self, 0x78) = 1;
+            updateThread = NULL;
+            RawField<char>(self, 0xf1) = 0;
+        }
+    }
+#endif  // !MS2_GMS2
     reinterpret_cast<Event*>(self + 0x20)->PulseEvent();
 }
 
@@ -364,11 +434,17 @@ int FUN_1427443c0(void* channel, int type, void* commanddata1, void* commanddata
             U point;
             if (RawField<FMOD::Sound*>(data, 0x30)->getSyncPoint((int)(SPInt)commanddata1, (FMOD_SYNCPOINT**)&point) == FMOD_OK)
             {
+#ifndef MS2_GMS2
                 U* table = RawField<U*>(owner, 0x40);
                 char* found = Sfr01gFindPair(table, point, 0x28);
                 char* value = found ? found + 8 : NULL;
                 if (value)
                     FUN_1427474d0(RawField<void*>(owner, 0x38), value);
+#else   // MS2_GMS2
+                SyncPointMap& points = *RawFieldPtr<SyncPointMap>(owner, 0x40);
+                if (SyncPointInfo* value = points.Get(point))
+                    FUN_1427474d0(RawField<void*>(owner, 0x38), value);
+#endif  // !MS2_GMS2
             }
         }
     }

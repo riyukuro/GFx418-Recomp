@@ -1034,7 +1034,11 @@ public:
     virtual UPInt GetHashCode(KeyHandle hdata) const { return ((GFxMovieDataDefFileKeyData*)hdata)->GetHashCode(); }
     virtual bool  KeyEquals(KeyHandle hdata, const ResourceKey& other)
     {
+#ifndef MS2_GMS2
         if (other.GetKeyInterface() != this)
+#else   // MS2_GMS2
+        if (this != other.GetKeyInterface())
+#endif  // !MS2_GMS2
             return false;
         return *(GFxMovieDataDefFileKeyData*)hdata == *(GFxMovieDataDefFileKeyData*)other.GetKeyData();
     }
@@ -1093,7 +1097,11 @@ public:
     virtual UPInt GetHashCode(KeyHandle hdata) const { return ((GFxMovieDefImplKey*)hdata)->GetHashCode(); }
     virtual bool  KeyEquals(KeyHandle hdata, const ResourceKey& other)
     {
+#ifndef MS2_GMS2
         if (other.GetKeyInterface() != this)
+#else   // MS2_GMS2
+        if (this != other.GetKeyInterface())
+#endif  // !MS2_GMS2
             return false;
         return *(GFxMovieDefImplKey*)hdata == *(GFxMovieDefImplKey*)other.GetKeyData();
     }

@@ -241,21 +241,38 @@ void IMEManagerBase::SetActiveMovie(Movie* pmovie)
         OnFinalize();
         pTextField = NULL;
         Hash<Movie*, Ptr<ASIMEManager>, FixedSizeHash<Movie*> >::Iterator it = MovieASIMEManagerHash.Find(pmovie);
+#ifndef MS2_GMS2
         if (it != MovieASIMEManagerHash.End())
+#else   // MS2_GMS2
+        const bool found = it != MovieASIMEManagerHash.End();
+        if (found)
+#endif  // !MS2_GMS2
         {
             pASIMEManager = it->Second;
         }
         else
         {
             ClearCandidateListPath();
+#ifndef MS2_GMS2
             ASSupport* psupport = reinterpret_cast<MovieImpl*>(pmovie)->pASMovieRoot->pASSupport;
             if (psupport)
+#else   // MS2_GMS2
+            MovieImpl* pmovieImpl = reinterpret_cast<MovieImpl*>(pmovie);
+            ASSupport* psupport   = pmovieImpl->pASMovieRoot->pASSupport;
+            const bool hasSupport = psupport != NULL;
+            if (hasSupport)
+#endif  // !MS2_GMS2
             {
                 Sfr03dPtrSet(pASIMEManager, psupport->CreateASIMEManager());
                 if (pASIMEManager)
                 {
                     pASIMEManager->SetIMEManager(this);
+#ifndef MS2_GMS2
                     pASIMEManager->SetIMEMoviePath(CandidateSwfPath.ToCStr());
+#else   // MS2_GMS2
+                    const char* pcandidatePath = CandidateSwfPath.ToCStr();
+                    pASIMEManager->SetIMEMoviePath(pcandidatePath);
+#endif  // !MS2_GMS2
                     Sfr03dPtrAdopt(pASIMEManager->CustomFuncCandList, *SF_NEW ASIMEManager::IMEFuncHandler(this));
                     Sfr03dPtrAdopt(pASIMEManager->CustomFuncLanguageBar, *SF_NEW ASIMEManager::IMEFuncHandler(this));
                     pASIMEManager->SetActiveMovie(pmovie);

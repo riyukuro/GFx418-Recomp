@@ -643,6 +643,28 @@ Scaleform::GFx::AS3::Class& FUN_142508460(const Scaleform::GFx::AS3::Traits* t);
 
 namespace Scaleform { namespace GFx { namespace AS3 {
 
+#ifdef MS2_GMS2
+// The global client's build sees these two bodies here and keeps the call.
+inline SF_NOINLINE Instances::Namespace::Namespace(VM& vm, NamespaceInstanceFactory* pfactory, Abc::NamespaceKind kind,
+                                                   const ASString& uri, const Value& prefix)
+    : GASRefCountBase(vm.GetGCPtr())
+    , Kind(kind)
+    , IsInterface(false)
+    , VMRef(vm)
+    , Uri(uri)
+    , pFactory(pfactory)
+    , Prefix(prefix)
+{
+}
+
+inline __declspec(noinline) Pickable<Instances::Namespace> InstanceTraits::fl::Namespace::MakeInstance(
+    Abc::NamespaceKind kind, const ASString& uri, const Value& prefix)
+{
+    return Pickable<Instances::Namespace>(new((MemAddressPtr)((void*)this), StatMV_VM, __FILE__, __LINE__)
+                                          Instances::Namespace(GetVM(), InstanceFactory, kind, uri, prefix));
+}
+#endif  // MS2_GMS2
+
 namespace Classes { namespace fl
 {
     // @0x142407120
@@ -3875,9 +3897,17 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
         for (UPInt i = 0; i < Namespaces.Namespaces.GetSize(); ++i)
         {
             VM& vm = GetVM();
+#ifndef MS2_GMS2
             SPtr<Instances::Namespace> nsCopy = vm.MakeNamespace(Abc::NS_Public,
+#else   // MS2_GMS2
+            Pickable<Instances::Namespace> copied = vm.MakeNamespace(Abc::NS_Public,
+#endif  // !MS2_GMS2
                                                                  vm.GetStringManager().CreateEmptyString(),
                                                                  Value::GetUndefined());
+
+#ifdef MS2_GMS2
+            SPtr<Instances::Namespace> nsCopy(copied);
+#endif  // MS2_GMS2
             *nsCopy = *Namespaces.Namespaces[i];
             r->Namespaces.Namespaces.PushBack(nsCopy);
         }

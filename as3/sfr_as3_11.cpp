@@ -1394,9 +1394,13 @@ namespace Instances { namespace fl_geom
         SF_UNUSED(result);
         if (m == NULL)
             return GetVM().ThrowTypeError(VM::Error(VM::eConvertNullToObjectError, GetVM()));
+#ifndef MS2_GMS2
         Render::Matrix2x4<double> m2d = GetMatrix();
         m2d.Append(m->GetMatrix());
         SetMatrix(m2d);
+#else   // MS2_GMS2
+        SetMatrix(m->GetMatrix().Prepend(GetMatrix()));
+#endif  // !MS2_GMS2
     }
 
     // Rotation, then scaling, then translation, applied to the current matrix.

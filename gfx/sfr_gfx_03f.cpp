@@ -593,6 +593,12 @@ void TextField::SetTextFilters(const Render::Text::TextFilter& f)
         SetDirtyFlagOf(this);
 }
 
+
+#ifdef MS2_GMS2
+// Whether the translator wants the line ends at the end of its text removed.
+static inline bool StripsNewLines(Translator& t) { return (t.GetCaps() & 2) != 0; }
+
+#endif  // MS2_GMS2
 // The text (UTF-8, HTML when html is set) becomes the field's text unless it is the same and nothing asks for a new
 // layout. The movie's translator may replace it first (HTML is stripped for a translator that takes plain text).
 // MS2-FUNCTIONAL 0x1425bd9a0: SDK body, same calls and order; register allocation differs (the exe keeps html and
@@ -679,10 +685,19 @@ bool TextField::SetTextValue(const char* ptext, bool html, bool notifyVariable)
                 Render::Text::TextFormat      txtFmt(Memory::GetHeapByAddress(this));
                 Render::Text::ParagraphFormat paraFmt;
                 GetInitialFormats(&txtFmt, &paraFmt);
+#ifndef MS2_GMS2
                 pDocument->ParseHtml(ptext, SF_MAX_UPINT, (Flags & Flags_CondenseWhite) != 0, NULL, GetStyleSheet(),
+#else   // MS2_GMS2
+                const bool condense = (Flags & Flags_CondenseWhite) != 0;
+                pDocument->ParseHtml(ptext, SF_MAX_UPINT, condense, NULL, GetStyleSheet(),
+#endif  // !MS2_GMS2
                                      &txtFmt, &paraFmt);
                 pDocument->GetStyledText()->GetText(&translateInfo.KeyBuf);
+#ifndef MS2_GMS2
                 if ((ptrans->GetCaps() & 2) != 0)
+#else   // MS2_GMS2
+                if (StripsNewLines(*ptrans))
+#endif  // !MS2_GMS2
                     translateInfo.KeyBuf.StripTrailingNewLines();
                 translateInfo.SetKey();
                 ptrans->Translate(&translateInfo);
@@ -696,8 +711,16 @@ bool TextField::SetTextValue(const char* ptext, bool html, bool notifyVariable)
                     Render::Text::ParagraphFormat paraFmt;
                     GetInitialFormats(&txtFmt, &paraFmt);
                     Render::Text::StyledText::HTMLImageTagInfoArray imageInfoArray(Memory::GetHeapByAddress(this));
+
+#ifdef MS2_GMS2
+                    const bool condense = (Flags & Flags_CondenseWhite) != 0;
+#endif  // MS2_GMS2
                     pDocument->ParseHtml(translateInfo.ResultBuf.ToWStr(), SF_MAX_UPINT,
+#ifndef MS2_GMS2
                                          (Flags & Flags_CondenseWhite) != 0, &imageInfoArray, GetStyleSheet(),
+#else   // MS2_GMS2
+                                         condense, &imageInfoArray, GetStyleSheet(),
+#endif  // !MS2_GMS2
                                          &txtFmt, &paraFmt);
                     if (imageInfoArray.GetSize() > 0)
                     {
@@ -729,7 +752,12 @@ bool TextField::SetTextValue(const char* ptext, bool html, bool notifyVariable)
             GetInitialFormats(&txtFmt, &paraFmt);
             Render::Text::StyledText::HTMLImageTagInfoArray imageInfoArray(Memory::GetHeapByAddress(this));
             pDocument->ParseHtml(ptext, SF_MAX_UPINT, (Flags & Flags_CondenseWhite) != 0, &imageInfoArray,
+#ifndef MS2_GMS2
                                  GetStyleSheet(), &txtFmt, &paraFmt);
+#else   // MS2_GMS2
+                                 HasAvmObject() ? GetAvmObjImpl()->ToAvmTextFieldBase()->GetStyleSheet() : NULL,
+                                     &txtFmt, &paraFmt);
+#endif  // !MS2_GMS2
             if (imageInfoArray.GetSize() > 0)
             {
                 ProcessImageTags(imageInfoArray);
@@ -896,7 +924,11 @@ void TextField::SetY(Double y)
     Double newY = Render::PixelsToTwips(y);
     Matrix m    = GetMatrix();
     Render::PointF p(0, (float)newY);
+#ifndef MS2_GMS2
     p = TransformByInverseOfV(m, p);
+#else   // MS2_GMS2
+    p = TransformByInverseOf(m, p);
+#endif  // !MS2_GMS2
     Render::PointF r = pDocument->GetViewRect().TopLeft();
     p.y -= r.y;
     p = m.Transform(p);

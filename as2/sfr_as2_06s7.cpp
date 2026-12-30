@@ -169,7 +169,11 @@ void AvmTextField::ProceedImageSubstitution(const FnCall& fn, int idx, const Val
                                               elem.pImageDesc->ScreenHeight / origHeight);
         psubst->AddImageDesc(elem);
         ptf->GetDocument()->SetCompleteReformatReq(); // ForceCompleteReformat: the exe ORs 2 into RTFlags (0x14297010e)
+#ifndef MS2_GMS2
         ptf->SetDirtyFlag();
+#else   // MS2_GMS2
+        static_cast<TextField*>(GetDispObj())->SetDirtyFlag();
+#endif  // !MS2_GMS2
     }
 }
 

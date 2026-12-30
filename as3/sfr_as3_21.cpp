@@ -3177,6 +3177,14 @@ Class& Vector::ApplyTypeArgs(unsigned argc, const Value* argv)
     return FUN_142508460(&Resolve2Vector(ctr).GetInstanceTraits());
 }
 
+#ifdef MS2_GMS2
+// The name of a class.
+static __forceinline ASString Sfr21ClassName(const Class& cl)
+{
+    return cl.GetClassTraits().GetName();
+}
+#endif  // MS2_GMS2
+
 // The class traits of Vector.<elem>: looked up by name ("Vector$" + the element's name) in the vector namespace,
 // else made and kept alive by the element's file, or for a builtin element class by a slot of the global object.
 // @0x142563380
@@ -3184,8 +3192,12 @@ Class& Vector::ApplyTypeArgs(unsigned argc, const Value* argv)
 ClassTraits::Traits& Vector::Resolve2Vector(const ClassTraits::Traits& elem)
 {
     VM& vm = GetVM();
+#ifndef MS2_GMS2
     const ASString vname = GetClassTraits().GetName();
     const ASString name = vname + "$" + elem.GetName();
+#else   // MS2_GMS2
+    const ASString name = Sfr21ClassName(*this) + "$" + elem.GetName();
+#endif  // !MS2_GMS2
 
     ClassTraits::Traits** found = FUN_142414ac0(&vm.ClassTraitsSet, name, vm.GetVectorNamespace());
     if (found && *found)
@@ -3203,9 +3215,15 @@ ClassTraits::Traits& Vector::Resolve2Vector(const ClassTraits::Traits& elem)
     {
         UPInt index = 0;
         Class& cl = FUN_142508460(&tr->GetInstanceTraits());
+#ifndef MS2_GMS2
         vm.GlobalObject->AddFixedSlotValuePair(cl.GetClassTraits().GetName(),
             Pickable<const Instances::Namespace>(&vm.GetVectorNamespace(), PickValue), &cl.GetClassTraits(),
             Value(&cl), index);
+#else   // MS2_GMS2
+        Pickable<const Instances::Namespace> ns(&vm.GetVectorNamespace(), PickValue);
+        Instances::fl::GlobalObjectCPP& gobj = *vm.GlobalObject;
+        gobj.AddFixedSlotValuePair(Sfr21ClassName(cl), ns, &cl.GetClassTraits(), Value(&cl), index);
+#endif  // !MS2_GMS2
     }
     return *tr;
 }

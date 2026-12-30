@@ -37,6 +37,11 @@
 #include "../include/render/text_styledtext.h"
 #include "../include/gfx/text_stylesheet.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#include "../include/gfx/as2/as2_stringmanager_gms2.h"
+#endif  // MS2_GMS2
+
 // Text::StyleManager bodies (text_stylesheet.h does not mix with the AS2 headers).
 
 namespace Scaleform { namespace Render { namespace Text { void TextFormat_SetFontSize(TextFormat* pfmt, float pixels); }}} // exe 0x142981610 (sfr_as2_07p)
@@ -418,7 +423,12 @@ void StyleSheetProto::Transform(const FnCall& fn)
     Object* pstyle = fn.Arg(0).ToObject(fn.Env);
     if (!pstyle)
         return;
+#ifndef MS2_GMS2
     Ptr<Object> pformat = *fn.Env->OperatorNew(fn.Env->GetBuiltin(ASBuiltin_TextFormat));
+#else   // MS2_GMS2
+    Ptr<Object> pformat = *fn.Env->OperatorNew(
+        GlobalContext_GetStringManager(fn.Env->StringContext.pContext)->GetBuiltin(ASBuiltin_TextFormat));
+#endif  // !MS2_GMS2
     CSSTextFormatLoader loader(fn.Env, (TextFormatObject*)pformat.GetPtr());
     pstyle->VisitMembers(fn.Env->GetSC(), &loader, 0, 0);
     fn.Result->SetAsObject(pformat);

@@ -254,6 +254,13 @@ public:
     {
         return constructBuiltinObject(reinterpret_cast<SPtr<Object>&>(pobj), gname, argc, argv);
     }
+
+#ifdef MS2_GMS2
+    // The same switch as MS2_AS3_CONSTRUCT_NOALIAS (as3_asvm.h), for the units whose callers keep the result in a register.
+#ifdef MS2_AS3_BUILTIN_NOALIAS
+    __declspec(noalias)
+#endif
+#endif  // MS2_GMS2
     CheckResult constructBuiltinObject(SPtr<Object>& pobj, const char* gname, unsigned argc, const Value* argv); // 0x142532130
     // The class object of the global class gname ("flash.geom.Vector3D"); NULL when there is none.
     Class* GetClass(const StringDataPtr& gname);    // 0x142507be0
@@ -348,7 +355,11 @@ public:
     ArrayDH<Value>                          ScopeStack;         // +0x160
     bool                                    HandleException;    // +0x180
     Value                                   ExceptionObj;       // +0x188
+#ifndef MS2_GMS2
     ArrayLH<SPtr<Instances::fl::GlobalObject> > GlobalObjects;  // +0x1a8
+#else   // MS2_GMS2
+    ArrayLH<Instances::fl::GlobalObject*> GlobalObjects;         // +0x1a8, not owned
+#endif  // !MS2_GMS2
     VMAppDomain*                            SystemDomain;       // +0x1c0 (an SPtr; VMAppDomain is not modeled yet)
     TClassTraitsCache                       ClassTraitsSet;     // +0x1c8 class traits by {name, ns} (Resolve2Vector 0x142563380)
     SPtr<Instances::Namespace>          PublicNamespace;    // +0x1d0

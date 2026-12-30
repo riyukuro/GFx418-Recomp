@@ -63,20 +63,60 @@ public:
 
 // Alignment of the rect: float rects are 16-aligned (4.1.18 is built with SF_ENABLE_SIMD), through an empty base so
 // the edges stay at +0; the aligned temporaries are what give some callers their stack cookie
+#ifndef MS2_GMS2
 template<class T> class RectAlign { };
 template<> class __declspec(align(16)) RectAlign<float> { };
+#else   // MS2_GMS2
+// The edges themselves are in that base, a plain data class without a constructor: that is what makes the compiler
+// treat a local rect as a buffer (stack cookie, slot above the other locals). Rects of int and double are no buffers.
+template<class T> class RectAlign { public: T x1, y1, x2, y2; };
+template<> class __declspec(align(16)) RectAlign<float> { public: float x1, y1, x2, y2; };
+template<> class RectAlign<int>
+{
+public:
+    int x1, y1, x2, y2;
+    RectAlign(int left, int top, int right, int bottom) : x1(left), y1(top), x2(right), y2(bottom) {}
+    RectAlign() {}
+};
+template<> class RectAlign<double>
+{
+public:
+    double x1, y1, x2, y2;
+    RectAlign(double left, double top, double right, double bottom) : x1(left), y1(top), x2(right), y2(bottom) {}
+    RectAlign() {}
+};
+#endif  // !MS2_GMS2
 
 // Edges are stored (x1, y1, x2, y2); x2/y2 are exclusive for integer rects.
 template<class T>
 class Rect : public RectAlign<T>
 {
 public:
+#ifndef MS2_GMS2
     T x1, y1, x2, y2;
 
     Rect() : x1(0), y1(0), x2(0), y2(0) {}
     Rect(T left, T top, T right, T bottom) : x1(left), y1(top), x2(right), y2(bottom) {}
     Rect(T left, T top, const Size<T>& sz) : x1(left), y1(top), x2(left + sz.Width), y2(top + sz.Height) {}
     Rect(const Size<T>& sz) : x1(0), y1(0), x2(sz.Width), y2(sz.Height) {}
+#else   // MS2_GMS2
+    using RectAlign<T>::x1;
+    using RectAlign<T>::y1;
+    using RectAlign<T>::x2;
+    using RectAlign<T>::y2;
+
+#if defined(_MSC_VER) && _MSC_VER < 1800 && !defined(__clang__)  // cl 15 (the video units) has no braces for a base class
+    Rect() { x1 = 0; y1 = 0; x2 = 0; y2 = 0; }
+    Rect(T left, T top, T right, T bottom) { x1 = left; y1 = top; x2 = right; y2 = bottom; }
+    Rect(T left, T top, const Size<T>& sz) { x1 = left; y1 = top; x2 = left + sz.Width; y2 = top + sz.Height; }
+    Rect(const Size<T>& sz) { x1 = 0; y1 = 0; x2 = sz.Width; y2 = sz.Height; }
+#else
+    Rect() : RectAlign<T>{ 0, 0, 0, 0 } {}
+    Rect(T left, T top, T right, T bottom) : RectAlign<T>{ left, top, right, bottom } {}
+    Rect(T left, T top, const Size<T>& sz) : RectAlign<T>{ left, top, left + sz.Width, top + sz.Height } {}
+    Rect(const Size<T>& sz) : RectAlign<T>{ 0, 0, sz.Width, sz.Height } {}
+#endif
+#endif  // !MS2_GMS2
     // copies read all four edges before storing any (SubImage keeps a copy of its rect)
     Rect(const Rect& r) { SetRect(r.x1, r.y1, r.x2, r.y2); }
 
@@ -95,7 +135,15 @@ public:
     template<class S> operator Rect<S>() const { return Rect<S>((S)x1, (S)y1, (S)x2, (S)y2); }
 
     // (appended for the tree nodes, sfr_render_03)
+#ifndef MS2_GMS2
     explicit Rect(T v) : x1(v), y1(v), x2(v), y2(v) {}
+#else   // MS2_GMS2
+#if defined(_MSC_VER) && _MSC_VER < 1800 && !defined(__clang__)
+    explicit Rect(T v) { x1 = v; y1 = v; x2 = v; y2 = v; }
+#else
+    explicit Rect(T v) : RectAlign<T>{ v, v, v, v } {}
+#endif
+#endif  // !MS2_GMS2
     // assignment reads all four edges first, like the copy constructor
     Rect& operator=(const Rect& r) { SetRect(r.x1, r.y1, r.x2, r.y2); return *this; }
     enum NoInitType { NoInit };
@@ -152,7 +200,17 @@ public:
     // (appended for flash.geom, sfr_as3_11) the middle of the rectangle
     T        HCenter() const { return (x1 + x2) / 2; }
     T        VCenter() const { return (y1 + y2) / 2; }
+#ifndef MS2_GMS2
     Point<T> Center() const  { return Point<T>(HCenter(), VCenter()); }
+#else   // MS2_GMS2
+    Point<T> Center() const
+    {
+        Point<T> c;
+        c.x = HCenter();
+        c.y = VCenter();
+        return c;
+    }
+#endif  // !MS2_GMS2
 
     // (appended for the shape bounds, sfr_render_03d)
     Rect& ExpandToPoint(T x, T y)

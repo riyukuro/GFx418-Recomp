@@ -7,6 +7,10 @@
 #include "../include/gfx/as2/as2_action.h"
 #include "../include/gfx/as2/as2_avmcharacter.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 // The LTCG-folded temp ref: no clearing dtor, released by hand.
@@ -29,6 +33,7 @@ FnCall::FnCall(Value* res, const Value& thisVal, Environment* penv, int nargs, i
     : Result(res), ThisPtr(thisVal.ToObjectInterface(penv)), Env(penv), NArgs(nargs),
       FirstArgBottomIndex(firstArgBottomIndex)
 {
+#ifndef MS2_GMS2
     if (thisVal.GetType() == Value::FUNCTION || thisVal.GetType() == Value::FUNCTIONNAME)
     {
         FnCallRefHolder h;
@@ -82,6 +87,13 @@ FnCall::FnCall(Value* res, const Value& thisVal, Environment* penv, int nargs, i
         if (!(fl & FunctionRefBase::FuncRef_Weak) && lf)
             lf->Release();
     }
+#else   // MS2_GMS2
+    if (thisVal.IsFunction())
+    {
+        FunctionRef function(ValueToFunctionInline(thisVal, penv));
+        ThisFunctionRef.Assign(function);
+    }
+#endif  // !MS2_GMS2
 }
 
 }}} // namespace Scaleform::GFx::AS2

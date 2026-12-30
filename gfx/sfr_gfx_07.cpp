@@ -361,7 +361,9 @@ void EditorKit::ClearWideCursor()
 // pass; the colour follows the default text format, or the highlight under the cursor.
 // MS2-FUNCTIONAL stack slot assignment of the locals and the inlined UpdateWideCursor's HighlightDesc differ (frame 0x120 vs 0x110)
 // @0x1426165e0
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void EditorKit::AddDrawCursorInfo(TextLayout::Builder& bld)
 {
     if (IsReadOnly() || !IsFocused())
@@ -425,7 +427,9 @@ void EditorKit::AddDrawCursorInfo(TextLayout::Builder& bld)
         bld.AddCursor(cursorRect, CursorColor.ToColor32());
     }
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // Shows the cursor (state) or hides it and restarts the blink period; blocked skips the next toggle.
 // @0x1426197f0
@@ -445,7 +449,9 @@ void EditorKit::ResetBlink(bool state, bool blocked)
         SetCursorTimerBlocked();
 }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // Scrolls so that the cursor box at pos is inside the text rectangle (not for auto sized fields). True if the
 // scroll offsets changed.
 // @0x1426199a0
@@ -498,7 +504,9 @@ bool EditorKit::ScrollToPosition(UPInt pos, bool avoidComposStr, bool wideCursor
     }
     return rv;
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // Left button: places the cursor and starts a mouse selection; a double click selects the word, a triple click the
 // paragraph.
@@ -711,9 +719,15 @@ bool EditorKit::OnKeyDown(int keyCode, const KeyModifiers& specKeysState)
             if (CalcCursorRectOnScreen(CursorPos, &cursorRect, &lineIndex))
             {
                 lastHorizCursorPos = (LastHorizCursorPos < 0) ? cursorRect.x1 : LastHorizCursorPos;
+#ifndef MS2_GMS2
                 unsigned linesOnScreen = pDocView->GetBottomVScroll();
                 linesOnScreen          = linesOnScreen - pDocView->GetVScrollOffsetValue();
                 ++linesOnScreen;
+#else   // MS2_GMS2
+                unsigned bottomLine    = pDocView->GetBottomVScroll();
+                unsigned topLine       = pDocView->GetVScrollOffsetValue();
+                unsigned linesOnScreen = bottomLine - topLine + 1;
+#endif  // !MS2_GMS2
                 if (lineIndex < linesOnScreen)
                     newPos = 0;
                 else
@@ -728,9 +742,15 @@ bool EditorKit::OnKeyDown(int keyCode, const KeyModifiers& specKeysState)
             if (CalcCursorRectOnScreen(CursorPos, &cursorRect, &lineIndex))
             {
                 lastHorizCursorPos = (LastHorizCursorPos < 0) ? cursorRect.x1 : LastHorizCursorPos;
+#ifndef MS2_GMS2
                 unsigned linesOnScreen = pDocView->GetBottomVScroll();
                 linesOnScreen          = linesOnScreen - pDocView->GetVScrollOffsetValue();
                 ++linesOnScreen;
+#else   // MS2_GMS2
+                unsigned bottomLine    = pDocView->GetBottomVScroll();
+                unsigned topLine       = pDocView->GetVScrollOffsetValue();
+                unsigned linesOnScreen = bottomLine - topLine + 1;
+#endif  // !MS2_GMS2
                 lineIndex += linesOnScreen;
                 if (lineIndex >= pDocView->GetLinesCount())
                     newPos = len;
@@ -830,14 +850,24 @@ bool EditorKit::OnKeyDown(int keyCode, const KeyModifiers& specKeysState)
         case TextKeyMap::KeyAct_Cut:
             if (pClipboard)
             {
+#ifndef MS2_GMS2
                 ClearShiftPressed();
                 if (IsReadOnly() || pke->Action == TextKeyMap::KeyAct_Copy)
                 {
+#else   // MS2_GMS2
+                if (IsReadOnly() || pke->Action == TextKeyMap::KeyAct_Copy)
+                {
+                    ClearShiftPressed();
+#endif  // !MS2_GMS2
                     CopyToClipboard(beginSel, endSel, DoesUseRichClipboard());
                     noActions = true;
                 }
                 else
                 {
+
+#ifdef MS2_GMS2
+                    ClearShiftPressed();
+#endif  // MS2_GMS2
                     CutToClipboard(beginSel, endSel, DoesUseRichClipboard());
                     newPos           = Alg::PMin(beginSel, endSel);
                     needChangeNotify = true;
@@ -1104,6 +1134,7 @@ UPInt EditorKit::PasteFromClipboard(UPInt startPos, UPInt endPos, bool useRichCl
         for (UPInt i = 0, pos = 0; i < l; ++i, ++pos)
         {
             UInt32 wcharCode = s.GetCharAt(i);
+#ifndef MS2_GMS2
             if (CheckRestrict(wcharCode))
                 continue;
             int up  = SFtowupper(wchar_t(wcharCode));
@@ -1113,6 +1144,17 @@ UPInt EditorKit::PasteFromClipboard(UPInt startPos, UPInt endPos, bool useRichCl
             else
                 wcharCode = UInt32(low);
             if (!CheckRestrict(wcharCode))
+#else   // MS2_GMS2
+            if (!pRestrict->RestrictRanges.GetIteratorAt(int(wcharCode)).IsFinished())
+                continue;
+            int up  = SFtowupper(wchar_t(wcharCode));
+            int low = SFtowlower(wchar_t(wcharCode));
+            if (int(wcharCode) != up)
+                wcharCode = UInt32(up);
+            else
+                wcharCode = UInt32(low);
+            if (pRestrict->RestrictRanges.GetIteratorAt(int(wcharCode)).IsFinished())
+#endif  // !MS2_GMS2
             {
                 DocView::DeleteCharCommand cmd(pos);
                 pDocView->EditCommand(DocView::Cmd_DeleteChar, &cmd);

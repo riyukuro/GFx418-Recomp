@@ -1006,10 +1006,21 @@ void Scaleform::Render::DICommand_PaletteMap::ExecuteSW(Scaleform::Render::DICom
     ImagePlane d, s;
     dest.GetPlane(0, &d);
     src.GetPlane(0, &s);
+#ifndef MS2_GMS2
     Point<SInt32> delta;
     Rect<SInt32> dstClippedRect;
     if (!Sfr22CalcDestClippedRect(*this, src, dest, SourceRect, dstClippedRect, delta))
         return;
+#else   // MS2_GMS2
+    Point<SInt32> delta = DestPoint - SourceRect.TopLeft();
+    Rect<SInt32> srcImageRect(src.GetSize());
+    Rect<SInt32> dstImageRect(dest.GetSize());
+    Rect<SInt32> srcClippedRect, dstClippedRect;
+    if (!srcImageRect.IntersectRect(&srcClippedRect, SourceRect))
+        return;
+    if (!Sfr22RectPlus(srcClippedRect, delta).IntersectRect(&dstClippedRect, dstImageRect))
+        return;
+#endif  // !MS2_GMS2
 
     SInt32 x, y, channel;
     for (y = dstClippedRect.y1; y < dstClippedRect.y2; y++)
@@ -1092,7 +1103,12 @@ void Scaleform::Render::DICommand_CopyPixels::ExecuteSW(Scaleform::Render::DICom
             UByte outAlpha = srcAlpha;
             if (MergeAlpha)
             {
+#ifndef MS2_GMS2
                 outAlpha = (UByte)((0xFF - srcAlpha) * (dstAlpha / 255.0f) + srcAlpha); // SDK Alg::Lerp<UByte, float>
+#else   // MS2_GMS2
+                const float t = dstAlpha / 255.0f;
+                outAlpha = (UByte)((0xFF - srcAlpha) * t + srcAlpha);
+#endif  // !MS2_GMS2
             }
             if (!pImage->IsTransparent())
             {
@@ -1195,7 +1211,12 @@ void Scaleform::Render::DICommand_FloodFill::ExecuteSW(Scaleform::Render::DIComm
         imageRect.IntersectRect(&intersection, Rect<SInt32>(pt.x, pt.y, Size<SInt32>(1,1)));
         if ( intersection.Width() * intersection.Height() > 0 ) // SDK intersection.Area()
         {
+#ifndef MS2_GMS2
             if( overwriteColor == dest.GetPixel(pt.x, pt.y) )
+#else   // MS2_GMS2
+            const UInt32 oldColor = overwriteColor.ToColor32();
+            if( dest.GetPixel(pt.x, pt.y).ToColor32() == oldColor )
+#endif  // !MS2_GMS2
             {
                 dest.SetPixelARGB(pt.x, pt.y, fillColor);
 
@@ -3566,6 +3587,54 @@ void GFx::AMP::ImageInfo::Write(File& str, UInt32 version) const
 // The manager's request table (+0xa8): HashLH<UInt64, ArrayLH<void*> >::Get, the FixedSizeHash
 // of the eight key bytes; returns the channel array (entry + 0x18) or null.
 typedef HashLH<UInt64, ArrayLH<void*> > Sfr22RequestHash;
+
+#ifdef MS2_GMS2
+typedef HashNode<UInt64, ArrayLH<void*>, FixedSizeHash<UInt64> > Sfr22RequestNode;
+typedef HashsetCachedNodeEntry<Sfr22RequestNode, Sfr22RequestNode::NodeHashF> Sfr22RequestEntry;
+typedef HashSetBase<Sfr22RequestNode, Sfr22RequestNode::NodeHashF, Sfr22RequestNode::NodeAltHashF,
+                    AllocatorLH<UInt64, Stat_Default_Mem>, Sfr22RequestEntry> Sfr22RequestSet;
+// Expanded where a finished request is taken off its list.
+template<> template<> __forceinline void Sfr22RequestSet::RemoveAlt<UInt64>(const UInt64& key)
+{
+    if (pTable == 0)
+        return;
+
+    UPInt              h   = Sfr22RequestNode::NodeAltHashF()(key);
+    SPInt              idx = h & pTable->SizeMask;
+    Sfr22RequestEntry* e   = &E(idx);
+
+    // Nothing chained at this natural slot.
+    if (e->IsEmpty() || (e->GetCachedHash(pTable->SizeMask) != (UPInt)idx))
+        return;
+
+    SPInt home = idx;
+    SPInt prev = -1;
+    while ((e->GetCachedHash(pTable->SizeMask) != (UPInt)home) || !(e->Value == key))
+    {
+        prev = idx;
+        idx  = e->NextInChain;
+        if (idx == -1)
+            return;
+        e = &E(idx);
+    }
+
+    if (home == idx)
+    {
+        // Removing the chain head: pull its successor into the natural slot.
+        if (!e->IsEndOfChain())
+        {
+            Sfr22RequestEntry* next = &E(e->NextInChain);
+            e->Clear();
+            new (e) Sfr22RequestEntry(*next);
+            e = next;
+        }
+    }
+    else
+        E(prev).NextInChain = e->NextInChain;
+    e->Clear();
+    pTable->EntryCount--;
+}
+#endif  // MS2_GMS2
 // @0x142745630
 __declspec(noinline) void* FindAudioRequestEntry(void** set, const unsigned char* key)
 {
@@ -3605,7 +3674,11 @@ void RemoveAudioRequest(void* manager, void* request)
             }
             if (emptyCount == entry[1]) {
                 removeKey = *reinterpret_cast<unsigned long long*>(sound + 0x40);
+#ifndef MS2_GMS2
                 FUN_142742830(reinterpret_cast<long long*>(set), &removeKey);
+#else   // MS2_GMS2
+                reinterpret_cast<Sfr22RequestHash*>(set)->Remove(removeKey);
+#endif  // !MS2_GMS2
             }
 
             // Only reached with a found entry (an unknown key skips straight to the unlock, 0x142745525).
@@ -3832,10 +3905,104 @@ void FuncTreeItem::ResetTreeIds(FuncTreeItem* other)
 }
 }}
 
+#ifdef MS2_GMS2
+// The sound renderer of FMOD (SDK SoundRendererFMODImpl) with the list of its sound resources. The first virtual is the deleting destructor.
+// The virtuals are the functions that stand under their own names in this and the neighbour units.
+struct Sfr22SoundNode
+{
+    virtual void*   Delete(unsigned flags);
+    virtual void    ReleaseResource();
+    Sfr22SoundNode* pNext;
+    Sfr22SoundNode* pPrev;
+    __forceinline Sfr22SoundNode()
+    {
+        pNext = this;
+        pPrev = this;
+    }
+    __forceinline Sfr22SoundNode(Sfr22SoundNode* list)
+    {
+        pPrev = list->pPrev;
+        pNext = list;
+        list->pPrev->pNext = this;
+        list->pPrev = this;
+    }
+};
+
+struct Sfr22SoundPtr
+{
+    void* pObject;
+    __forceinline Sfr22SoundPtr() : pObject(NULL) {}
+    __forceinline void operator=(void* p)
+    {
+        if (p)
+            FUN_14257dc30(p);
+        if (pObject)
+            FUN_14257dcb0(pObject);
+        pObject = p;
+    }
+};
+
+struct Sfr22RendererObject
+{
+    virtual void* Delete(unsigned flags);
+    volatile int  RefCount;
+    __forceinline Sfr22RendererObject() : RefCount(1) {}
+};
+
+// SDK SoundRendererFMODImpl. The order of the virtuals is that of SoundRendererFMOD.
+struct Sfr22Renderer : Sfr22RendererObject
+{
+    void*            pSystem;
+    Sfr22SoundPtr    pThread;
+    Scaleform::Event WakeEvent;
+    alignas(8) volatile bool StopThread;
+    Scaleform::Lock  ChannelLock;
+    void*            pChannels;
+    Sfr22SoundNode   Samples;
+    Scaleform::Lock  SampleLock;
+    bool             CallUpdate;
+    bool             ThreadedUpdate;
+    float            MixRate;
+    __forceinline Sfr22Renderer()
+        : pSystem(NULL), WakeEvent(false, false), ChannelLock(0), pChannels(NULL), SampleLock(0), CallUpdate(false), MixRate(0.0f)
+    {
+        StopThread = false;
+    }
+    virtual void* Delete(unsigned flags);
+    virtual bool  GetRenderCaps(unsigned* caps);
+    virtual void* CreateSampleFromFile(const char* name, bool streaming);
+    virtual void* CreateSampleFromData(void* data);
+    virtual void* CreateSampleFromAuxStreamer(void* streamer, unsigned channels, unsigned rate, bool wide);
+    virtual int   PlaySample(void* sample, bool paused);
+    virtual float GetMasterVolume();
+    virtual void  SetMasterVolume(float volume);
+    virtual float Update();
+    virtual void  Mute(bool mute);
+    virtual void* GetFMODSystem();
+    virtual bool  Initialize(void* system, unsigned char callUpdate, unsigned char threadedUpdate);
+    virtual void  Finalize();
+};
+#pragma comment(linker, "/alternatename:?Delete@Sfr22RendererObject@Scaleform@@UEAAPEAXI@Z=??_GRefCountImplCore@Scaleform@@UEAAPEAXI@Z")
+#pragma comment(linker, "/alternatename:?Delete@Sfr22Renderer@Scaleform@@UEAAPEAXI@Z=?FUN_142743cf0@GFx@Scaleform@@YAPEAXPEAXI@Z")
+#pragma comment(linker, "/alternatename:?GetRenderCaps@Sfr22Renderer@Scaleform@@UEAA_NPEAI@Z=?FUN_142745a90@GFx@Scaleform@@YA_NPEAXPEAI@Z")
+#pragma comment(linker, "/alternatename:?CreateSampleFromFile@Sfr22Renderer@Scaleform@@UEAAPEAXPEBD_N@Z=?CreateAudioRequest@Scaleform@@YAPEAXPEAXPEBD_N@Z")
+#pragma comment(linker, "/alternatename:?CreateSampleFromData@Sfr22Renderer@Scaleform@@UEAAPEAXPEAX@Z=?FUN_1427449f0@Scaleform@@YAPEAXPEAX0@Z")
+#pragma comment(linker, "/alternatename:?CreateSampleFromAuxStreamer@Sfr22Renderer@Scaleform@@UEAAPEAXPEAXII_N@Z=?CreateBufferedAudioRequest@Scaleform@@YAPEAXPEAX0II_N@Z")
+#pragma comment(linker, "/alternatename:?PlaySample@Sfr22Renderer@Scaleform@@UEAAHPEAX_N@Z=?FUN_142745f30@GFx@Scaleform@@YAHPEAX0_N@Z")
+#pragma comment(linker, "/alternatename:?GetMasterVolume@Sfr22Renderer@Scaleform@@UEAAMXZ=?QueryMasterVolume@Scaleform@@YAMPEAX@Z")
+#pragma comment(linker, "/alternatename:?SetMasterVolume@Sfr22Renderer@Scaleform@@UEAAXM@Z=?FUN_1427464c0@GFx@Scaleform@@YAXPEAXM@Z")
+#pragma comment(linker, "/alternatename:?Update@Sfr22Renderer@Scaleform@@UEAAMXZ=?FUN_1427471a0@GFx@Scaleform@@YAMPEAX@Z")
+#pragma comment(linker, "/alternatename:?Mute@Sfr22Renderer@Scaleform@@UEAAX_N@Z=?SetMasterMuted@Scaleform@@YAXPEAX_N@Z")
+#pragma comment(linker, "/alternatename:?GetFMODSystem@Sfr22Renderer@Scaleform@@UEAAPEAXXZ=?FUN_142745830@GFx@Scaleform@@YAPEAXPEAX@Z")
+#pragma comment(linker, "/alternatename:?Initialize@Sfr22Renderer@Scaleform@@UEAA_NPEAXEE@Z=?InitializeAudioSystem@Scaleform@@YA_NPEAX0EE@Z")
+#pragma comment(linker, "/alternatename:?Finalize@Sfr22Renderer@Scaleform@@UEAAXXZ=?FUN_142745620@GFx@Scaleform@@YAXPEAX@Z")
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: allocates the audio event manager and constructs its event, locks, and circular list sentinel.
 // @0x142744fe0
 Sound::SoundRendererFMOD* Sound::SoundRendererFMOD::CreateSoundRenderer()
 {
+#ifndef MS2_GMS2
     auto** heapVtable = *reinterpret_cast<void***>(DAT_143b15f60);
     // The exe allocates it with no AllocInfo (r8 = 0), so it lands in the default memory stat.
     auto* object = static_cast<unsigned char*>(reinterpret_cast<void* (*)(void*, std::size_t, const void*)>(heapVtable[10])(
@@ -3858,6 +4025,10 @@ Sound::SoundRendererFMOD* Sound::SoundRendererFMOD::CreateSoundRenderer()
         object[0x78] = 0;
     }
     return reinterpret_cast<Sound::SoundRendererFMOD*>(object);
+#else   // MS2_GMS2
+    void* const memory = Memory::pGlobalHeap->Alloc(sizeof(Sfr22Renderer), static_cast<const AllocInfo*>(NULL));
+    return reinterpret_cast<Sound::SoundRendererFMOD*>(memory ? ::new (memory) Sfr22Renderer : NULL);
+#endif  // !MS2_GMS2
 }
 
 namespace GFx { namespace AMP {
@@ -3993,6 +4164,120 @@ static __forceinline FMOD_RESULT Sfr22SampleCreateDataSound(unsigned char* sampl
         *reinterpret_cast<const char**>(psd + 0x20), flags, &exinfo, psound);
 }
 
+#ifdef MS2_GMS2
+// The sound sample of the FMOD renderer (SDK SoundSampleFMODImpl): a counted object that is a node of the renderer's resource list too.
+// The first virtual is the deleting destructor. The virtuals are the functions that stand under their own names in this and the neighbour units.
+struct Sfr22SoundObject
+{
+    virtual void*    Delete(unsigned flags);
+    virtual void*    GetSoundRenderer() = 0;
+    virtual bool     IsPlayable() = 0;
+    virtual float    GetDuration() = 0;
+    virtual unsigned GetBytesLoaded() = 0;
+    virtual unsigned GetBytesTotal() = 0;
+    volatile int     RefCount;
+    __forceinline Sfr22SoundObject() : RefCount(1) {}
+};
+
+struct Sfr22SoundDataPtr
+{
+    RefCountNTSImpl* pObject;
+    __forceinline Sfr22SoundDataPtr(RefCountNTSImpl* p)
+    {
+        if (p)
+            p->AddRef();
+        pObject = p;
+    }
+};
+
+struct Sfr22SoundSample : Sfr22SoundObject, Sfr22SoundNode
+{
+    unsigned char* pPlayer;
+    FMOD::Sound*   pSound;
+    Sfr22SoundPtr  pSoundData;
+    __forceinline Sfr22SoundSample(unsigned char* player) : Sfr22SoundNode(reinterpret_cast<Sfr22SoundNode*>(player + 0xb0))
+    {
+        pPlayer = player;
+        pSound = NULL;
+    }
+    virtual void*    Delete(unsigned flags);
+    virtual void*    GetSoundRenderer();
+    virtual bool     IsPlayable();
+    virtual float    GetDuration();
+    virtual unsigned GetBytesLoaded();
+    virtual unsigned GetBytesTotal();
+    virtual void*    CreateChannel(bool paused);
+    virtual void     ReleaseResource();
+};
+
+// SDK SoundSampleFMODAuxStreamerImpl: a sample that plays what an AuxStreamer delivers.
+struct Sfr22StreamedSample : Sfr22SoundSample
+{
+    Sfr22SoundPtr pStreamer;
+    unsigned      Channels;
+    unsigned      SampleRate;
+    unsigned      Bits;
+    void*         pBuffer;
+    unsigned      BufferSize;
+    unsigned      Length;
+    int           Format;
+    unsigned      Position[2];
+    __forceinline Sfr22StreamedSample(unsigned char* player, void* streamer, unsigned channels, unsigned rate, int wide)
+        : Sfr22SoundSample(player)
+    {
+        Channels = channels;
+        SampleRate = rate;
+        pBuffer = NULL;
+        BufferSize = 0;
+        Position[0] = 0;
+        Position[1] = 0;
+        pStreamer = streamer;
+        Format = wide == 0 ? 2 : 5;
+        Bits = wide == 0 ? 16 : 32;
+        Length = (SampleRate / 1000u) * (Bits >> 3) * Channels * 0x5dcu;
+
+        FMOD_CREATESOUNDEXINFO info;
+        std::memset(&info, 0, sizeof(info));
+        info.cbsize = sizeof(info);
+        info.length = Length;
+        info.numchannels = Channels;
+        info.defaultfrequency = SampleRate;
+        info.format = Format;
+        if ((*reinterpret_cast<FMOD::System**>(pPlayer + 0x10))->createSound(nullptr, 0x442, &info, &pSound) != 0)
+            pSound = NULL;
+        else
+        {
+            unsigned soundLength = 0;
+            pSound->getLength(&soundLength, 4);
+        }
+    }
+    virtual void* Delete(unsigned flags);
+    virtual void* CreateChannel(bool paused);
+};
+
+// The members of the streamer of a movie's sound (+0x28 of it).
+struct Sfr22StreamerData
+{
+    Sfr22SoundDataPtr pSoundData;
+    void*             pDecoder;
+    void*             pPlayer;
+    __forceinline Sfr22StreamerData(void* player, RefCountNTSImpl* data) : pSoundData(data), pDecoder(NULL), pPlayer(player) {}
+};
+#pragma comment(linker, "/alternatename:?Delete@Sfr22SoundObject@Scaleform@@UEAAPEAXI@Z=?FUN_142743db0@GFx@Scaleform@@YAPEAXPEAXI@Z")
+#pragma comment(linker, "/alternatename:?Delete@Sfr22SoundNode@Scaleform@@UEAAPEAXI@Z=?FUN_142743a30@GFx@Scaleform@@YAPEAXPEAXI@Z")
+#pragma comment(linker, "/alternatename:?ReleaseResource@Sfr22SoundNode@Scaleform@@UEAAXXZ=?FUN_142746220@GFx@Scaleform@@YAXPEAX@Z")
+#pragma comment(linker, "/alternatename:?Delete@Sfr22SoundSample@Scaleform@@UEAAPEAXI@Z=?FUN_142743e00@GFx@Scaleform@@YAPEAXPEAXI@Z")
+#pragma comment(linker, "/alternatename:?GetSoundRenderer@Sfr22SoundSample@Scaleform@@UEAAPEAXXZ=?FUN_142745b80@GFx@Scaleform@@YAPEAXPEAX@Z")
+#pragma comment(linker, "/alternatename:?IsPlayable@Sfr22SoundSample@Scaleform@@UEAA_NXZ=?FUN_142745c30@GFx@Scaleform@@YA_NPEAX@Z")
+#pragma comment(linker, "/alternatename:?GetDuration@Sfr22SoundSample@Scaleform@@UEAAMXZ=?QuerySoundDuration@Scaleform@@YAMPEAX@Z")
+#pragma comment(linker, "/alternatename:?GetBytesLoaded@Sfr22SoundSample@Scaleform@@UEAAIXZ=?QuerySoundLengthCopy@Scaleform@@YAIPEAX@Z")
+#pragma comment(linker, "/alternatename:?GetBytesTotal@Sfr22SoundSample@Scaleform@@UEAAIXZ=?QuerySoundLength@Scaleform@@YAIPEAX@Z")
+#pragma comment(linker, "/alternatename:?CreateChannel@Sfr22SoundSample@Scaleform@@UEAAPEAX_N@Z=?FUN_142746a40@GFx@Scaleform@@YAPEAXPEAX_N@Z")
+#pragma comment(linker, "/alternatename:?ReleaseResource@Sfr22SoundSample@Scaleform@@UEAAXXZ=?ReleaseAudioRequestRecord@Scaleform@@YAXPEAX@Z")
+#pragma comment(linker, "/alternatename:?Delete@Sfr22StreamedSample@Scaleform@@UEAAPEAXI@Z=?FUN_142743e60@GFx@Scaleform@@YAPEAXPEAXI@Z")
+#pragma comment(linker, "/alternatename:?CreateChannel@Sfr22StreamedSample@Scaleform@@UEAAPEAX_N@Z=?FUN_142746bd0@GFx@Scaleform@@YAPEAXPEAX_N@Z")
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: SoundRendererFMODImpl::CreateSampleFromData (SDK 4.2): a callback-fed stream sample becomes a
 // SwfSoundStreamer handed to CreateSampleFromAuxStreamer (vtable[4]); any other sample is a SoundSampleFMODImpl
 // whose FMOD sound is created from the file name or from the in-memory data.
@@ -4029,10 +4314,14 @@ void* FUN_1427449f0(void* manager, void* requestData)
             *reinterpret_cast<void**>(sentinel + 0x10) = node;
             *reinterpret_cast<void***>(mem) = &AS3StreamRequestVtable;
             *reinterpret_cast<void***>(node) = &AS3StreamRequestNodeVtable;
+#ifndef MS2_GMS2
             *reinterpret_cast<int*>(request + 8) += 1;
             *reinterpret_cast<void**>(mem + 0x28) = requestData;
             *reinterpret_cast<void**>(mem + 0x30) = nullptr;
             *reinterpret_cast<void**>(mem + 0x38) = manager;
+#else   // MS2_GMS2
+            ::new (mem + 0x28) Sfr22StreamerData(manager, reinterpret_cast<RefCountNTSImpl*>(request));
+#endif  // !MS2_GMS2
             streamer = mem;
         } else {
             streamer = nullptr;
@@ -4051,6 +4340,7 @@ void* FUN_1427449f0(void* manager, void* requestData)
     }
 
     // Ptr<SoundSampleFMODImpl> psample = *SF_NEW SoundSampleFMODImpl(this)
+#ifndef MS2_GMS2
     auto* mem = static_cast<unsigned char*>(Memory::Alloc(0x40));
     unsigned char* sample;
     if (mem) {
@@ -4072,6 +4362,10 @@ void* FUN_1427449f0(void* manager, void* requestData)
     } else {
         sample = nullptr;
     }
+#else   // MS2_GMS2
+    void* const mem = Memory::Alloc(sizeof(Sfr22SoundSample));
+    unsigned char* const sample = reinterpret_cast<unsigned char*>(mem ? ::new (mem) Sfr22SoundSample(managerBytes) : NULL);
+#endif  // !MS2_GMS2
     // psample->pSoundData = psd: Ptr<SoundDataBase>::operator= (NTS refcount) AddRefs the new data, Releases the old, stores.
     struct DataPtr {
         unsigned char* pObject;
@@ -4112,6 +4406,7 @@ void* CreateAudioRequest(void* manager, const char* path, bool stream)
         Lock::Locker locker(reinterpret_cast<Lock*>(managerBytes + 0xc8));
         // SF_NEW SoundRequest(manager): the ctor chain stores each base vtable in turn and links
         // the node (+0x10) at the tail of the manager's request list (sentinel +0xb0).
+#ifndef MS2_GMS2
         auto* mem = static_cast<unsigned char*>(Memory::Alloc(0x40));
         if (mem) {
             *reinterpret_cast<void**>(mem) = AS3SoundObjectBaseVtable;
@@ -4132,6 +4427,10 @@ void* CreateAudioRequest(void* manager, const char* path, bool stream)
         } else {
             object = nullptr;
         }
+#else   // MS2_GMS2
+        void* const mem = Memory::Alloc(sizeof(Sfr22SoundSample));
+        object = reinterpret_cast<unsigned char*>(mem ? ::new (mem) Sfr22SoundSample(managerBytes) : NULL);
+#endif  // !MS2_GMS2
     }
     auto* system = *reinterpret_cast<FMOD::System**>(managerBytes + 0x10);
     auto* sound = reinterpret_cast<FMOD::Sound**>(object + 0x30);
@@ -4158,6 +4457,7 @@ void* CreateAudioRequest(void* manager, const char* path, bool stream)
 // @0x1427447f0
 void* CreateBufferedAudioRequest(void* manager, void* backing, unsigned channels, unsigned rate, bool wideSamples)
 {
+#ifndef MS2_GMS2
     auto* managerBytes = static_cast<unsigned char*>(manager);
     Lock::Locker locker(reinterpret_cast<Lock*>(managerBytes + 0xc8));
     // SF_NEW BufferedSoundRequest(manager): same ctor chain as CreateAudioRequest, 0x78 bytes.
@@ -4226,6 +4526,13 @@ void* CreateBufferedAudioRequest(void* manager, void* backing, unsigned channels
         result = nullptr;
     }
     return result;
+#else   // MS2_GMS2
+    auto* managerBytes = static_cast<unsigned char*>(manager);
+    Lock::Locker locker(reinterpret_cast<Lock*>(managerBytes + 0xc8));
+    void* const mem = Memory::Alloc(sizeof(Sfr22StreamedSample));
+    // the image tests the whole dword of the last argument
+    return mem ? ::new (mem) Sfr22StreamedSample(managerBytes, backing, channels, rate, *reinterpret_cast<const int*>(&wideSamples)) : NULL;
+#endif  // !MS2_GMS2
 }
 
 // Color::SetRGBAFloat (SDK Render_Color.h): SetRGBFloat, then SetAlphaFloat.

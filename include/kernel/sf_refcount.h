@@ -117,6 +117,13 @@ private:
 template<typename T>
 inline Pickable<T> MakePickable(T* p) { return Pickable<T>(p); }
 
+#ifdef MS2_GMS2
+// A unit where the image has the copy of a pointer expanded sets it to __forceinline (unitdefs.tsv).
+#ifndef MS2_SF_PTR_COPY
+#define MS2_SF_PTR_COPY
+#endif
+#endif  // MS2_GMS2
+
 // Intrusive smart pointer: AddRef on store, Release on overwrite/destruction. Assigning a reference (*p) takes it over
 // without AddRef.
 template<class C>
@@ -140,7 +147,11 @@ public:
         pObject = src.pObject;
     }
     template<class R>
+#ifndef MS2_GMS2
     Ptr(Ptr<R>& src)
+#else   // MS2_GMS2
+    MS2_SF_PTR_COPY Ptr(Ptr<R>& src)
+#endif  // !MS2_GMS2
     {
         if (src) src->AddRef();
         pObject = src;

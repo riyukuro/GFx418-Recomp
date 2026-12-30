@@ -11,6 +11,10 @@
 #include "ms2/scaleform/include/kernel/sf_alg.h"
 #include <string.h>
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace Render { namespace Text {
 
 struct SGMLElementDesc
@@ -130,7 +134,7 @@ void* DeleteHTMLImageTagDesc(HTMLImageTagDesc* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x70);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x70);
     }
     return p;
 }

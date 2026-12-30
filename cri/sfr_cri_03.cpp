@@ -4403,6 +4403,172 @@ CriSint32 criSjUni_GetNumChainPool(void* streamJoint);
 
 #pragma optimize("s", on)                     // this exe CRI obj was built for size (/Os)
 void criusfdmx_exec_decode(void* object);
+
+#ifdef MS2_GMS2
+// The demultiplexer stands in another object file than criSj_SplitChunk (sfr_cri_03b): its registers are not known here.
+// @0x1400334a0
+void criusfdmx_exec_decode(void* object)
+{
+    struct Chunk { CriUint8* Data; CriUint32 Size; };
+    struct TrackEntry { void* Queue; CriUint32 Type; CriUint32 Id; };
+    struct Demux
+    {
+        CriUint8 Reserved00[9];
+        CriUint8 State;
+        CriUint8 Flush;
+        CriUint8 Primed;
+        CriSint32 Count;
+        void* Input;
+        TrackEntry* Tracks;
+        void* Output;
+    };
+    // the parsed header as fields: a CriUint8[0x24] local would get a /GS cookie, which the exe obj has none of.
+    struct UsfHeader { CriUint32 ChunkId; CriUint32 Size; CriUint32 Word08; CriUint8 Byte0C, Byte0D, Byte0E, Kind; CriUint32 Words[5]; };
+    static_assert(offsetof(Demux, Output) == 0x20 && sizeof(TrackEntry) == 0x10 && sizeof(UsfHeader) == 0x24, "layout");
+    Demux* demux = (Demux*)object;
+    void* input = demux->Input;
+    void* output = demux->Output;
+    TrackEntry* tracks = demux->Tracks;
+    CriSint32 count = demux->Count;
+    Chunk first;
+    Chunk tail;
+    Chunk second;
+    Chunk split;
+    Chunk rest;
+    UsfHeader header;
+    CriSint32 i;
+    CriSint32 available;
+    CriUint32 length;
+    if (demux->Primed == 1)
+    {
+        criSj_GetChunk(tracks[count].Queue, 1, 0xffffffff, &first);
+        while (first.Size != 0)
+        {
+            criSj_PutChunk(tracks[count].Queue, 0, &first);
+            criSj_GetChunk(tracks[count].Queue, 1, 0xffffffff, &first);
+        }
+        count++;
+    }
+    // Give back what a track has finished reading.
+    for (;;)
+    {
+        criSj_GetChunk(output, 1, 0xffffffff, &first);
+        if (first.Size == 0)
+        {
+            if (demux->State == 2)
+            {
+                demux->State = 3;
+                return;
+            }
+            break;
+        }
+        for (i = 0; i < count; i++)
+        {
+            if (tracks[i].Queue != NULL)
+            {
+                criSj_GetChunk(tracks[i].Queue, 0, 0xffffffff, &second);
+                if (first.Data == second.Data)
+                {
+                    length = second.Size;
+                    if (first.Size < length)
+                        length = first.Size;
+                    criSj_SplitChunk(&first, length, &first, &split);
+                    criSj_SplitChunk(&second, length, &second, &rest);
+                    criSj_PutChunk(input, 0, &first);
+                    criSj_UngetChunk(output, 1, &split);
+                    criSj_UngetChunk(tracks[i].Queue, 0, &rest);
+                    break;
+                }
+                criSj_UngetChunk(tracks[i].Queue, 0, &second);
+            }
+        }
+        if (i == count)
+        {
+            criSj_UngetChunk(output, 1, &first);
+            break;
+        }
+    }
+    // Hand the chunks of the input to the tracks they belong to.
+    for (;;)
+    {
+        available = FUN_1400467b8(input, 1);
+        criSj_GetChunk(input, 1, 0x7fffffff, &first);
+        if (first.Size == 0)
+            break;
+        available -= first.Size;
+        if (first.Data[0] == 0)
+        {
+            criSj_UngetChunk(input, 1, &first);
+            criusfdmx_discard_zerodata(object);
+            continue;
+        }
+        tail.Size = 0;
+        tail.Data = NULL;
+        if (criUsfCmn_ParseUsfHeaderStd(first.Data, first.Size, (CriUsfStandardHeader*)&header) == 0)
+        {
+            criSj_UngetChunk(input, 1, &first);
+            return;
+        }
+        if (first.Size < header.Size + 8)
+        {
+            // The chunk goes on at the start of the ring buffer.
+            if (available <= 0)
+            {
+                criSj_UngetChunk(input, 1, &first);
+                return;
+            }
+            criSj_GetChunk(input, 1, 0x7fffffff, &tail);
+            if (tail.Size + first.Size < header.Size + 8)
+            {
+                criSj_UngetChunk(input, 1, &tail);
+                criSj_UngetChunk(input, 1, &first);
+                return;
+            }
+            criSj_SplitChunk(&tail, header.Size - first.Size + 8, &tail, &second);
+        }
+        else
+        {
+            criSj_SplitChunk(&first, header.Size + 8, &first, &second);
+        }
+        criSj_UngetChunk(input, 1, &second);
+        for (i = 0; i < count; i++)
+        {
+            if (tracks[i].Queue != NULL && (tracks[i].Type == 0 || tracks[i].Type == header.ChunkId) &&
+                (tracks[i].Id == 0xffffffff || tracks[i].Id == header.Byte0C))
+            {
+                if (criSjUni_GetNumChainPool(output) <= 2 || criSjUni_GetNumChainPool(tracks[i].Queue) <= 2)
+                {
+                    if (tail.Data != NULL)
+                        criSj_UngetChunk(input, 1, &tail);
+                    criSj_UngetChunk(input, 1, &first);
+                    return;
+                }
+                criSj_PutChunk(tracks[i].Queue, 1, &first);
+                criSj_PutChunk(output, 1, &first);
+                first.Data = NULL;
+                first.Size = 0;
+                if (tail.Data != NULL)
+                {
+                    criSj_PutChunk(tracks[i].Queue, 1, &tail);
+                    criSj_PutChunk(output, 1, &tail);
+                    tail.Data = NULL;
+                    tail.Size = 0;
+                }
+                break;
+            }
+        }
+        if (i == count)
+        {
+            if (tail.Data != NULL)
+                criSj_UngetChunk(input, 1, &tail);
+            criSj_UngetChunk(input, 1, &first);
+            return;
+        }
+    }
+    if (demux->Flush == 1)
+        demux->State = 2;
+}
+#endif  // MS2_GMS2
 #pragma optimize("", on)
 
 // ---- MPEG video (PSFD section) macroblock reconstruction helpers ----
@@ -5670,6 +5836,7 @@ inline void CriMpvSetTiledFrame(void* frame, CriUint8* base, CriSint32 width, Cr
 }
 
 #pragma optimize("", off)                    // this exe CRI obj was built without optimization (/Od)
+#ifndef MS2_GMS2
 // MS2-FUNCTIONAL: pull the next demuxed video picture, decode it and update the reference-picture window. Still DIFF
 // by structure, same behaviour: the exe switches on the picture type (case 1-2 I/P, case 3 B, default "D Picture" at
 // one site), describes the tiled planes inline and reads player fields directly, where ours uses an if chain and
@@ -5954,6 +6121,335 @@ CriSint32 crivmpv_DecodeOnePictureInPool(void* player)
         }
     }
 }
+#else   // MS2_GMS2
+// width and height of the frame planes in the frame pool: whole macroblocks, lines on 128 bytes, an even count of rows
+#define MPVPOOL_UP(value, unit) (((value) + ((unit) - 1)) / (unit) * (unit))
+#define MPVPOOL_LUMA_LINE(width) MPVPOOL_UP(MPVPOOL_UP(width, 16), 128)
+#define MPVPOOL_CHROMA_LINE(width) MPVPOOL_UP(MPVPOOL_UP(width, 16) / 2, 128)
+#define MPVPOOL_SET_FRAME(frame, base, width, height)                                                              \
+    (frame).LumaLine = (CriSint16)MPVPOOL_LUMA_LINE(width);                                                        \
+    (frame).ChromaLine = (CriSint16)MPVPOOL_CHROMA_LINE(width);                                                    \
+    (frame).Luma = (base);                                                                                         \
+    (frame).Cb = (frame).Luma + MPVPOOL_LUMA_LINE(width) * MPVPOOL_UP(height, 32);                                 \
+    (frame).Cr = (frame).Cb + MPVPOOL_CHROMA_LINE(width) * (MPVPOOL_UP(height, 32) / 2)
+// take the next demuxed video picture, decode it into a frame of the pool and move the window of reference pictures.
+CriSint32 crivmpv_DecodeOnePictureInPool(void* player)
+{
+    struct Chunk { CriUint8* Data; CriSint32 Size; };
+    struct Frame { CriUint8* Cb; CriUint8* Cr; CriUint8* Luma; CriSint16 ChromaLine; CriSint16 LumaLine; CriUint32 Reserved1c; };
+    struct Frames { Frame Forward; Frame Backward; Frame Current; void* Attributes; };
+    struct Output { CriUint8* Picture; CriSint32 Reserved08; CriSint32 Width; CriSint32 Height; CriUint32 Rate; CriUint64 Time;
+                    CriUint64 TimeUnit; CriUint32 Reserved28[0x1e]; CriSint32 Reserveda0; CriUint32 Reserveda4[2]; CriSint32 Csc; };
+    struct Record { CriUint8* Picture; CriUint64 Reserved08; Output Info; };
+    struct Player
+    {
+        CriUint32 Reserved00[6]; CriSint32 Status; CriUint32 Reserved1c[6]; CriUint32 DecodeMode; CriUint32 Rate; CriUint32 Reserved3c[7];
+        void* Pool; Chunk Reference; void* Shown; void* Decoder; Frames Pictures; CriUint64 Reservede8[2];
+        CriSint32 Width; CriSint32 Height; CriUint32 Reserved100[4]; CriSint32 PictureType; CriUint32 Reserved114[0x1b];
+        void* Input; CriSint32 InputPictures; CriSint32 AnchorPictures; CriUint32 Reserved190; CriUint32 DecodedPictures; CriUint32 Reserved198;
+        CriSint32 WindowSkips; CriUint32 SkipRequests; CriSint32 SkippedPictures; CriUint32 Reserved1a8; CriSint32 SequenceEnd; CriUint32 Reserved1b0[0x22];
+        CriSint32 WindowBase; CriSint32 WindowSize; CriSint32 ShownPictures; CriUint32 Reserved244;
+        void (*Inspect)(void*, void*, void*); void* InspectArgument;
+    };
+    // Names chosen so cl 15's name-hash slot order matches the image's stack layout.
+    Chunk* secondary;
+    CriSint32 ndone;
+    Chunk* sub;
+    CriSint32 pictureType;
+    CriUint8* top;                           // start of the picture
+    CriSint32 ret;
+    CriSint32 ndecoded;
+    Output* picatr;
+    Chunk ck;
+    Record* frmobj;
+    CriUint32 buf[0x10];                     // copy of the user data
+    CriSint32 to_skip;
+    Chunk stream2;                           // second half of a packet that is split
+    CriSint32 width;
+    CriSint32 height;
+    CriSint32 total;
+    unsigned int usersize;
+    Chunk pending;                           // the reference picture that is shown now
+    Chunk input;                             // what the decoder reads
+    CriSint32 csc_flag;
+    CriSint32 unref;                         // a reference is missing (only set, never read)
+    int advance;                             // length of the picture's headers
+    Chunk extra;
+    Frames* pics;
+    Chunk pkt;                               // the video data inside the demuxed packet
+    CriSint32 readsize;                      // bytes the decoder has read
+    CriSint32 dropAnchor;                    // drops a picture on request
+    CriSint32 noanchor;                      // there is no reference at all
+    Chunk frm;                               // the free frame
+
+    readsize = 0;
+    ndecoded = 0;
+    ((Player*)player)->Shown = NULL;
+    while (ndecoded == 0)
+    {
+        csc_flag = 0;
+        to_skip = 0;
+        dropAnchor = 0;
+        unref = 0;
+        noanchor = 0;
+        if ((CriUint32)FUN_1400467b8(((Player*)player)->Input, 2) <= 0)
+            return ndecoded;
+        if (criSj_GetChunk(((Player*)player)->Input, 2, 0xffffffff, &ck), ((Player*)player)->Inspect != NULL)
+        {
+            sub = NULL;
+            if (FUN_14003d6c0(&ck) != 0)
+            {
+                criSj_GetChunk(((Player*)player)->Input, 2, 0xffffffff, &extra);
+                sub = &extra;
+            }
+            ((Player*)player)->Inspect(&ck, sub, ((Player*)player)->InspectArgument);
+            if (sub != NULL)
+                criSj_UngetChunk(((Player*)player)->Input, 2, &extra);
+        }
+        pkt.Data = (CriUint8*)criUsfCmn_GetContents(ck.Data, ck.Size, &pkt.Size);
+        top = (CriUint8*)FUN_1400530c0((__int64)pkt.Data, pkt.Size, 0x4c);
+        if (top == NULL)
+        {
+            criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+            FUN_140041110(0, "E06100901M : Failed MPV_SearchDelim().", ((Player*)player)->DecodedPictures);
+            ((Player*)player)->Status = 4;
+            return ndecoded;
+        }
+        FUN_1400511d0((__int64)((Player*)player)->Decoder, (unsigned __int64)buf, 0x40);
+        input.Data = top;
+        input.Size = ck.Size - (CriSint32)(top - ck.Data);
+        ret = MPV_DecodePicAtr((unsigned __int64)((Player*)player)->Decoder, (unsigned __int64*)&input, &advance);
+        if (ret != 0)
+        {
+            criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+            FUN_140041110(0, "E06100902M : failed MPV_DecodePicAtr().", ((Player*)player)->DecodedPictures);
+            ((Player*)player)->Status = 4;
+            return ndecoded;
+        }
+        ret = MPV_GetPicAtr((__int64)((Player*)player)->Decoder, (int*)&((Player*)player)->Width);
+        if (ret != 0)
+        {
+            criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+            FUN_140041110(0, "E06100903M : MPV_GetPicAtr().", ((Player*)player)->DecodedPictures);
+            ((Player*)player)->Status = 4;
+            return ndecoded;
+        }
+        width = ((Player*)player)->Width;
+        height = ((Player*)player)->Height;
+        pictureType = ((Player*)player)->PictureType;
+        MPV_GetPicUsr((__int64)((Player*)player)->Decoder, 0, &usersize);
+        csc_flag = retrieveCscFlag(buf, usersize);
+        input.Data += advance;
+        input.Size -= advance;
+        criSj_GetChunk(((Player*)player)->Pool, 0, 0xffffffff, &frm);
+        if (frm.Data == NULL)
+        {
+            criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+            crivmpv_occurFatalError(0, "E06100904M : Can't get chunk data from frame buffer Sj.", 0);
+            ((Player*)player)->Status = 4;
+            return ndecoded;
+        }
+        frmobj = (Record*)frm.Data;
+        pics = &((Player*)player)->Pictures;
+        MPVPOOL_SET_FRAME(pics->Current, frmobj->Picture, width, height);
+        pics->Attributes = &((Player*)player)->Width;
+        switch (pictureType)
+        {
+        case 1:
+        case 2:
+            if (pics->Forward.Luma == NULL && pics->Backward.Luma == NULL)
+            {
+                if (pictureType == 2)
+                {
+                    // a P picture without a reference
+                    to_skip = 1;
+                    if (((Player*)player)->DecodeMode == 1)
+                    {
+                    }
+                    else
+                    {
+                        unref = 1;
+                        noanchor = 1;
+                    }
+                    break;
+                }
+                if (((Player*)player)->DecodeMode == 1)
+                {
+                    ((Player*)player)->Shown = pics->Current.Luma;
+                    crivmpv_AddDataLineToFramePool(player, (void**)&frm);
+                    ((Player*)player)->ShownPictures += 1;
+                }
+                else
+                {
+                    MPVPOOL_SET_FRAME(pics->Backward, pics->Current.Luma, width, height);
+                    ((Player*)player)->Shown = NULL;
+                    ((Player*)player)->Reference = frm;
+                }
+            }
+            else if (pics->Forward.Luma == NULL && pics->Backward.Luma != NULL)
+            {
+                MPVPOOL_SET_FRAME(pics->Forward, pics->Backward.Luma, width, height);
+                MPVPOOL_SET_FRAME(pics->Backward, pics->Current.Luma, width, height);
+                ((Player*)player)->Shown = pics->Forward.Luma;
+                pending = ((Player*)player)->Reference;
+                if (pending.Data == NULL)
+                {
+                    criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+                    crivmpv_occurFatalError(0, "E06100905M : Failed in crivmpv_DecodeOnePictureInPool() [IP-1]", 0);
+                    ((Player*)player)->Status = 4;
+                    return ndecoded;
+                }
+                crivmpv_AddDataLineToFramePool(player, (void**)&pending);
+                ((Player*)player)->ShownPictures += 1;
+                ((Player*)player)->Reference = frm;
+            }
+            else
+            {
+                MPVPOOL_SET_FRAME(pics->Forward, pics->Backward.Luma, width, height);
+                MPVPOOL_SET_FRAME(pics->Backward, pics->Current.Luma, width, height);
+                ((Player*)player)->Shown = pics->Forward.Luma;
+                if ((CriUint32)FUN_1400467b8(((Player*)player)->Pool, 3) > 0)
+                {
+                    criSj_GetChunk(((Player*)player)->Pool, 3, 0xffffffff, &pending);
+                    if (pending.Data == NULL)
+                    {
+                        criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+                        crivmpv_occurFatalError(0, "E06100906M : Failed in crivmpv_DecodeOnePictureInPool() [IP-2a]", 0);
+                        ((Player*)player)->Status = 4;
+                        return ndecoded;
+                    }
+                    criSj_PutChunk(((Player*)player)->Pool, 0, &pending);
+                }
+                pending = ((Player*)player)->Reference;
+                if (pending.Data == NULL)
+                {
+                    criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+                    crivmpv_occurFatalError(0, "E06100907M : Failed in crivmpv_DecodeOnePictureInPool() [IP-2b]", 0);
+                    ((Player*)player)->Status = 4;
+                    return ndecoded;
+                }
+                crivmpv_AddDataLineToFramePool(player, (void**)&pending);
+                ((Player*)player)->ShownPictures += 1;
+                ((Player*)player)->Reference = frm;
+            }
+            break;
+        case 3:
+            if (((Player*)player)->DecodeMode <= 2)
+            {
+                to_skip = 1;
+                break;
+            }
+            if (pics->Backward.Luma == NULL || pics->Forward.Luma == NULL)
+            {
+                to_skip = 1;
+                unref = 1;
+                if (pics->Backward.Luma == NULL && pics->Forward.Luma == NULL)
+                    noanchor = 1;
+            }
+            else
+            {
+                ((Player*)player)->Shown = pics->Current.Luma;
+            }
+            if (noanchor != 1)
+                ((Player*)player)->ShownPictures += 1;
+            break;
+        default:
+            criSj_UngetChunk(((Player*)player)->Input, 2, &ck);
+            FUN_140041110(0, "E06100908M : Found D Picture.", 0);
+            ((Player*)player)->Status = 4;
+            return ndecoded;
+        }
+        total = ((Player*)player)->WindowBase + ((Player*)player)->WindowSize;
+        ndone = ((Player*)player)->WindowBase + ((Player*)player)->ShownPictures - 1;
+        if (total > 0 && pictureType == 3 && ndone < total)
+        {
+            to_skip = 1;
+            ((Player*)player)->WindowSkips += 1;
+        }
+        if (ndone >= total && ((Player*)player)->SkipRequests > 0 && pictureType == 3)
+        {
+            to_skip = 1;
+            dropAnchor = 1;
+        }
+        if (to_skip == 1)
+        {
+            criSj_UngetChunk(((Player*)player)->Pool, 0, &frm);
+            criSj_PutChunk(((Player*)player)->Input, 0, &ck);
+            if (FUN_14003d6c0(&ck) != 0)
+            {
+                criSj_GetChunk(((Player*)player)->Input, 2, 0xffffffff, &extra);
+                criSj_PutChunk(((Player*)player)->Input, 0, &extra);
+            }
+            ((Player*)player)->InputPictures -= 1;
+            if (noanchor == 1)
+            {
+                ((Player*)player)->AnchorPictures -= 1;
+            }
+            else
+            {
+                ((Player*)player)->SkippedPictures += 1;
+                if (dropAnchor == 1)
+                    ((Player*)player)->SkipRequests -= 1;
+            }
+            FUN_14003ed40(player);
+        }
+        else
+        {
+            secondary = NULL;
+            if (FUN_14003d6c0(&ck) != 0)
+            {
+                criSj_GetChunk(((Player*)player)->Input, 2, 0xffffffff, &extra);
+                stream2.Data = extra.Data;
+                stream2.Size = extra.Size;
+                secondary = &stream2;
+            }
+            else
+            {
+                stream2.Size = 0;
+                stream2.Data = NULL;
+            }
+            ret = decodeFrmUsingSjrbf(player, &input, secondary, &readsize, pics);
+            if (ret != 0)
+            {
+                criSj_UngetChunk(((Player*)player)->Input, 2, &pkt);
+                FUN_140041110(0, "E06100909M : Failed MPV_DecodeFrm().", 0);
+                ((Player*)player)->Status = 4;
+                return ndecoded;
+            }
+            ((Player*)player)->DecodedPictures += 1;
+            ndecoded += 1;
+            picatr = &frmobj->Info;
+            picatr->Picture = pics->Current.Luma;
+            picatr->Reserved08 = 0;
+            picatr->Width = ((Player*)player)->Width;
+            picatr->Height = ((Player*)player)->Height;
+            picatr->Rate = ((Player*)player)->Rate;
+            picatr->Time = 0;
+            picatr->TimeUnit = ((Player*)player)->Rate;
+            picatr->Reserveda0 = 0;
+            picatr->Csc = csc_flag;
+            if (searchSequenceEndCode(&input, &stream2, readsize) == 1)
+                ((Player*)player)->SequenceEnd = 1;
+            if (pictureType == 3)
+                crivmpv_AddDataLineToFramePool(player, (void**)&frm);
+            criSj_PutChunk(((Player*)player)->Input, 0, &ck);
+            if (FUN_14003d6c0(&ck) != 0)
+            {
+                extra.Data = stream2.Data;
+                extra.Size = stream2.Size;
+                criSj_PutChunk(((Player*)player)->Input, 0, &extra);
+            }
+            ((Player*)player)->InputPictures -= 1;
+            FUN_14003ed40(player);
+        }
+    }
+    return ndecoded;
+}
+#undef MPVPOOL_SET_FRAME
+#undef MPVPOOL_CHROMA_LINE
+#undef MPVPOOL_LUMA_LINE
+#undef MPVPOOL_UP
+#endif  // !MS2_GMS2
 #pragma optimize("", on)
 
 // ---- full-exe unresolved: leaves without .pdata that data_cri / data_data_game reference as ?FUN_<va>@@YAXXZ ----

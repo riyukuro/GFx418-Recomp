@@ -106,7 +106,9 @@ const int Builtin_badtype_ = 47; // the string of a value of no known type
 const int Builtin_null     = 52;
 const int Builtin_true     = 53;
 const int Builtin_false    = 54;
+#ifndef MS2_GMS2
 const int Builtin_valueOf  = 87;
+#endif  // !MS2_GMS2
 
 } // namespace
 
@@ -152,7 +154,7 @@ Number Value::ToNumber(Environment* penv) const
     {
         Value            toValueFunc;
         ObjectInterface* piobj = ToObjectInterface_Call(penv);
-        if (penv && piobj->GetMemberRaw(penv->GetSC(), penv->GetBuiltin(Builtin_valueOf), &toValueFunc))
+        if (penv && piobj->GetMemberRaw(penv->GetSC(), penv->GetBuiltin(Builtin_valueOf /*GMS2 ASBuiltin_valueOf*/), &toValueFunc))
         {
             Number retVal;
             if (ToNumberRecursionGuardStart(penv))
@@ -172,8 +174,10 @@ Number Value::ToNumber(Environment* penv) const
             else
             {
                 retVal = NumberUtil::NaN();
+#ifndef MS2_GMS2
                 if (penv->IsVerboseActionErrors())
                     penv->LogScriptError("Stack overflow, max level of 255 nested calls of valueOf is reached.");
+#endif  // !MS2_GMS2
             }
             --penv->FuncCallNestingLevel;
             return retVal;
@@ -216,7 +220,7 @@ Value Value::ToPrimitive(Environment* penv, hint h) const
         Value            toValueFunc;
         ObjectInterface* piobj = ToObjectInterface(penv);
 
-        if (penv && piobj && piobj->GetMemberRaw(penv->GetSC(), penv->GetBuiltin(Builtin_valueOf), &toValueFunc))
+        if (penv && piobj && piobj->GetMemberRaw(penv->GetSC(), penv->GetBuiltin(Builtin_valueOf /*GMS2 ASBuiltin_valueOf*/), &toValueFunc))
         {
             Value result;
             if (ToNumberRecursionGuardStart(penv))
@@ -230,8 +234,10 @@ Value Value::ToPrimitive(Environment* penv, hint h) const
             }
             else
             {
+#ifndef MS2_GMS2
                 if (penv->IsVerboseActionErrors())
                     penv->LogScriptError("Stack overflow, max level of 255 nested calls of valueOf is reached.");
+#endif  // !MS2_GMS2
             }
             --penv->FuncCallNestingLevel;
 
@@ -339,8 +345,10 @@ ASString Value::ToStringImpl(Environment* penv, int precision, bool debug) const
             else
             {
                 stringVal = penv->GetBuiltin(ASBuiltin_typeObject_);
+#ifndef MS2_GMS2
                 if (penv->IsVerboseActionErrors())
                     penv->LogScriptError("Stack overflow, max level of 255 nested calls of toString is reached.");
+#endif  // !MS2_GMS2
             }
             --penv->FuncCallNestingLevel;
         }

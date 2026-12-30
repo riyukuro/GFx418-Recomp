@@ -89,7 +89,11 @@ bool TreeText::NodeData::PropagateUp(Entry* entry) const
         if (!Is3D())
             M2D().EncloseTransform(&parentBounds, bounds);
         else
+#ifndef MS2_GMS2
             parentBounds = M3D().EncloseTransform(bounds);
+#else   // MS2_GMS2
+            M3D().EncloseTransform(&parentBounds, bounds);
+#endif  // !MS2_GMS2
     }
 
     if (bounds != AproxLocalBounds || parentBounds != bounds)

@@ -497,8 +497,13 @@ namespace Classes { namespace fl_external
     void ExternalInterface::call(Value& result, unsigned argc, const Value* argv)
     {
         ASVM& asvm = static_cast<ASVM&>(GetVM());
+#ifndef MS2_GMS2
         MovieRoot* root = asvm.GetMovieRoot();
         MovieImpl* movie = root->GetMovieImpl();
+#else   // MS2_GMS2
+        MovieImpl* movie = asvm.GetMovieImpl();
+        MovieRoot* root = asvm.GetMovieRoot();
+#endif  // !MS2_GMS2
         if (movie->pExtIntfHandler)
         {
             unsigned nargs = 0;

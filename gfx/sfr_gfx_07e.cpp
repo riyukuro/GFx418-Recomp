@@ -447,7 +447,11 @@ struct SWFProcessInfo
 // @0x142636cc0
 // MS2-FUNCTIONAL: register allocation (same stores; the exe keeps this in rsi and saves one more register)
 LoadProcess::LoadProcess(MovieDataDef* pdataDef, LoadStates* pstates, unsigned loadFlags)
+#ifndef MS2_GMS2
     : LoaderTask(pstates, Id_MovieDataLoad), ProcessStream(0, pdataDef->pData->GetHeap(), 0, 0), SWFFileAttributes(0)
+#else   // MS2_GMS2
+    : LoaderTask(pstates, Id_MovieDataLoad), Info(pdataDef->pData->GetHeap())
+#endif  // !MS2_GMS2
 {
     ParseFlags      = pstates->pParseControl ? pstates->pParseControl->ParseFlags : 0;
     pLoadData       = pdataDef->pData;
@@ -478,7 +482,11 @@ LoadProcess::~LoadProcess()
 {
     pJpegTables = 0;
     Ptr<LoadUpdateSync> pupdateSync = pLoadData->GetFrameUpdateSync();
+#ifndef MS2_GMS2
     ProcessStream.ShutDown();
+#else   // MS2_GMS2
+    Info.ProcessStream.ShutDown();
+#endif  // !MS2_GMS2
     pLoadData    = 0;
     pBindProcess = 0;
     if (pupdateSync)
@@ -939,11 +947,20 @@ void LoadProcess::AddImportData(ImportData* pimportData)
 // @0x142638110
 bool LoadProcess::BeginSWFLoading(File* pfile)
 {
+#ifndef MS2_GMS2
     if (!reinterpret_cast<SWFProcessInfo*>(&ProcessStream)
+#else   // MS2_GMS2
+    if (!reinterpret_cast<SWFProcessInfo*>(&Info.ProcessStream)
+#endif  // !MS2_GMS2
              ->Initialize(pfile, pLoadStates->pLog, pLoadStates->pZlibSupport, pLoadStates->pParseControl, true))
         return false;
+#ifndef MS2_GMS2
     pLoadData->FileAttributes = SWFFileAttributes;
     pLoadData->BeginSWFLoading(Header);
+#else   // MS2_GMS2
+    pLoadData->FileAttributes = Info.SWFFileAttributes;
+    pLoadData->BeginSWFLoading(Info.Header);
+#endif  // !MS2_GMS2
     return true;
 }
 

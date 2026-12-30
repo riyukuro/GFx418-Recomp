@@ -18,6 +18,18 @@ namespace Scaleform { namespace GFx { namespace AS2 {
 }}} // namespace Scaleform::GFx::AS2
 // ASStringHash<GlobalContext::ClassRegEntry>::Get, defined with plain pointer parameters in sfr_video_04.
 void* FUN_140001bd0(void* phash, void* pkey);
+
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+namespace Scaleform { namespace GFx { namespace AS2 {
+typedef decltype(GlobalContext::BuiltinClassesRegistry) ClassRegistry;
+}}} // namespace Scaleform::GFx::AS2
+// the image's compiler could see this body
+inline __declspec(noinline) void* FUN_140001bd0(void* phash, void* pkey)
+{
+    return static_cast<Scaleform::GFx::AS2::ClassRegistry*>(phash)->Get(*static_cast<const Scaleform::GFx::ASString*>(pkey));
+}
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 namespace {
@@ -116,7 +128,11 @@ FunctionObject* GlobalContext::ResolveFunctionName(const ASString& functionName)
         return 0;
     if (!pentry->ResolvedFunc)
     {
+#ifndef MS2_GMS2
         FunctionRef ctor(static_cast<const FunctionRefBase&>(pentry->Register(this)));
+#else   // MS2_GMS2
+        FunctionRef ctor(static_cast<const FunctionRefBase&>(pentry->Register(this)), FunctionRefCopyTag());
+#endif  // !MS2_GMS2
         // the registration may have grown the table
         pentry               = BuiltinRegistrarOf(this, functionName);
         pentry->ResolvedFunc = ctor.Function;

@@ -24,6 +24,10 @@
 #include "../include/gfx/gfx_state.h"
 #include "../include/gfx/gfx_value.h"
 #include "../include/gfx/gfx_imemanager.h"
+
+#ifdef MS2_GMS2
+#include "../include/gfx/gfx_imecandidateliststyle.h"
+#endif  // MS2_GMS2
 #include "../include/gfx/gfx_imemanagerwin32.h"
 #include "../include/gfx/gfx_event.h"
 #include "../include/gfx/gfx_textfield.h"
@@ -32,6 +36,11 @@
 #include "../include/gfx/as3/as3_avm.h"   // AvmMovieClip (and as3_support.h)
 #include "../include/gfx/xml/xml_object.h"
 #include "ms2/scaleform/kernel/sf_wstring.h"
+
+#ifdef MS2_GMS2
+#include <msctf.h>
+#include "ms2/scaleform/ime/sfr_ime_01_gms2.h"
+#endif  // MS2_GMS2
 
 // Scaleform::UTF8Util::EncodeString (exe 0x1425a73c0); the shared sf_utf8util.h does not declare it.
 namespace Scaleform { namespace UTF8Util { void SF_STDCALL EncodeString(char* buff, const wchar_t* chars, SPInt length); } }
@@ -212,6 +221,13 @@ extern "C" void FUN_1422fbf60(void*);
 extern "C" void __identifier("??1?$ArrayLH@VString@Scaleform@@$01UArrayDefaultPolicy@2@@Scaleform@@QEAA@XZ")(void*);
 #define FUN_1422fbf60 __identifier("??1?$ArrayLH@VString@Scaleform@@$01UArrayDefaultPolicy@2@@Scaleform@@QEAA@XZ")
 #endif
+
+#ifdef MS2_GMS2
+// The global client calls the destructor of the array base here.
+#undef FUN_1422fbf60
+extern "C" void __identifier("??1?$ArrayBase@U?$ArrayData@VString@Scaleform@@U?$AllocatorLH@VString@Scaleform@@$01@2@UArrayDefaultPolicy@2@@Scaleform@@@Scaleform@@QEAA@XZ")(void*);
+#define FUN_1422fbf60 __identifier("??1?$ArrayBase@U?$ArrayData@VString@Scaleform@@U?$AllocatorLH@VString@Scaleform@@$01@2@UArrayDefaultPolicy@2@@Scaleform@@@Scaleform@@QEAA@XZ")
+#endif  // MS2_GMS2
 #ifndef MS2_HOOK_DLL
 // the body is the client's /Od instantiation of that dtor
 #endif
@@ -483,6 +499,7 @@ LRESULT FUN_1423d02d0(unsigned long long* self, UINT message, unsigned long long
 // the exe's registers (self in rsi, result in rdi, temporary in rbx). Left: the exe saves rbx inside case 5 and
 // restores it there; cl saves it in the prologue and restores it at the shared exit.
 // @0x1423d41f0
+#ifndef MS2_GMS2
 LRESULT FUN_1423d41f0(unsigned long long* self, unsigned reason, unsigned long long message, unsigned long long value)
 {
     void* child = reinterpret_cast<void*>(self[1]);
@@ -537,6 +554,65 @@ LRESULT FUN_1423d41f0(unsigned long long* self, unsigned reason, unsigned long l
     }
     return handled;
 }
+#else   // MS2_GMS2
+static __forceinline LRESULT Ime01OnMessage5(unsigned long long* self, unsigned char* child)
+{
+    Ptr<IMEManagerBase> ime = reinterpret_cast<StateBag*>(child + 0x10)->GetIMEManager();
+    reinterpret_cast<void(*)(void*, int)>(reinterpret_cast<void**>(self[0])[0x118 / sizeof(void*)])(self, 0);
+    return static_cast<unsigned>(*reinterpret_cast<int*>(self + 0x13) - 5) > 1;
+}
+
+LRESULT FUN_1423d41f0(unsigned long long* self, unsigned reason, unsigned long long message, unsigned long long value)
+{
+    void* child = reinterpret_cast<void*>(self[1]);
+    if (!child) return 0;
+    LRESULT handled = 0;
+    *reinterpret_cast<unsigned*>(reinterpret_cast<unsigned char*>(self) + 0x5b8) = static_cast<unsigned>(value);
+    Scaleform::GFx::Value unused;
+    switch (message) {
+    case 3:
+        reinterpret_cast<void(*)(void*, int)>(reinterpret_cast<void**>(self[0])[0x110 / sizeof(void*)])(self, 0);
+        handled = static_cast<unsigned>(*reinterpret_cast<int*>(self + 0x13) - 5) > 1;
+        break;
+    case 4: {
+        FUN_1423d9500(reinterpret_cast<void*>(self[6]));
+        *reinterpret_cast<unsigned char*>(reinterpret_cast<unsigned char*>(self) + 0x5bc) = 0;
+        Scaleform::GFx::Value result;
+        void* movie = reinterpret_cast<void*>(self[0x15]);
+        void* values = *reinterpret_cast<void**>(static_cast<unsigned char*>(movie) + 0x18);
+        if (values)
+            reinterpret_cast<void(*)(void*, const char*, Scaleform::GFx::Value*, unsigned, unsigned)>(
+                (*reinterpret_cast<void***>(values))[0x78 / sizeof(void*)])(
+                    values, "RemoveList", &result, 0, 0);
+        break;
+    }
+    case 5: {
+        handled = Ime01OnMessage5(self, static_cast<unsigned char*>(child));
+        break;
+    }
+    case 0xe: {
+        const int mode = *reinterpret_cast<int*>(self + 0x13);
+        if (mode == 4) {
+            if (*reinterpret_cast<unsigned*>(reinterpret_cast<unsigned char*>(self) + 0x9c) == 0x04040404 &&
+                (value == 1 || value == 2)) {
+                handled = 1;
+                break;
+            }
+        } else if (mode == 2) {
+            if (value == 0x10 || value == 0x11 || value == 0x1a || value == 0x1b || value == 0x1c) {
+                handled = 1;
+                break;
+            }
+        }
+    }
+    default:
+        reinterpret_cast<void(*)(void*, unsigned long long, unsigned long long, unsigned long long)>(
+            reinterpret_cast<void**>(self[0])[0x70 / sizeof(void*)])(self, reason, message, value);
+        break;
+    }
+    return handled;
+}
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: destroys the XML node chain after unlinking each DOM string node from its hash table. noinline:
 // FUN_1423c8bb0 calls it out of line, as the exe does.
@@ -555,6 +631,19 @@ __declspec(noinline) void FUN_1423cb0f0(void* self)
     }
 }
 
+
+#ifdef MS2_GMS2
+// The set's nodes keep their 32-bit hash at +0x20, not at DOMStringNode::HashFlags (+0x10).
+struct Ime01NodeHash
+{
+    UPInt operator()(Scaleform::GFx::XML::DOMStringNode* const& node) const
+    { return *reinterpret_cast<const UInt32*>(reinterpret_cast<const char*>(node) + 0x20); }
+};
+typedef Scaleform::HashSetBase<Scaleform::GFx::XML::DOMStringNode*, Ime01NodeHash, Ime01NodeHash,
+    Scaleform::AllocatorLH<Scaleform::GFx::XML::DOMStringNode*, 0x201>,
+    Scaleform::HashsetEntry<Scaleform::GFx::XML::DOMStringNode*, Ime01NodeHash>> Ime01StringSetBase;
+
+#endif  // MS2_GMS2
 // FUN_1423cc570 unlinks a DOM string node from the owner's hash set (an inlined Scaleform HashSet::RemoveAlt
 // written as a member that reads pTable directly) and frees its key.
 static __forceinline unsigned long long* Ime01HashEntry(unsigned long long* table, unsigned long long index)
@@ -604,11 +693,89 @@ __forceinline void Ime01NodeSet::RemoveAlt(unsigned long long* node)
 // @0x1423cc570
 void FUN_1423cc570(unsigned long long* node)
 {
+#ifndef MS2_GMS2
     auto* owner = reinterpret_cast<Ime01NodeSet*>(node[6]);
     if (owner) owner->RemoveAlt(node);
+#else   // MS2_GMS2
+    auto* owner = reinterpret_cast<unsigned long long*>(node[6]);
+    if (owner) reinterpret_cast<Ime01StringSetBase*>(owner + 1)->RemoveAlt(reinterpret_cast<Scaleform::GFx::XML::DOMStringNode*>(node));
+#endif  // !MS2_GMS2
     void** heap = *reinterpret_cast<void***>(DAT_143b15f60);
     reinterpret_cast<void(*)(void*, void*)>(heap[12])(DAT_143b15f60, reinterpret_cast<void*>(node[0]));
 }
+
+#ifdef MS2_GMS2
+// The input method window of the text services. A layout is one entry of the installed input methods, a mode is one
+// language the user can switch to, an entry is one keyboard layout of the registry.
+struct Ime01Layout
+{
+    const char* m_pName;
+    unsigned __int64 pad_08;
+    String m_name1;
+    String m_name2;
+    unsigned m_id;
+    void* m_pLayout;
+};
+struct Ime01Mode
+{
+    const char* m_pName;
+    unsigned __int64 pad_08;
+    unsigned m_id;
+    unsigned pad_14[3];
+};
+struct Ime01Entry
+{
+    char* m_pImeFile;
+    char* m_pText;
+    unsigned m_nLayout;
+    unsigned m_bLoaded;
+};
+class Ime01TsfWindow
+{
+public:
+    virtual void V0();
+    virtual void V1();
+    virtual void V2();
+    virtual unsigned GetLayoutLanguage(unsigned nId);
+    virtual void V4();
+    virtual void V5();
+    virtual void V6();
+    virtual void V7();
+    virtual void ShowLabel(const char* pText);
+    virtual void ShowMode(const char* pText);
+
+    unsigned char pad_08[0x7c];
+    unsigned m_nLanguage;                       // +0x84
+    unsigned m_nMode;                           // +0x88
+    Scaleform::Array<Ime01Mode> m_Modes;        // +0x90
+    unsigned char pad_a8[0x10];
+    Scaleform::Array<Ime01Layout> m_Layouts;    // +0xb8
+    unsigned m_nLayouts;                        // +0xd0
+    unsigned char pad_d8[0x80];
+    Scaleform::Array<Ime01Entry> m_Entries;     // +0x158
+    unsigned char pad_170[0x20];
+    unsigned* m_pStates;                        // +0x190
+};
+// The four predefined conversion modes of the input method manager.
+struct Ime01ModeDef
+{
+    unsigned conversion;
+    unsigned long long language;
+};
+class Ime01ModeOwner
+{
+public:
+    unsigned char pad_00[0x170];
+    Scaleform::Array<Ime01ModeDef> m_Records;     // +0x170
+    __forceinline void Add(unsigned conversion, unsigned long long language)
+    {
+        Ime01ModeDef record;
+        record.conversion = conversion;
+        record.language = language;
+        m_Records.PushBack(record);
+    }
+};
+#endif  // MS2_GMS2
 
 // MS2-FUNCTIONAL: the exe keeps the output in rdi and the string node in rbx; ours swaps them. Same code otherwise.
 // Returns the state's ID as a number and its +0x18 string as the Value property.
@@ -874,6 +1041,7 @@ unsigned char FUN_1423da320(void* object)
 {
     using Release = ULONG(*)(void*);
     auto* bytes = static_cast<unsigned char*>(object);
+#ifndef MS2_GMS2
     void* first = nullptr;
     void* second = nullptr;
     void* third = nullptr;
@@ -891,10 +1059,28 @@ unsigned char FUN_1423da320(void* object)
                     (*reinterpret_cast<void***>(second))[0])(second, &IID_ITfCandidateListUIElementBehavior, &third);
                 if (hr3 >= 0 && third) {
                     reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(third))[0x88 / sizeof(void*)])(third);
+#else   // MS2_GMS2
+    ITfUIElementMgr* first = nullptr;
+    ITfUIElement* second = nullptr;
+    ITfCandidateListUIElementBehavior* third = nullptr;
+    unsigned char result = 0;
+    HRESULT hr;
+    if (!*reinterpret_cast<void**>(bytes + 0x28)) return 0;
+    try {
+        void* initial = *reinterpret_cast<void**>(bytes + 0x28);
+        hr = static_cast<IUnknown*>(initial)->QueryInterface(IID_ITfUIElementMgr, reinterpret_cast<void**>(&first));
+        if (hr >= 0) {
+            hr = first->GetUIElement(*reinterpret_cast<unsigned*>(bytes + 0x64), &second);
+            if (second && SUCCEEDED(hr)) {
+                hr = second->QueryInterface(IID_ITfCandidateListUIElementBehavior, reinterpret_cast<void**>(&third));
+                if (hr >= 0 && third) {
+                    third->Abort();
+#endif  // !MS2_GMS2
                     result = 1;
                 }
             }
         }
+#ifndef MS2_GMS2
         if (first) reinterpret_cast<Release>((*reinterpret_cast<void***>(first))[2])(first);
         if (second) reinterpret_cast<Release>((*reinterpret_cast<void***>(second))[2])(second);
         if (third) reinterpret_cast<Release>((*reinterpret_cast<void***>(third))[2])(third);
@@ -902,6 +1088,15 @@ unsigned char FUN_1423da320(void* object)
         if (first) reinterpret_cast<Release>((*reinterpret_cast<void***>(first))[2])(first);
         if (second) reinterpret_cast<Release>((*reinterpret_cast<void***>(second))[2])(second);
         if (third) reinterpret_cast<Release>((*reinterpret_cast<void***>(third))[2])(third);
+#else   // MS2_GMS2
+        if (first) first->Release();
+        if (second) second->Release();
+        if (third) third->Release();
+    } catch (...) {
+        if (first) first->Release();
+        if (second) second->Release();
+        if (third) third->Release();
+#endif  // !MS2_GMS2
     }
     return result;
 }
@@ -924,6 +1119,7 @@ struct __declspec(novtable) Ime01ThreadMgrEventSink {
     virtual long long OnPushContext(void* context) = 0;
     virtual long long OnPopContext(void* context) = 0;
 };
+#ifndef MS2_GMS2
 struct __declspec(novtable) Ime01UIElementSink {
     virtual HRESULT QueryInterface(const unsigned long long* iid, void** output) = 0;
     virtual int AddRef() = 0;
@@ -961,6 +1157,49 @@ public:
     unsigned long long userData;       // +0x70
     unsigned char tail78[0x110 - 0x78];
 };
+#else   // MS2_GMS2
+struct __declspec(novtable) Ime01UIElementInterface {
+    virtual HRESULT QueryInterface(const unsigned long long* iid, void** output) = 0;
+    virtual int AddRef() = 0;
+    virtual int Release() = 0;
+    virtual unsigned long long BeginUIElement(unsigned long long elementId, unsigned* show) = 0;
+    virtual unsigned long long UpdateUIElement(unsigned elementId) = 0;
+    virtual unsigned long long EndUIElement(int elementId) = 0;
+};
+// The members belong to the class of the second interface: UpdateUIElement works on its own `this`.
+class Ime01UIElementSink : public Ime01UIElementInterface {
+public:
+    unsigned long long UpdateUIElement(unsigned elementId) override;                       // 0x1423db0c0
+    unsigned long long owner;          // +0x10
+    unsigned long long elementId;      // +0x18
+    unsigned elementIndex;             // +0x20
+    unsigned pad24;
+    unsigned long long field28;        // +0x28
+    unsigned long long field30;
+    unsigned field38;
+    int refCount;                      // +0x3c
+    unsigned long long field40;        // +0x40
+    unsigned long long field48[5];
+    unsigned long long userData;       // +0x70
+    unsigned char tail78[0x110 - 0x78];
+};
+class Ime01TsfUiSink : public Ime01ThreadMgrEventSink, public Ime01UIElementSink {
+public:
+    HRESULT QueryInterface(const unsigned long long* iid, void** output) override;           // 0x1423dadd0
+    int AddRef() override;                                                                 // 0x1423da420
+    int Release() override;                                                                // 0x1423daeb0
+    long long OnInitDocumentMgr(void* documentMgr) override;                               // 0x1423dad80
+    long long OnUninitDocumentMgr(void* documentMgr) override;                             // 0x1423dadc0
+    long long OnSetFocus(void* focus, void* previousFocus) override;                       // 0x1423dadb0
+    long long OnPushContext(void* context) override;                                       // 0x1423dada0
+    long long OnPopContext(void* context) override;                                        // 0x1423dad90
+    virtual void* DeletingDestructor(unsigned flags);                                      // 0x1423da2c0
+    unsigned long long BeginUIElement(unsigned long long elementId, unsigned* show) override;   // 0x1423da440
+    unsigned long long EndUIElement(int elementId) override;                               // 0x1423da730
+    Ime01TsfUiSink(unsigned long long ownerArg, unsigned long long userDataArg);              // 0x1423da250
+    ~Ime01TsfUiSink() {}   // stores both vptrs; called by DeletingDestructor
+};
+#endif  // !MS2_GMS2
 // The QueryInterface of the sink embedded at +0x1a0 of its owner: IUnknown and
 // ITfInputProcessorProfileActivationSink answer with the owner's +0x1a8 view, ITfCompartmentEventSink with the +0x1a0 view.
 // @0x1423d72a0
@@ -1299,9 +1538,17 @@ void FUN_1423cad60(void* object)
 }
 
 // @0x1423cb920
+#ifndef MS2_GMS2
 void FUN_1423cb920(void* object, DWORD code)
+#else   // MS2_GMS2
+void FUN_1423cb920(void* object, DWORD code, const char*)   // the third argument is not used
+#endif  // !MS2_GMS2
 {
+#ifndef MS2_GMS2
     if (*reinterpret_cast<void**>(static_cast<unsigned char*>(object) + 0x78)) {
+#else   // MS2_GMS2
+    {
+#endif  // !MS2_GMS2
         char* message;
         FormatMessageA(0x1100, 0, code, 0, reinterpret_cast<LPSTR>(&message), 0, 0);
         LocalFree(message);
@@ -1547,7 +1794,27 @@ void* FUN_1423c8e70(unsigned long long* object, unsigned flags)
 }
 
 
+#ifdef MS2_GMS2
+// A row of the candidate list: reference counted, with the text at +0x18.
+struct Ime01ListItemBase
+{
+    unsigned long long vtable;
+    int RefCount;
+    int pad0c;
+    unsigned long long pad10;
+    __forceinline Ime01ListItemBase() : RefCount(1) { vtable = reinterpret_cast<unsigned long long>(DAT_14313a228); }
+};
+struct Ime01ListItem : public Ime01ListItemBase
+{
+    Scaleform::String Text;
+    __forceinline Ime01ListItem(const char* text) { Text = text; }
+    void* operator new(size_t size) { return Scaleform::Memory::Alloc(size); }
+    void operator delete(void* p) { Scaleform::Memory::Free(p); }
+};
+#endif  // MS2_GMS2
+
 // @0x1423d9490
+#ifndef MS2_GMS2
 __declspec(noinline) unsigned long long FUN_1423d9490(void* object, unsigned long long* value, unsigned long long)
 {
     auto* array = reinterpret_cast<unsigned long long*>(static_cast<unsigned char*>(object) + 0x848);
@@ -1558,6 +1825,7 @@ __declspec(noinline) unsigned long long FUN_1423d9490(void* object, unsigned lon
     if (*value) FUN_14257dcd0(reinterpret_cast<void*>(*value));
     return 0;
 }
+#endif  // !MS2_GMS2
 
 // TSF compartment change sink: for the watched compartment GUID, reads its VT_I4 value and passes it on (FUN_1423cc7c0).
 // As in the exe, the VARIANT is not initialised or cleared.
@@ -2049,6 +2317,7 @@ struct Ime01CmdRecord
 // Walks the source's command array (0x10-byte {key, name} entries, ended by a null name) and
 // inserts each name -> {key, source} by Bernstein hash.
 // @0x1423d8e80
+#ifndef MS2_GMS2
 void FUN_1423d8e80(void* table, void* source)
 {
     void** sourceVtable = *reinterpret_cast<void***>(source);
@@ -2063,6 +2332,9 @@ void FUN_1423d8e80(void* table, void* source)
         ++record;
     }
 }
+#else   // MS2_GMS2
+void FUN_1423d8e80(void* table, void* source);   // sfr_ime_01c_gms2.cpp
+#endif  // !MS2_GMS2
 
 // Clears the pending value array, builds the RemoveList path, and queries the movie object.
 // @0x1423d9520
@@ -2342,8 +2614,10 @@ void GFxIMEManagerWin32::IMECommand(Movie* pmovie, const char* command, const ch
 void FUN_1423ccdc0(unsigned long long* object, String text)
 {
     auto* bytes = reinterpret_cast<unsigned char*>(object);
+#ifndef MS2_GMS2
     if (!*reinterpret_cast<void**>(bytes + 0x78))
         return;
+#endif  // !MS2_GMS2
     reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(*reinterpret_cast<void**>(bytes + 0x78)))[0x90 / sizeof(void*)])(
         *reinterpret_cast<void**>(bytes + 0x78));
     void* movie = *reinterpret_cast<void**>(bytes + 0x78);
@@ -2358,6 +2632,7 @@ void FUN_1423ccdc0(unsigned long long* object, String text)
 // current +0x88 mode and that has a layout: its +0x18 text when the +0x190 state is 2, its +0x10 text when it is 1.
 // MS2-FUNCTIONAL: register choice only (exe holds the +0x88 mode in r8d, ours r9d).
 // @0x1423cc2d0
+#ifndef MS2_GMS2
 void FUN_1423cc2d0(unsigned long long* object)
 {
     struct LayoutRecord { unsigned char pad[0x10]; String text1; String text2; unsigned mode; void* layout; };
@@ -2378,6 +2653,24 @@ void FUN_1423cc2d0(unsigned long long* object)
         }
     }
 }
+#else   // MS2_GMS2
+// The list of layouts is read through the parameter itself: a local pointer to it would be one more value (howto 233).
+void FUN_1423cc2d0(unsigned long long* object)
+{
+    FUN_1423ccdc0(object, String("Not Supported"));
+    for (unsigned i = 0; i < reinterpret_cast<Ime01TsfWindow*>(object)->m_nLayouts; ++i) {
+        if (reinterpret_cast<Ime01TsfWindow*>(object)->m_nMode != 0x1000000 &&
+            reinterpret_cast<Ime01TsfWindow*>(object)->m_nMode == reinterpret_cast<Ime01TsfWindow*>(object)->m_Layouts[i].m_id &&
+            reinterpret_cast<Ime01TsfWindow*>(object)->m_Layouts[i].m_pLayout) {
+            if (reinterpret_cast<Ime01TsfWindow*>(object)->m_pStates[i] == 2)
+                FUN_1423ccdc0(object, reinterpret_cast<Ime01TsfWindow*>(object)->m_Layouts[i].m_name2);
+            if (reinterpret_cast<Ime01TsfWindow*>(object)->m_pStates[i] == 1)
+                FUN_1423ccdc0(object, reinterpret_cast<Ime01TsfWindow*>(object)->m_Layouts[i].m_name1);
+            break;
+        }
+    }
+}
+#endif  // !MS2_GMS2
 
 
 // The IME module's reading-string entry points (exe 0x143b103d0 / 0x143b103d8), kept by FUN_1423cb660 only.
@@ -2634,6 +2927,7 @@ void FUN_1423d94f0(void* self, void* value)
 // The XML DOM string set's out-of-line HashSetBase members (pinned at the end of the file): Add at 0x1423ca950,
 // add (with the hash value) at 0x1423caa80 and setRawCapacity at 0x1423cce50. The exe keeps copies of these apart
 // from the XML unit's (0x1429a4ad0/0x1429a4c00/0x1429a63b0); the unit-local hash functor gives them their own names.
+#ifndef MS2_GMS2
 // The set's nodes keep their 32-bit hash at +0x20, not at DOMStringNode::HashFlags (+0x10).
 struct Ime01NodeHash
 {
@@ -2643,6 +2937,7 @@ struct Ime01NodeHash
 typedef Scaleform::HashSetBase<Scaleform::GFx::XML::DOMStringNode*, Ime01NodeHash, Ime01NodeHash,
     Scaleform::AllocatorLH<Scaleform::GFx::XML::DOMStringNode*, 0x201>,
     Scaleform::HashsetEntry<Scaleform::GFx::XML::DOMStringNode*, Ime01NodeHash>> Ime01StringSetBase;
+#endif  // !MS2_GMS2
 }}}
 namespace Scaleform {
 template void GFx::IME::Ime01StringSetBase::Add<GFx::XML::DOMStringNode*>(void*, GFx::XML::DOMStringNode* const&);
@@ -2715,7 +3010,11 @@ void FUN_1423cfbe0(void* raw, unsigned char enabled)
     } else {
         cx18_ImmGetConversionStatus(context, &conversion, &sentence);
         conversion = !enabled ? (conversion & ~IME_CMODE_NATIVE) : (conversion | IME_CMODE_NATIVE);
+#ifndef MS2_GMS2
         sentence = static_cast<unsigned char>(enabled << 3);
+#else   // MS2_GMS2
+        sentence = enabled ? IME_SMODE_PHRASEPREDICT : IME_SMODE_NONE;
+#endif  // !MS2_GMS2
         cx18_ImmSetConversionStatus(context, conversion, sentence);
     }
     cx18_ImmReleaseContext(*reinterpret_cast<HWND*>(self + 0x28), oldContext);
@@ -2930,10 +3229,16 @@ void FUN_1423d76f0(unsigned long long* manager, const char* name)
         } else {
             continue;
         }
+#ifndef MS2_GMS2
         HKL layout = record->layout;
         if (!layout) continue;
         manager[0x33] = reinterpret_cast<unsigned long long>(layout);
         if (ActivateKeyboardLayout(layout, 0)) return;
+#else   // MS2_GMS2
+        if (!record->layout) continue;
+        manager[0x33] = reinterpret_cast<unsigned long long>(record->layout);
+        if (ActivateKeyboardLayout(record->layout, 0)) return;
+#endif  // !MS2_GMS2
         reinterpret_cast<void(*)(void*, const char*, const char*)>(
             (*reinterpret_cast<void***>(manager))[0x70 / sizeof(void*)])(
                 manager, (String("Failure to activate input language ") + name).ToCStr(), "GFxIME Error");
@@ -3058,12 +3363,41 @@ void* FUN_1423dbd20(Scaleform::GFx::AS3::MemoryContextImpl* self, unsigned flags
     return self;
 }
 
+#ifdef MS2_GMS2
+// The two advise calls of the function below. The first one leaves its pointer unset when the query fails, as the image does.
+static inline int Ime01AdviseThreadMgr(unsigned char* self)
+{
+    ITfSource* source;
+    int ok = 0;
+    if (SUCCEEDED((*reinterpret_cast<IUnknown**>(self + 0x28))->QueryInterface(IID_ITfSource, reinterpret_cast<void**>(&source)))) {
+        auto* key = reinterpret_cast<DWORD*>(self + 0x18);
+        if (FAILED(source->AdviseSink(IID_ITfThreadMgrEventSink, reinterpret_cast<IUnknown*>(self), key))) *key = 0xffffffff;
+        else ok = 1;
+    }
+    if (source) source->Release();
+    return ok;
+}
+static inline int Ime01AdviseUIElement(unsigned char* self)
+{
+    ITfSource* source = nullptr;
+    int ok = 0;
+    if (SUCCEEDED((*reinterpret_cast<IUnknown**>(self + 0x28))->QueryInterface(IID_ITfSource, reinterpret_cast<void**>(&source)))) {
+        auto* key = reinterpret_cast<DWORD*>(self + 0x1c);
+        if (FAILED(source->AdviseSink(IID_ITfUIElementSink, reinterpret_cast<IUnknown*>(self + 8), key))) *key = 0xffffffff;
+        else ok = 1;
+    }
+    if (source) source->Release();
+    return ok;
+}
+#endif  // MS2_GMS2
+
 // Creates the IME COM manager, queries its controller straight into +0x40 and advises both callback sinks; a key is
 // set to -1 only when its advise call fails. The first sink's callback is not zeroed before its query, as in the exe.
 // Returns 1 on success, 0 otherwise (the exe returns an int: xor eax,eax / mov eax,edi).
 // MS2-FUNCTIONAL: same length; the callback is in rcx's home and rbx is saved at 0x18, where the exe saves rbx in
 // rcx's home and keeps the callback at 0x50
 // @0x1423daae0
+#ifndef MS2_GMS2
 int FUN_1423daae0(void* raw)
 {
     auto* self = static_cast<unsigned char*>(raw);
@@ -3115,6 +3449,36 @@ int FUN_1423daae0(void* raw)
     *reinterpret_cast<int*>(owner + 0xbc) = 0;
     return ok;
 }
+#else   // MS2_GMS2
+int FUN_1423daae0(void* raw)
+{
+    IUnknown* manager = nullptr;
+    const HRESULT created = CoCreateInstance(CLSID_TF_ThreadMgr, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfThreadMgr, reinterpret_cast<void**>(&manager));
+    if (FAILED(created)) {
+        if (manager) manager->Release();
+        return 0;
+    }
+    *reinterpret_cast<IUnknown**>(static_cast<unsigned char*>(raw) + 0x28) = manager;
+    if (FAILED(manager->QueryInterface(IID_ITfThreadMgrEx,
+            reinterpret_cast<void**>(static_cast<unsigned char*>(raw) + 0x40)))) {
+        if (manager) manager->Release();
+        return 0;
+    }
+    IUnknown* controller = *reinterpret_cast<IUnknown**>(static_cast<unsigned char*>(raw) + 0x40);
+    auto** controllerVtable = *reinterpret_cast<void***>(controller);
+    reinterpret_cast<void(*)(void*, void*, unsigned)>(controllerVtable[0x70 / sizeof(void*)])(
+        controller, static_cast<unsigned char*>(raw) + 0x38, 4);
+
+    int ok = Ime01AdviseThreadMgr(static_cast<unsigned char*>(raw));
+    if (ok != 1) return 0;
+    ok = Ime01AdviseUIElement(static_cast<unsigned char*>(raw));
+    if (ok != 1) return 0;
+    auto* owner = *reinterpret_cast<unsigned char**>(static_cast<unsigned char*>(raw) + 0x10);
+    *reinterpret_cast<int*>(owner + 0xbc) = 0;
+    return ok;
+}
+#endif  // !MS2_GMS2
 
 static __forceinline void Ime01ReleaseStringNode(const unsigned long long* stringInfo)
 {
@@ -3303,6 +3667,7 @@ unsigned long long* FUN_1423d54d0(unsigned long long* self, unsigned long long o
 // @0x1423d7940
 unsigned long long FUN_1423d7940(long long* manager, const char* primary, const char* fallback)
 {
+#ifndef MS2_GMS2
 #define cx40_Entry(i) (reinterpret_cast<unsigned char*>(manager[0x17]) + static_cast<unsigned long long>(i) * 0x30)
 #define cx40_Name(i)  (*reinterpret_cast<Scaleform::String*>(cx40_Entry(i) + 0x10))
 #define cx40_Lang(i)  (*reinterpret_cast<int*>(cx40_Entry(i) + 0x20))
@@ -3314,12 +3679,21 @@ unsigned long long FUN_1423d7940(long long* manager, const char* primary, const 
         if (primary && Scaleform::SFstricmp(primary, cx40_Name(index).ToCStr()) == 0 && cx40_States[index] == 0) {
             selected = cx40_Name(index);
             cx40_States[index] = 1;
+#else   // MS2_GMS2
+    Scaleform::String selected;
+    int index;
+    for (index = 0; static_cast<unsigned>(index) < (reinterpret_cast<Ime01TsfWindow*>(manager))->m_nLayouts; ++index) {
+        if (primary && Scaleform::SFstricmp(primary, (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_name1.ToCStr()) == 0 && (reinterpret_cast<Ime01TsfWindow*>(manager))->m_pStates[index] == 0) {
+            selected = (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_name1;
+            (reinterpret_cast<Ime01TsfWindow*>(manager))->m_pStates[index] = 1;
+#endif  // !MS2_GMS2
             goto selected_entry;
         }
     }
     {
         bool fallbackSelected = false;
         int language = 0x2000000;
+#ifndef MS2_GMS2
         for (index = 0; index < cx40_Count; ++index) {
             if (fallback && Scaleform::SFstricmp(fallback, cx40_Name(index).ToCStr()) == 0) {
                 selected = *reinterpret_cast<Scaleform::String*>(cx40_Entry(index) + 0x18);
@@ -3340,17 +3714,40 @@ selected_entry:
     {
         const unsigned mask = reinterpret_cast<unsigned(*)(void*, unsigned)>(
             (*reinterpret_cast<void***>(manager))[3])(manager, cx40_Lang(index));
+#else   // MS2_GMS2
+        for (index = 0; static_cast<unsigned>(index) < (reinterpret_cast<Ime01TsfWindow*>(manager))->m_nLayouts; ++index) {
+            if (fallback && Scaleform::SFstricmp(fallback, (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_name1.ToCStr()) == 0) {
+                selected = (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_name2;
+                (reinterpret_cast<Ime01TsfWindow*>(manager))->m_pStates[index] = 2;
+                fallbackSelected = true;
+                language = (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_id;
+                break;
+            }
+        }
+        for (unsigned i = 0; i < (reinterpret_cast<Ime01TsfWindow*>(manager))->m_nLayouts; ++i) {
+            if ((reinterpret_cast<Ime01TsfWindow*>(manager))->m_pStates[i] == 1 && (reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[i].m_id == language)
+                return static_cast<unsigned>(-1);
+        }
+        if (fallbackSelected != true)
+            return static_cast<unsigned>(-1);
+    }
+selected_entry:
+    {
+        const unsigned mask = (reinterpret_cast<Ime01TsfWindow*>(manager))->GetLayoutLanguage((reinterpret_cast<Ime01TsfWindow*>(manager))->m_Layouts[index].m_id);
+#endif  // !MS2_GMS2
         if (mask & 0xf00) reinterpret_cast<Ime01StringArray*>(manager + 2)->PushBack(selected);
         if (mask & 0xf000) reinterpret_cast<Ime01StringArray*>(manager + 5)->PushBack(selected);
         if (mask & 0xf0000) reinterpret_cast<Ime01StringArray*>(manager + 8)->PushBack(selected);
         if (mask & 0xf) reinterpret_cast<Ime01StringArray*>(manager + 0xb)->PushBack(selected);
     }
     return index;
+#ifndef MS2_GMS2
 #undef cx40_Entry
 #undef cx40_Name
 #undef cx40_Lang
 #undef cx40_Count
 #undef cx40_States
+#endif  // !MS2_GMS2
 }
 
 // (0x1423dbb60 is cl's ??_GAvmMovieClip, emitted here by Ime01EmitAvmMovieClipVftables at the end of the file)
@@ -3496,6 +3893,7 @@ void FUN_1423cefe0(void* object)
 // PushBack (Reserve FUN_1423cc720). The record's padding word is copied as is, as in the exe.
 // MS2-FUNCTIONAL: cl keeps the capacity in a register across the Clear; the exe reloads it at the first PushBack
 // @0x1423cb760
+#ifndef MS2_GMS2
 void FUN_1423cb760(void* object)
 {
     struct ModeRecord { unsigned conversion; unsigned long long language; };
@@ -3515,6 +3913,16 @@ void FUN_1423cb760(void* object)
     record.conversion = 0x9;
     record.language = 0x404;
     records.PushBack(*reinterpret_cast<const Ime01Pod<0x10>*>(&record));
+#else   // MS2_GMS2
+void FUN_1423cb760(void* object)
+{
+    Ime01ModeOwner* self = static_cast<Ime01ModeOwner*>(object);
+    self->m_Records.Clear();
+    self->Add(0x2000, 0x412);
+    self->Add(0x210000, 0x804);
+    self->Add(0x400, 0x411);
+    self->Add(0x9, 0x404);
+#endif  // !MS2_GMS2
 }
 
 // Initializes the shared IME manager state, interns its embedded node, and installs the default conversion records.
@@ -3757,7 +4165,9 @@ static __forceinline const Ime01ImeRecord& Ime01ImeAt(unsigned char* manager, un
 void FUN_1423d5910(void* raw, const char* requested)
 {
     auto* manager = static_cast<unsigned char*>(raw);
+#ifndef MS2_GMS2
     if (!*reinterpret_cast<void**>(manager + 0x78)) return;
+#endif  // !MS2_GMS2
     int found = -1;
     const unsigned count = *reinterpret_cast<unsigned*>(manager + 0x80);
     for (unsigned i = 0; i < count; ++i) {
@@ -3944,7 +4354,11 @@ bool FUN_1423d9ee0(void* raw, void*, int event, void*, const char* value)
         int i = 0;
         int start = 0;
         if (*value) {
+#ifndef MS2_GMS2
             for (;;) {
+#else   // MS2_GMS2
+            do {
+#endif  // !MS2_GMS2
                 do ++i; while (value[i] != ',' && value[i] != ':' && value[i] != '\0');
                 const SPInt length = i - start;
                 char* buffer = static_cast<char*>(std::malloc(length + 1));
@@ -3955,9 +4369,14 @@ bool FUN_1423d9ee0(void* raw, void*, int event, void*, const char* value)
                     strings->PushBack(token);
                 }
                 std::free(buffer);
+#ifndef MS2_GMS2
                 if (!value[i]) break;
                 start = i + 1;
             }
+#else   // MS2_GMS2
+                start = i + 1;
+            } while (value[i]);
+#endif  // !MS2_GMS2
         }
         const UPInt count = strings->Size;
         const UPInt oldCount = items->Size;
@@ -3973,6 +4392,7 @@ bool FUN_1423d9ee0(void* raw, void*, int event, void*, const char* value)
 // MS2-FUNCTIONAL: maps a GFxIME_* label from the executable IME table to its loaded record and selects that IME,
 // then releases the by-value name string (inline, as in the exe). Still differs: vtable[8] goes through r8 in the exe.
 // @0x1423d7420
+#ifndef MS2_GMS2
 bool FUN_1423d7420(unsigned long long* manager, unsigned long long* packedName)
 {
     struct LocaleRow { const char* name; unsigned id; unsigned pad; };
@@ -4025,6 +4445,42 @@ bool FUN_1423d7420(unsigned long long* manager, unsigned long long* packedName)
         Memory::Free(data);
     return false;
 }
+#else   // MS2_GMS2
+bool FUN_1423d7420(unsigned long long* manager, unsigned long long* packedName)
+{
+    struct LocaleRow { const char* name; unsigned id; unsigned pad; };
+    const auto* rows = reinterpret_cast<const LocaleRow*>(DAT_143a2a3e0);
+    Ime01TsfWindow* self = reinterpret_cast<Ime01TsfWindow*>(manager);
+    String& name = *reinterpret_cast<String*>(packedName);
+    for (unsigned index = 0; rows[index].id != 0x02000000; ++index) {
+        if (std::strcmp(name.ToCStr(), rows[index].name) == 0) {
+            const unsigned code = rows[index].id;
+            for (unsigned i = 0; i < self->m_nLayouts; ++i) {
+                if (self->m_Layouts[i].m_id != code) continue;
+                if (self->m_pStates[i] == 1 || self->m_pStates[i] == 2) {
+                    self->m_nLanguage = self->GetLayoutLanguage(self->m_Layouts[i].m_id);
+                    for (unsigned mode = 0; mode < self->m_Modes.GetSize(); ++mode) {
+                        if (self->m_Modes[mode].m_id == self->m_nLanguage)
+                            self->ShowMode(self->m_Modes[mode].m_pName);
+                    }
+                }
+                if (self->m_pStates[i] == 1) {
+                    self->ShowLabel(self->m_Layouts[i].m_name1.ToCStr());
+                    name.~String();
+                    return true;
+                }
+                if (self->m_pStates[i] == 2) {
+                    self->ShowLabel(self->m_Layouts[i].m_name2.ToCStr());
+                    name.~String();
+                    return true;
+                }
+            }
+        }
+    }
+    name.~String();
+    return false;
+}
+#endif  // !MS2_GMS2
 
 // Initializes the IME command state, callback interface, string members, and both dynamic buffers.
 // @0x1423cdbb0
@@ -4302,11 +4758,17 @@ void FUN_1423cf900(void* raw, DWORD listIndex)
         void* memory = Scaleform::Memory::Alloc(0x20);
         auto* item = memory ? static_cast<unsigned long long*>(
             FUN_1423cdb60(static_cast<unsigned long long*>(memory), text)) : nullptr;
+#ifndef MS2_GMS2
         if (item) ++*reinterpret_cast<int*>(item + 1);
         unsigned long long retained = reinterpret_cast<unsigned long long>(item);
         FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), &retained, 0);
         Scaleform::Memory::Free(text);
         if (item) FUN_14257dcd0(item);
+#else   // MS2_GMS2
+        Ime01ItemPtr held(item, Ime01ItemPtr::Adopt());
+        FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), held, 0);
+        Scaleform::Memory::Free(text);
+#endif  // !MS2_GMS2
     }
     Scaleform::Memory::Free(candidates);
     cx18_ImmReleaseContext(*reinterpret_cast<HWND*>(self + 0x28), context);
@@ -4341,9 +4803,14 @@ void FUN_1423d2410(void* raw, unsigned* outputLength)
     cx18_ImmGetCompositionStringW(context, GCS_COMPSTR, text, size);
     const int count = size / 2;
     text[count] = 0;
+#ifndef MS2_GMS2
     wchar_t* cursor = text;
     for (int i = 0; i < count; ++i, ++cursor)
         if (*cursor == L' ' || *cursor == 0x3000) *cursor = 0x00a0;
+#else   // MS2_GMS2
+    for (int i = 0; i < count; ++i)
+        if (text[i] == 0x0020 || text[i] == 0x3000) text[i] = L'\x00a0';
+#endif  // !MS2_GMS2
 
     switch (*reinterpret_cast<int*>(self + 0x98)) {
     case 1: case 3: case 5: case 7:
@@ -4455,11 +4922,17 @@ void FUN_1423d0850(void* raw, DWORD listIndex)
         void* memory = Scaleform::Memory::Alloc(0x20);
         auto* item = memory ? static_cast<unsigned long long*>(
             FUN_1423cdb60(static_cast<unsigned long long*>(memory), text)) : nullptr;
+#ifndef MS2_GMS2
         if (item) ++*reinterpret_cast<int*>(item + 1);
         unsigned long long retained = reinterpret_cast<unsigned long long>(item);
         FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), &retained, 0);
         Scaleform::Memory::Free(text);
         if (item) FUN_14257dcd0(item);
+#else   // MS2_GMS2
+        Ime01ItemPtr held(item, Ime01ItemPtr::Adopt());
+        FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), held, 0);
+        Scaleform::Memory::Free(text);
+#endif  // !MS2_GMS2
     }
     Scaleform::Memory::Free(candidates);
     cx18_ImmReleaseContext(*reinterpret_cast<HWND*>(self + 0x28), context);
@@ -4546,6 +5019,7 @@ void FUN_1423d3120(void* raw, DWORD listIndex)
         auto* text = static_cast<char*>(Scaleform::Memory::Alloc(static_cast<Scaleform::UPInt>(size + 1)));
         Scaleform::UTF8Util::EncodeString(text, wide, -1);
         text[size] = 0;
+#ifndef MS2_GMS2
         auto* item = static_cast<unsigned long long*>(Scaleform::Memory::Alloc(0x20));
         if (item) {
             *reinterpret_cast<unsigned*>(item + 1) = 1;
@@ -4560,6 +5034,12 @@ void FUN_1423d3120(void* raw, DWORD listIndex)
         FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), &retained, 0);
         Scaleform::Memory::Free(text);
         if (item) FUN_14257dcd0(item);
+#else   // MS2_GMS2
+        auto* item = reinterpret_cast<unsigned long long*>(new Ime01ListItem(text));
+        FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), Ime01ItemPtr(item), 0);
+        Scaleform::Memory::Free(text);
+        if (item) FUN_14257dcd0(item);
+#endif  // !MS2_GMS2
     }
     Scaleform::Memory::Free(list);
     cx18_ImmReleaseContext(*reinterpret_cast<HWND*>(self + 0x28), context);
@@ -4642,6 +5122,7 @@ void FUN_1423d46f0(void* raw, DWORD listIndex)
         auto* text = static_cast<char*>(Scaleform::Memory::Alloc(static_cast<Scaleform::UPInt>(size + 1)));
         Scaleform::UTF8Util::EncodeString(text, wide, -1);
         text[size] = 0;
+#ifndef MS2_GMS2
         auto* item = static_cast<unsigned long long*>(Scaleform::Memory::Alloc(0x20));
         if (item) {
             *reinterpret_cast<unsigned*>(item + 1) = 1;
@@ -4656,6 +5137,12 @@ void FUN_1423d46f0(void* raw, DWORD listIndex)
         FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), &retained, 0);
         Scaleform::Memory::Free(text);
         if (item) FUN_14257dcd0(item);
+#else   // MS2_GMS2
+        auto* item = reinterpret_cast<unsigned long long*>(new Ime01ListItem(text));
+        FUN_1423d9490(*reinterpret_cast<void**>(self + 0x30), Ime01ItemPtr(item), 0);
+        Scaleform::Memory::Free(text);
+        if (item) FUN_14257dcd0(item);
+#endif  // !MS2_GMS2
     }
     Scaleform::Memory::Free(list);
     cx18_ImmReleaseContext(*reinterpret_cast<HWND*>(self + 0x28), context);
@@ -4781,6 +5268,7 @@ void FUN_1423d4c20(void* raw, const void* event)
         const UINT virtualKey = cx18_ImmGetVirtualKey(*reinterpret_cast<HWND*>(self + 0x28));
         key = static_cast<unsigned short>(virtualKey);
         ToUnicodeEx(virtualKey & 0xffff, scan, state, translated, 0x14, 0, *reinterpret_cast<HKL*>(self + 0x58));
+#ifndef MS2_GMS2
         unsigned short ch = static_cast<unsigned short>(static_cast<short>(static_cast<signed char>(translated[0])));
         key = ch;
         switch (ch) { case 8: case 13: case 27: case 32: return; }
@@ -4794,6 +5282,20 @@ void FUN_1423d4c20(void* raw, const void* event)
         }
         if (mode == 4 && static_cast<unsigned short>(ch - 0x20) <= 0x5a)
             key = cx18_Cangjie.entries[tolower(ch) - 'a'].radical;
+#else   // MS2_GMS2
+        key = static_cast<unsigned short>(static_cast<char>(translated[0]));
+        if (key == 8 || key == 13 || key == 27 || key == 32)
+            return;
+        int mode = *reinterpret_cast<int*>(self + 0x98);
+        if (mode == 2 && key >= 0x20 && key <= 0x7a) {
+            Ime01KeyRecord& record = reinterpret_cast<Ime01KeyRecord*>(self + 0xdc)[tolower(key) - 0x20];
+            key = record.ch;
+            *reinterpret_cast<int*>(self + 0xc8) = record.value;
+            mode = *reinterpret_cast<int*>(self + 0x98);
+        }
+        if (mode == 4 && key >= 0x20 && key <= 0x7a)
+            key = cx18_Cangjie.entries[tolower(key) - 'a'].radical;
+#endif  // !MS2_GMS2
     }
     if (*reinterpret_cast<const UINT*>(message + 0xc) == WM_KEYUP && self[0x5bc]) {
         FUN_1423d5060(self, -*reinterpret_cast<int*>(self + 0x64));
@@ -4853,8 +5355,19 @@ searchConfig:
         for (i = 0; i < *reinterpret_cast<unsigned*>(bytes + 0xd0); ++i) {
             for (int j = 0; j < *reinterpret_cast<int*>(bytes + 0x178); ++j) {
                 if (reinterpret_cast<Config*>(manager[0x2e])[j].language == language &&
+#ifndef MS2_GMS2
                     reinterpret_cast<Config*>(manager[0x2e])[j].code == reinterpret_cast<Record*>(manager[0x17])[i].code) {
+#else   // MS2_GMS2
+                    reinterpret_cast<Record*>(manager[0x17])[i].code == reinterpret_cast<Config*>(manager[0x2e])[j].code) {
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
                     selected = primary ? primary : alternate;
+#else   // MS2_GMS2
+                    const char* name = primary;
+                    if (!name)
+                        name = alternate;
+                    selected = name;
+#endif  // !MS2_GMS2
                     wasSet = false;
                     goto setState;
                 }
@@ -5052,7 +5565,14 @@ static __forceinline void cx18_DispatchLangBarEvent(unsigned long long* self, co
         reinterpret_cast<void(*)(void*)>(vtable[24])(self);
         if (provider) {
             const char* defaultArgument = argument;
+#ifndef MS2_GMS2
             if (values && values[1].GetType() == Scaleform::GFx::Value::VT_Boolean) defaultArgument = values[1].GetBool() == false ? "false" : "true";
+#else   // MS2_GMS2
+            if (values && values[1].GetType() == Scaleform::GFx::Value::VT_Boolean) {
+                if (values[1].GetBool()) defaultArgument = "true";
+                else defaultArgument = "false";
+            }
+#endif  // !MS2_GMS2
             reinterpret_cast<void(*)(void*, const char*, const char*)>(providerCall(11))(provider, command, defaultArgument); }
     }
 }
@@ -5108,7 +5628,11 @@ void GFxIMEManagerWin32::SendLangBarMessage(DisplayObject* mc, const ASString& c
 // @0x1423cd0a0
 void GFxIMEManagerWin32::ProcessIMEMessage(const FunctionHandler::Params& params)
 {
+#ifndef MS2_GMS2
     unsigned long long* self = reinterpret_cast<unsigned long long*>(this);
+#else   // MS2_GMS2
+#define self (reinterpret_cast<unsigned long long*>(this))
+#endif  // !MS2_GMS2
     const unsigned char* event = reinterpret_cast<const unsigned char*>(&params);
     using Scaleform::GFx::Value;
     const unsigned count = *reinterpret_cast<const unsigned*>(event + 0x28);
@@ -5145,12 +5669,20 @@ void GFxIMEManagerWin32::ProcessIMEMessage(const FunctionHandler::Params& params
         // The exe reloads the name here: either slot may have replaced the string at +0xb0.
         language = reinterpret_cast<const char*>((self[0x16] & ~3ull) + 0xc);
         if (std::strcmp(language, "Korean") == 0 && provider)
+#ifndef MS2_GMS2
             reinterpret_cast<void(*)(void*, int)>((*reinterpret_cast<void***>(provider))[10])(provider, -1);
+#else   // MS2_GMS2
+            reinterpret_cast<void(*)(void*, unsigned)>((*reinterpret_cast<void***>(provider))[10])(provider, 0xffffffffu);
+#endif  // !MS2_GMS2
         reinterpret_cast<void(*)(void*, int)>(vtable[6])(self, -1);
     } else {
         cx18_DispatchLangBarEvent(self, command, argument, values);
     }
 #undef vtable
+
+#ifdef MS2_GMS2
+#undef self
+#endif  // MS2_GMS2
 #undef provider
 #undef owner
 }
@@ -5247,7 +5779,9 @@ void FUN_1423d1d10(void* raw, long long message, long long compositionFlag, long
 void FUN_1423cc7c0(void* raw, unsigned conversion)
 {
     auto* self = static_cast<unsigned char*>(raw);
+#ifndef MS2_GMS2
     if (!*reinterpret_cast<void**>(self + 0x78)) return;
+#endif  // !MS2_GMS2
     Scaleform::String label;
     HIMC context = ImmGetContext(*reinterpret_cast<HWND*>(*reinterpret_cast<unsigned char**>(self + 0x78) + 0x68));
     if (!context) return;
@@ -5323,6 +5857,7 @@ struct Ime01CandidateProps
 // @0x1423cf670
 void FUN_1423cf670(void* raw, const unsigned* rawAttributes)
 {
+#ifndef MS2_GMS2
     auto* attributes = reinterpret_cast<const Ime01CandidateProps*>(rawAttributes);
     auto* self = static_cast<unsigned char*>(raw);
     auto* owner = *reinterpret_cast<unsigned char**>(self + 8);
@@ -5351,6 +5886,55 @@ void FUN_1423cf670(void* raw, const unsigned* rawAttributes)
             "%d %d %d", value6, value7, value9);
     }
     FUN_14257dcb0(temporary);
+#else   // MS2_GMS2
+    unsigned char* self  = static_cast<unsigned char*>(raw);
+    void*&         movie = *reinterpret_cast<void**>(self + 8);
+    if (!movie)
+        return;
+    Ptr<IMEManagerBase> imeManager = reinterpret_cast<StateBag*>(static_cast<unsigned char*>(movie) + 0x10)->GetIMEManager();
+    if (!imeManager)
+        return;
+    const IMECandidateListStyle& style = *reinterpret_cast<const IMECandidateListStyle*>(rawAttributes);
+    unsigned textColor = ~0u;
+    unsigned backgroundColor = ~0u;
+    unsigned selectedTextColor = ~0u;
+    unsigned selectedBackgroundColor = ~0u;
+    unsigned readingWindowTextColor = ~0u;
+    unsigned readingWindowBackgroundColor = ~0u;
+    unsigned readingWindowFontSize = ~0u;
+    unsigned selectedIndexBackgroundColor = ~0u;
+    unsigned indexBackgroundColor = ~0u;
+    unsigned fontSize = ~0u;
+    if (style.HasTextColor())
+        textColor = style.TextColor;
+    if (style.HasBackgroundColor())
+        backgroundColor = style.BackgroundColor;
+    if (style.HasSelectedTextColor())
+        selectedTextColor = style.SelectedTextColor;
+    if (style.HasSelectedBackgroundColor())
+        selectedBackgroundColor = style.SelectedBackgroundColor;
+    if (style.HasSelectedIndexBackgroundColor())
+        selectedIndexBackgroundColor = style.SelectedIndexBackgroundColor;
+    if (style.HasIndexBackgroundColor())
+        indexBackgroundColor = style.IndexBackgroundColor;
+    if (style.HasSelectedBackgroundColor())
+        selectedBackgroundColor = style.SelectedBackgroundColor;
+    if (style.HasFontSize())
+        fontSize = style.FontSize;
+    if (style.HasReadingWindowTextColor())
+        readingWindowTextColor = style.ReadingWindowTextColor;
+    if (style.HasReadingWindowBackgroundColor())
+        readingWindowBackgroundColor = style.ReadingWindowBackgroundColor;
+    if (style.HasReadingWindowFontSize())
+        readingWindowFontSize = style.ReadingWindowFontSize;
+    String& path = *reinterpret_cast<String*>(self + 0x10);
+    if (path.GetLength()) {
+        FUN_1423ca030(movie, (path + ".SetCandidateListProps").ToCStr(), "%d %d %d %d %d %d %d", textColor, selectedTextColor, backgroundColor, selectedBackgroundColor,
+                      fontSize, indexBackgroundColor, selectedIndexBackgroundColor);
+        FUN_1423ca030(movie, (path + ".SetReadingWindowProps").ToCStr(), "%d %d %d", readingWindowTextColor, readingWindowBackgroundColor,
+                      readingWindowFontSize);
+    }
+#endif  // !MS2_GMS2
 }
 
 struct cx18_CommandEntry
@@ -5608,6 +6192,7 @@ static void cx18_InvokeInputWindow(unsigned char* self, const char* name, Scalef
 // MS2-FUNCTIONAL: register allocation (key/attributes swap r14/rbx) and the 0x40000 group's append, which the exe
 // keeps separate with a reload of +0xd0 while cl tail-merges it with the 0x110000 append. Same behaviour.
 // @0x1423d2710
+#ifndef MS2_GMS2
 void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes, wchar_t* reading)
 {
     typedef void (*InvokeFn)(void*, const char*, Scaleform::GFx::Value*, Scaleform::GFx::Value*, unsigned);
@@ -5671,10 +6256,90 @@ void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes
             if (ch == L'\b') {
                 if (textLength > 0) text[textLength - 1] = 0;
             } else if (ch != L'\r' && ch != L' ') {
+#else   // MS2_GMS2
+struct Ime01Reading
+{
+    unsigned char m_head[0x40];
+    wchar_t* m_pText;
+    unsigned char m_48[0x64 - 0x48];
+    int m_caret;
+    unsigned char m_68[0x98 - 0x68];
+    int m_mode;
+    unsigned char m_9c[0xa8 - 0x9c];
+    unsigned char* m_pMovie;
+    wchar_t* m_pBuffer;
+    unsigned char m_b8[0xc8 - 0xb8];
+    int m_index;
+    unsigned char m_cc[4];
+    wchar_t m_char;
+    unsigned char m_d2[0x5a4 - 0xd2];
+    int m_target;
+};
+void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes, wchar_t* reading)
+{
+    typedef void (*InvokeFn)(void*, const char*, Scaleform::GFx::Value*, Scaleform::GFx::Value*, unsigned);
+    auto* self = static_cast<Ime01Reading*>(manager);
+    Scaleform::GFx::Value unused;
+    {
+        Scaleform::GFx::Value result;
+        if (void* bridge = *reinterpret_cast<void**>(self->m_pMovie + 0x18))
+            reinterpret_cast<InvokeFn>((*reinterpret_cast<void***>(bridge))[0x78 / sizeof(void*)])(
+                bridge, "RemoveInputWindow", &result, nullptr, 0);
+    }
+    if (self->m_char == 0x1b) {
+        *self->m_pText = 0;
+        return;
+    }
+    const int textLength = static_cast<int>(wcslen(self->m_pText));
+    const int count = static_cast<int>(length);
+    const auto* attrs = reinterpret_cast<const char*>(attributes);
+    switch (self->m_mode) {
+    case 4: case 10:
+        if (key != 0x3000) {
+            *self->m_pText = 0;
+            return;
+        }
+        if (self->m_char != L'\r' && self->m_char != L' ' && self->m_char != L'\b') {
+            const int n = static_cast<int>(wcslen(self->m_pText));
+            if (n <= 4) {
+                self->m_pText[n] = self->m_char;
+                self->m_pText[n + 1] = 0;
+            }
+        }
+        if (self->m_char == L'\b') {
+            const int n = static_cast<int>(wcslen(self->m_pText));
+            if (n > 0) self->m_pText[n - 1] = 0;
+        }
+        break;
+    case 2: {
+        const int index = self->m_index;
+        if (index > 4) return;
+        if (key == 0x3000) {
+            self->m_pBuffer[index] = self->m_char;
+            Scaleform::SFwcscpy(self->m_pText, wcslen(self->m_pBuffer) + 1, self->m_pBuffer);
+            break;
+        }
+        self->m_pBuffer[0] = L' ';
+        self->m_pBuffer[1] = L' ';
+        self->m_pBuffer[2] = L' ';
+        self->m_pBuffer[3] = L' ';
+        self->m_pBuffer[4] = 0;
+        return;
+    }
+    case 1: case 3: case 5: case 7:
+        Scaleform::SFwcscpy(self->m_pText, wcslen(reading) + 1, reading);
+        break;
+    case 0x40000: case 0x50000: case 0x70000: case 0x90000: case 0xa0000:
+        if (key == 0x3000) {
+            if (self->m_char == L'\b') {
+                if (textLength > 0) self->m_pText[textLength - 1] = 0;
+            } else if (self->m_char != L'\r' && self->m_char != L' ') {
+#endif  // !MS2_GMS2
                 int target = 0;
                 for (; target < count; ++target)
                     if (attrs[target] == ATTR_TARGET_CONVERTED) break;
                 if (target == count) return;
+#ifndef MS2_GMS2
                 auto& lastTarget = *reinterpret_cast<int*>(self + 0x5a4);
                 if (lastTarget == target) {
                     text[textLength] = ch;
@@ -5695,17 +6360,46 @@ void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes
         } else if (static_cast<unsigned short>(ch - L'a') <= 0x19) {
             text[textLength] = ch;
             text[textLength + 1] = 0;
+#else   // MS2_GMS2
+                auto& lastTarget = self->m_target;
+                const wchar_t input = self->m_char;
+                if (lastTarget == target) {
+                    self->m_pText[textLength] = input;
+                    self->m_pText[textLength + 1] = 0;
+                } else {
+                    lastTarget = target;
+                    self->m_pText[0] = input;
+                    self->m_pText[1] = 0;
+                }
+            }
+        } else {
+            *self->m_pText = 0;
+        }
+        break;
+    case 0x110000:
+        if (self->m_char == L'\b') {
+            if (textLength > 0) self->m_pText[textLength - 1] = 0;
+        } else if (static_cast<unsigned short>(self->m_char - L'a') <= 0x19) {
+            self->m_pText[textLength] = self->m_char;
+            self->m_pText[textLength + 1] = 0;
+#endif  // !MS2_GMS2
         }
         break;
     case 0x10000: case 0x20000: case 0x30000: case 0x60000: case 0xa10000: case 0xb10000: case 0xd00001: case 0xd00002: {
         const int n = static_cast<int>(wcslen(reading));
+#ifndef MS2_GMS2
         memcpy(text, reading, n * 2);
         text[n] = 0;
+#else   // MS2_GMS2
+        memcpy(self->m_pText, reading, n * 2);
+        self->m_pText[n] = 0;
+#endif  // !MS2_GMS2
         break;
     }
     default:
         break;
     }
+#ifndef MS2_GMS2
     const int size = static_cast<int>(Scaleform::UTF8Util::GetEncodeStringSize(text, -1));
     if (!size) return;
     char* utf8 = static_cast<char*>(Scaleform::Memory::Alloc(size + 1));
@@ -5714,6 +6408,16 @@ void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes
     ime = reinterpret_cast<Scaleform::GFx::StateBag*>(static_cast<unsigned char*>(owner) + 0x10)->GetIMEManager();
     Scaleform::Render::RectF viewRect(0, 0, 0, 0), cursorRect(0, 0, 0, 0);
     ime->GetMetrics(&viewRect, &cursorRect, -*reinterpret_cast<int*>(self + 0x64));
+#else   // MS2_GMS2
+    const int size = static_cast<int>(Scaleform::UTF8Util::GetEncodeStringSize(self->m_pText, -1));
+    if (!size) return;
+    char* utf8 = static_cast<char*>(Scaleform::Memory::Alloc(size + 1));
+    Scaleform::UTF8Util::EncodeString(utf8, self->m_pText, -1);
+    void* owner = *reinterpret_cast<void**>(self->m_head + 8);
+    Scaleform::Ptr<Scaleform::GFx::IMEManagerBase> ime = reinterpret_cast<Scaleform::GFx::StateBag*>(static_cast<unsigned char*>(owner) + 0x10)->GetIMEManager();
+    Scaleform::Render::RectF viewRect(0, 0, 0, 0), cursorRect(0, 0, 0, 0);
+    ime->GetMetrics(&viewRect, &cursorRect, -self->m_caret);
+#endif  // !MS2_GMS2
     {
         Ime01ArgArray args;
         Scaleform::GFx::Value result;
@@ -5721,12 +6425,31 @@ void FUN_1423d2710(void* manager, int key, unsigned length, long long attributes
         Ime01PushArg(args, Scaleform::GFx::Value(static_cast<double>(cursorRect.x1)));
         Ime01PushArg(args, Scaleform::GFx::Value(static_cast<double>(cursorRect.y2)));
         Ime01PushArg(args, Scaleform::GFx::Value(static_cast<double>(cursorRect.y2 - cursorRect.y1)));
+#ifndef MS2_GMS2
         if (void* bridge = *reinterpret_cast<void**>(*reinterpret_cast<unsigned char**>(self + 0xa8) + 0x18))
+#else   // MS2_GMS2
+        if (void* bridge = *reinterpret_cast<void**>(self->m_pMovie + 0x18))
+#endif  // !MS2_GMS2
             reinterpret_cast<InvokeFn>((*reinterpret_cast<void***>(bridge))[0x78 / sizeof(void*)])(
                 bridge, "DisplayInputWindow", &result, args.data(), 4);
     }
     if (utf8) Scaleform::Memory::Free(utf8);
 }
+
+#ifdef MS2_GMS2
+struct Ime01Segment { int start; int end; int attr; };
+struct Ime01SegmentArray
+{
+    ArrayData<Ime01Pod<0xc>, AllocatorGH_POD<Ime01Pod<0xc>>, ArrayDefaultPolicy> Array;
+    void PushBack(const Ime01Segment& segment)
+    {
+        Array.ResizeNoConstruct(&Array, Array.Size + 1);
+        ::new (static_cast<void*>(Array.Data + Array.Size - 1)) Ime01Segment(segment);
+    }
+    UPInt GetSize() const { return Array.Size; }
+    const Ime01Segment& operator[](UPInt index) const { return reinterpret_cast<const Ime01Segment*>(Array.Data)[index]; }
+};
+#endif  // MS2_GMS2
 
 // WM_IME_COMPOSITION of the IMM IME object (vtbl 0x14313a5f8 slot 10). No flags: clears the composition length
 // (+0x60). GCS_RESULTSTR: the result string is finalized into the IME manager, kept in its String at +0x98 and
@@ -5793,8 +6516,13 @@ void FUN_1423d3510(long long* manager, unsigned long long wParam, unsigned long 
         const LONG attrSize = cx18_ImmGetCompositionStringW(context, GCS_COMPATTR, nullptr, 0);
         auto* attrs = static_cast<signed char*>(Scaleform::Memory::Alloc(static_cast<UPInt>(static_cast<unsigned>(attrSize) + 1)));
         cx18_ImmGetCompositionStringW(context, GCS_COMPATTR, attrs, attrSize);
+#ifndef MS2_GMS2
         int length = *reinterpret_cast<int*>(self + 0x60);
         if (static_cast<unsigned>(attrSize) < static_cast<unsigned>(length)) length = attrSize;
+#else   // MS2_GMS2
+        unsigned length = *reinterpret_cast<unsigned*>(self + 0x60);
+        if (static_cast<unsigned>(attrSize) < length) length = static_cast<unsigned>(attrSize);
+#endif  // !MS2_GMS2
         const LONG readSize = cx18_ImmGetCompositionStringW(context, GCS_COMPREADSTR, nullptr, 0);
         auto* reading = static_cast<wchar_t*>(Scaleform::Memory::Alloc(static_cast<UPInt>(static_cast<unsigned>(readSize) * 2 + 2)));
         memset(reading, 0, static_cast<size_t>(static_cast<unsigned>(readSize) * 2));
@@ -5804,6 +6532,7 @@ void FUN_1423d3510(long long* manager, unsigned long long wParam, unsigned long 
         cx18_ImmReleaseContext(hwnd, context);
         ime->SetCursorInComposition(cursor);
 
+#ifndef MS2_GMS2
         struct Segment { int start; int end; int attr; };
         ArrayData<Ime01Pod<0xc>, AllocatorGH_POD<Ime01Pod<0xc>>, ArrayDefaultPolicy> array;
         auto push = [&](const Segment& segment) {
@@ -5819,6 +6548,18 @@ void FUN_1423d3510(long long* manager, unsigned long long wParam, unsigned long 
         for (int i = 0; i < length; ++i, --remaining) {
             if (static_cast<unsigned char>(attrs[i]) != previous) {
                 push(current);
+#else   // MS2_GMS2
+        Ime01SegmentArray array;
+        unsigned char previous = static_cast<unsigned char>(attrs[0]);
+        *reinterpret_cast<unsigned*>(self + 0x64) = length;
+        Ime01Segment current;
+        current.attr = attrs[0];
+        current.start = 0;
+        unsigned remaining = length;
+        for (int i = 0; i < static_cast<int>(length); ++i, --remaining) {
+            if (static_cast<unsigned char>(attrs[i]) != previous) {
+                array.PushBack(current);
+#endif  // !MS2_GMS2
                 if (attrs[i] == ATTR_TARGET_CONVERTED || attrs[i] == ATTR_TARGET_NOTCONVERTED)
                     *reinterpret_cast<unsigned*>(self + 0x64) = remaining;
                 previous = static_cast<unsigned char>(attrs[i]);
@@ -5828,6 +6569,7 @@ void FUN_1423d3510(long long* manager, unsigned long long wParam, unsigned long 
             current.end = i;
         }
         current.end = length - 1;
+#ifndef MS2_GMS2
         push(current);
         auto* segments = reinterpret_cast<const Segment*>(array.Data);
         const UPInt count = array.Size;
@@ -5838,6 +6580,18 @@ void FUN_1423d3510(long long* manager, unsigned long long wParam, unsigned long 
                 const unsigned span = static_cast<unsigned>(segments[i].end - segments[i].start + 1);
                 Scaleform::GFx::IMEManagerBase::TextHighlightStyle style;
                 switch (segments[i].attr) {
+#else   // MS2_GMS2
+        array.PushBack(current);
+        const UPInt count = array.GetSize();
+        const unsigned mode = *reinterpret_cast<unsigned*>(self + 0x98);
+        if (!(mode & 0xf000)) {
+            for (UPInt i = 0; i < count; ++i) {
+                const Ime01Segment& segment = array[i];
+                const unsigned start = static_cast<unsigned>(segment.start);
+                const unsigned span = static_cast<unsigned>(segment.end - segment.start + 1);
+                Scaleform::GFx::IMEManagerBase::TextHighlightStyle style;
+                switch (segment.attr) {
+#endif  // !MS2_GMS2
                 case ATTR_INPUT: style = Scaleform::GFx::IMEManagerBase::THS_CompositionSegment; break;
                 case ATTR_TARGET_CONVERTED:
                 case ATTR_TARGET_NOTCONVERTED: style = Scaleform::GFx::IMEManagerBase::THS_ClauseSegment; break;
@@ -5950,8 +6704,13 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
     const LONG attrSize = cx18_ImmGetCompositionStringW(context, GCS_COMPATTR, nullptr, 0);
     auto* attrs = static_cast<signed char*>(Scaleform::Memory::Alloc(static_cast<UPInt>(static_cast<unsigned>(attrSize) + 1)));
     cx18_ImmGetCompositionStringW(context, GCS_COMPATTR, attrs, attrSize);
+#ifndef MS2_GMS2
     unsigned length = *reinterpret_cast<unsigned*>(self + 0x60);
     if (static_cast<unsigned>(attrSize) < length) length = static_cast<unsigned>(attrSize);
+#else   // MS2_GMS2
+    int length = *reinterpret_cast<int*>(self + 0x60);
+    if (static_cast<unsigned>(attrSize) < static_cast<unsigned>(length)) length = attrSize;
+#endif  // !MS2_GMS2
     // The exe reads the reading string and frees it, then still passes the freed buffer to vtbl+0xb0 (which
     // ignores it).
     const LONG readSize = cx18_ImmGetCompositionStringW(context, GCS_COMPREADSTR, nullptr, 0);
@@ -5964,6 +6723,7 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
     cx18_ImmReleaseContext(hwnd, context);
     ime->SetCursorInComposition(cursor);
 
+#ifndef MS2_GMS2
     struct Segment { int start; int end; int attr; };
     ArrayData<Ime01Pod<0xc>, AllocatorGH_POD<Ime01Pod<0xc>>, ArrayDefaultPolicy> array;
     auto push = [&](const Segment& segment) {
@@ -5984,12 +6744,29 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
             push(current);
             if (attrs[i] == ATTR_TARGET_CONVERTED || attrs[i] == ATTR_TARGET_NOTCONVERTED)
                 *reinterpret_cast<unsigned*>(self + 0x64) = remaining;
+#else   // MS2_GMS2
+    Ime01SegmentArray array;
+    unsigned char previous = static_cast<unsigned char>(attrs[0]);
+    *reinterpret_cast<int*>(self + 0x64) = static_cast<int>(length - cursor);
+    Ime01Segment current;
+    current.attr = attrs[0];
+    current.start = 0;
+    if (attrs[0] == ATTR_TARGET_CONVERTED || attrs[0] == ATTR_TARGET_NOTCONVERTED)
+        *reinterpret_cast<unsigned*>(self + 0x64) = length;
+    reinterpret_cast<void(*)(void*, void*)>(vtable[0xb0 / sizeof(void*)])(self, reading);
+    for (int i = 0; i < length; ++i) {
+        if (static_cast<unsigned char>(attrs[i]) != previous) {
+            array.PushBack(current);
+            if (attrs[i] == ATTR_TARGET_CONVERTED || attrs[i] == ATTR_TARGET_NOTCONVERTED)
+                *reinterpret_cast<unsigned*>(self + 0x64) = length - i;
+#endif  // !MS2_GMS2
             previous = static_cast<unsigned char>(attrs[i]);
             current.attr = attrs[i];
             current.start = i;
         }
         current.end = i;
     }
+#ifndef MS2_GMS2
     current.end = static_cast<int>(length) - 1;
     push(current);
     ime->SetCursorInComposition(cursor);
@@ -6001,6 +6778,20 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
             if (!span) continue;
             Scaleform::GFx::IMEManagerBase::TextHighlightStyle style;
             switch (segments[i].attr) {
+#else   // MS2_GMS2
+    current.end = length - 1;
+    array.PushBack(current);
+    ime->SetCursorInComposition(cursor);
+    const UPInt count = array.GetSize();
+    if (!(*reinterpret_cast<unsigned*>(self + 0x98) & 0xf000)) {
+        for (UPInt i = 0; i < count; ++i) {
+            const Ime01Segment& segment = array[i];
+            const unsigned start = static_cast<unsigned>(segment.start);
+            const unsigned span = static_cast<unsigned>(segment.end - segment.start + 1);
+            if (!span) continue;
+            Scaleform::GFx::IMEManagerBase::TextHighlightStyle style;
+            switch (segment.attr) {
+#endif  // !MS2_GMS2
             case ATTR_INPUT: style = Scaleform::GFx::IMEManagerBase::THS_CompositionSegment; break;
             case ATTR_TARGET_CONVERTED:
             case ATTR_TARGET_NOTCONVERTED: style = Scaleform::GFx::IMEManagerBase::THS_ClauseSegment; break;
@@ -6008,7 +6799,11 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
             case ATTR_INPUT_ERROR: style = Scaleform::GFx::IMEManagerBase::THS_LowConfSegment; break;
             default: continue;
             }
+#ifndef MS2_GMS2
             ime->HighlightText(static_cast<UPInt>(segments[i].start), span, style, false);
+#else   // MS2_GMS2
+            ime->HighlightText(start, span, style, false);
+#endif  // !MS2_GMS2
         }
     }
     Scaleform::Memory::Free(attrs);
@@ -6022,6 +6817,7 @@ void FUN_1423cfd50(long long* manager, unsigned long long wParam, unsigned long 
 // bits with mov/and eax where cl emits test ebx (1 byte shorter, so the loop alignment shifts), and register picks
 // in the two record loops.
 // @0x1423cbe90
+#ifndef MS2_GMS2
 void FUN_1423cbe90(long long* manager, unsigned language)
 {
     struct LayoutRecord { char* imeFile; char* layoutText; unsigned layoutId; unsigned loaded; };
@@ -6071,10 +6867,89 @@ void FUN_1423cbe90(long long* manager, unsigned language)
                     const unsigned version = Ime01ImeVersion();
                     *reinterpret_cast<unsigned*>(bytes + 0x188) = version;
                     FUN_1423ca660(reinterpret_cast<void*>(manager[0xf]), version);
+#else   // MS2_GMS2
+struct Ime42Bar
+{
+    virtual void Slot000() = 0; virtual void Slot008() = 0; virtual void Slot010() = 0; virtual void Slot018() = 0; virtual void Slot020() = 0; virtual void Slot028() = 0;
+    virtual void Slot030() = 0; virtual void Slot038() = 0; virtual void Slot040() = 0; virtual void Slot048() = 0; virtual void Slot050() = 0; virtual void Slot058() = 0;
+    virtual void SetUnsupported(const char* text) = 0; virtual void Slot068() = 0; virtual void Slot070() = 0;
+    virtual void SetLanguageName(const char* name) = 0;
+    virtual void Slot080() = 0; virtual void Slot088() = 0; virtual void Slot090() = 0;
+    virtual void UpdateState() = 0;
+    void SetMode(unsigned mode);
+    void SetVersion(unsigned version);
+};
+struct Ime42Profile { unsigned char pad[0x10]; String text1; String text2; unsigned flags; unsigned pad24; unsigned layout; unsigned pad2c; };
+struct Ime42Layout { char* imeFile; char* layoutText; unsigned layoutId; unsigned loaded; };
+struct Ime42Owner
+{
+    virtual void Slot000() = 0; virtual void Slot008() = 0; virtual void Slot010() = 0; virtual void Slot018() = 0;
+    virtual unsigned LanguageMode(unsigned language) = 0;
+    virtual void Slot028() = 0; virtual void Slot030() = 0; virtual void Slot038() = 0; virtual void Slot040() = 0; virtual void Slot048() = 0; virtual void Slot050() = 0;
+    virtual void Slot058() = 0; virtual void Slot060() = 0; virtual void Slot068() = 0; virtual void Slot070() = 0;
+    virtual void ReportError(DWORD error, const char* text) = 0;
+    unsigned char pad08[0x70];
+    Ime42Bar* pBar;
+    unsigned pad80;
+    unsigned Mode;
+    unsigned Flags;
+    unsigned char pad8c[0x2c];
+    Ime42Profile* pProfiles;
+    unsigned char padc0[0x10];
+    unsigned ProfileCount;
+    unsigned char padd4[0x84];
+    Ime42Layout* pLayouts;
+    unsigned LayoutCount;
+    unsigned char pad164[0x24];
+    unsigned Version;
+    unsigned pad18c;
+    unsigned* pStates;
+    void SetLayoutText(String text);
+    void UpdateLayout();
+};
+void FUN_1423cbe90(long long* manager, unsigned language)
+{
+    Ime42Owner* owner = reinterpret_cast<Ime42Owner*>(manager);
+    owner->Mode = owner->LanguageMode(static_cast<unsigned short>(language));
+    owner->pBar->SetMode(owner->Mode);
+    wchar_t locale[0x104];
+    if (!GetLocaleInfoW(language & 0xffff, LOCALE_SLANGUAGE, locale, 0x104)) {
+        const DWORD error = GetLastError();
+        owner->ReportError(error, "GFxIME Error: Error Initializing Input Language Name ");
+        owner->pBar->SetUnsupported("Unsupported");
+        return;
+    }
+    owner->pBar->SetLanguageName(String(locale).ToCStr());
+    owner->Flags = 0x1000000;
+    const unsigned device = language & 0xe0000000;
+    if (device == 0) {
+        for (unsigned i = 0; i < owner->LayoutCount; ++i) {
+            if ((language >> 16) == owner->pLayouts[i].layoutId) {
+                owner->SetLayoutText(String(owner->pLayouts[i].layoutText));
+                owner->UpdateLayout();
+                return;
+            }
+        }
+        owner->SetLayoutText(String(locale));
+    } else {
+        for (unsigned i = 0; i < owner->ProfileCount; ++i) {
+            if (language == owner->pProfiles[i].layout) {
+                owner->Flags = owner->pProfiles[i].flags;
+                if (owner->pStates[i] == 2)
+                    owner->SetLayoutText(owner->pProfiles[i].text2);
+                if (owner->pStates[i] == 1)
+                    owner->SetLayoutText(owner->pProfiles[i].text1);
+                owner->UpdateLayout();
+                owner->Version = 0;
+                if (owner->Flags == 4) {
+                    owner->Version = Ime01ImeVersion();
+                    owner->pBar->SetVersion(owner->Version);
+#endif  // !MS2_GMS2
                 }
                 break;
             }
         }
+#ifndef MS2_GMS2
         if (*reinterpret_cast<unsigned*>(bytes + 0x88) == 0x1000000)
             FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(manager), String("Not Supported"));
     }
@@ -6084,13 +6959,61 @@ void FUN_1423cbe90(long long* manager, unsigned language)
     if (flags == 0x1000000 || (flags & 0xf00000)) return;
     reinterpret_cast<void(*)(void*)>((*reinterpret_cast<void***>(manager[0xf]))[0x98 / sizeof(void*)])(
         reinterpret_cast<void*>(manager[0xf]));
+#else   // MS2_GMS2
+        if (owner->Flags == 0x1000000)
+            owner->SetLayoutText(String("Not Supported"));
+    }
+    if (owner->Mode == 0x400 || owner->Mode == 0x2000) return;
+    if (owner->Flags == 0x1000000 || (owner->Flags & 0xf00000)) return;
+    owner->pBar->UpdateState();
+#endif  // !MS2_GMS2
 }
+
+#ifdef MS2_GMS2
+// The window of the text services as the activation sink sees it: its language bar, profile and layout records.
+struct Ime01LanguageBar
+{
+    virtual void Slot000() = 0; virtual void Slot008() = 0; virtual void Slot010() = 0; virtual void Slot018() = 0; virtual void Slot020() = 0; virtual void Slot028() = 0; virtual void Slot030() = 0; virtual void Slot038() = 0; virtual void Slot040() = 0; virtual void Slot048() = 0; virtual void Slot050() = 0; virtual void Slot058() = 0; virtual void Slot060() = 0; virtual void Slot068() = 0; virtual void Slot070() = 0;
+    virtual void SetLanguageName(const char* name) = 0;
+    virtual void Slot080() = 0; virtual void Slot088() = 0; virtual void Slot090() = 0;
+    virtual void UpdateState() = 0;
+};
+struct Ime01ProfileRecord { unsigned char pad[0x10]; String text1; String text2; unsigned flags; unsigned pad24; struct Ime01ProfileLink* head; };
+struct Ime01ProfileLink { TF_INPUTPROCESSORPROFILE* profile; Ime01ProfileLink* next; };
+struct Ime01LayoutRecord { char* imeFile; char* layoutText; unsigned layoutId; unsigned loaded; };
+struct Ime01ProfileOwner
+{
+    virtual void Slot000() = 0; virtual void Slot008() = 0; virtual void Slot010() = 0; virtual void Slot018() = 0;
+    virtual unsigned LanguageMode(unsigned language) = 0;
+    unsigned char pad08[0x70];
+    Ime01LanguageBar* pBar;             // +0x78
+    unsigned pad80;
+    unsigned Mode;                      // +0x84
+    unsigned Flags;                     // +0x88
+    unsigned char pad8c[0x2c];
+    Ime01ProfileRecord* pProfiles;      // +0xb8
+    unsigned char padc0[0x10];
+    unsigned ProfileCount;              // +0xd0
+    unsigned char padd4[0x84];
+    Ime01LayoutRecord* pLayouts;        // +0x158
+    unsigned LayoutCount;               // +0x160
+    unsigned char pad164[0x2c];
+    unsigned* pStates;                  // +0x190
+    unsigned long long ActiveLayout;    // +0x198
+};
+// The window object the sink is a member of (+0x1a0).
+static __forceinline Ime01ProfileOwner* Ime01OwnerOf(Ime01TsfSink* sink)
+{
+    return reinterpret_cast<Ime01ProfileOwner*>(reinterpret_cast<unsigned char*>(sink) - 0x1a0);
+}
+#endif  // MS2_GMS2
 
 // MS2-FUNCTIONAL: ITfInputProcessorProfileActivationSink::OnActivated: refreshes the mode and locale label, then
 // resolves the activated TSF profile (or plain keyboard layout) to its record text and conversion flags. What is
 // left: register allocation (the exe spills the language and keeps hkl in r14), the GUID_NULL compares, the profile
 // slot (rbp+0x10 vs rbp+0) and the layout loop, which the exe does not strength-reduce.
 // @0x1423d6c10
+#ifndef MS2_GMS2
 unsigned long long Ime01TsfSink::OnActivated(int profileType, unsigned short language,
                                 long long* clsid, long long* catid, long long* guidProfile, unsigned long long hkl)
 {
@@ -6204,6 +7127,78 @@ found:
     }
     goto done;
 }
+#else   // MS2_GMS2
+unsigned long long Ime01TsfSink::OnActivated(int profileType, unsigned short language,
+                                long long* clsid, long long* catid, long long* guidProfile, unsigned long long hkl)
+{
+    static const GUID kIIDProfiles =
+        {0x1f02b6c5, 0x7842, 0x4ee6, {0x8a, 0x0b, 0x9a, 0x24, 0x18, 0x3a, 0x95, 0xca}};
+    static const GUID kIIDProfileMgr =
+        {0x71c6e74c, 0x0f28, 0x11d8, {0xa8, 0x2a, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c}};
+    BSTR description = SysAllocStringByteLen(nullptr, 0);
+    ITfInputProcessorProfiles* profiles;
+    if (FAILED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
+                                kIIDProfiles, reinterpret_cast<void**>(&profiles)))) return 0;
+    ITfInputProcessorProfileMgr* profileMgr;
+    if (FAILED(profiles->QueryInterface(kIIDProfileMgr, reinterpret_cast<void**>(&profileMgr)))) return 0;
+    TF_INPUTPROCESSORPROFILE profile;
+    if (profileType == TF_PROFILETYPE_INPUTPROCESSOR) hkl = 0;
+    profileMgr->GetProfile(profileType, language, *reinterpret_cast<const GUID*>(clsid), *reinterpret_cast<const GUID*>(guidProfile), reinterpret_cast<HKL>(hkl), &profile);
+    const GUID empty = { 0, 0, 0, { 0, 0, 0, 0, 0, 0, 0, 0 } };
+    if (profile.guidProfile == empty && profile.catid == empty && (reinterpret_cast<ULONG_PTR>(profile.hkl) & 0xffffffff) == 0) return 1;
+    if (profileMgr) profileMgr->Release();
+    if (!profiles) return 1;
+    wchar_t locale[0x104];
+    const LCID locale0 = language;
+    Ime01OwnerOf(this)->Mode = Ime01OwnerOf(this)->LanguageMode(locale0);
+    GetLocaleInfoW(locale0, LOCALE_SLANGUAGE, locale, 0x104);
+    FUN_1423ca560(reinterpret_cast<GFxIMEManagerWin32*>(Ime01OwnerOf(this)->pBar), Ime01OwnerOf(this)->Mode);
+    String localeText(locale);
+    Ime01OwnerOf(this)->pBar->SetLanguageName(localeText.ToCStr());
+    profiles->GetLanguageProfileDescription(*reinterpret_cast<const GUID*>(clsid), language, *reinterpret_cast<const GUID*>(guidProfile), &description);
+    if (!SysStringLen(description)) {
+        const unsigned count = Ime01OwnerOf(this)->LayoutCount;
+        Ime01OwnerOf(this)->ActiveLayout = hkl;
+        FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(Ime01OwnerOf(this)), String(""));
+        const unsigned long long current = Ime01OwnerOf(this)->ActiveLayout;
+        if (current != 0x4120412) {
+            bool imeLayout = false;
+            for (unsigned i = 0; i < count; ++i)
+                if ((current & 0xffffffff) == Ime01OwnerOf(this)->pLayouts[i].layoutId && std::strlen(Ime01OwnerOf(this)->pLayouts[i].imeFile)) { imeLayout = true; break; }
+            if (!imeLayout) {
+                FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(Ime01OwnerOf(this)), String(locale));
+                goto release;
+            }
+        }
+    }
+    Ime01OwnerOf(this)->Flags = 0x1000000;
+    bool found = false;
+    for (unsigned i = 0; i < Ime01OwnerOf(this)->ProfileCount; ++i) {
+        for (Ime01ProfileLink* node = Ime01OwnerOf(this)->pProfiles[i].head; node; node = node->next) {
+            TF_INPUTPROCESSORPROFILE candidate = *node->profile;
+            if (candidate.langid == language && candidate.clsid == *reinterpret_cast<const GUID*>(clsid) && candidate.catid == *reinterpret_cast<const GUID*>(catid) &&
+                candidate.hkl == reinterpret_cast<HKL>(hkl) && candidate.guidProfile == *reinterpret_cast<const GUID*>(guidProfile) &&
+                candidate.hklSubstitute == profile.hklSubstitute)
+                {
+                    Ime01OwnerOf(this)->Flags = Ime01OwnerOf(this)->pProfiles[i].flags;
+                    FUN_1423ca640(Ime01OwnerOf(this)->pBar, Ime01OwnerOf(this)->Flags);
+                    if (Ime01OwnerOf(this)->pStates[i] == 2) FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(Ime01OwnerOf(this)), Ime01OwnerOf(this)->pProfiles[i].text2);
+                    if (Ime01OwnerOf(this)->pStates[i] == 1) FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(Ime01OwnerOf(this)), Ime01OwnerOf(this)->pProfiles[i].text1);
+                    Ime01OwnerOf(this)->pBar->UpdateState();
+                    found = true;
+                    break;
+                }
+        }
+        if (found) break;
+    }
+    if (!found)
+    FUN_1423ccdc0(reinterpret_cast<unsigned long long*>(Ime01OwnerOf(this)), String("Not Supported"));
+    if (SysStringLen(description)) SysFreeString(description);
+release:
+    if (profiles) profiles->Release();
+    return 1;
+}
+#endif  // !MS2_GMS2
 
 bool FUN_1423cb980(long long* manager, long long layouts, unsigned count);
 
@@ -6213,6 +7208,7 @@ bool FUN_1423cb980(long long* manager, long long layouts, unsigned count);
 // the loaded flag (+0x14) and the language (+0x10) as [rax + r14]; ours uses the counter copy and [r14 + rax].
 // The last four mode tests are written as byte offsets so their loads come out [r14 + rcx], as in the exe.
 // @0x1423d8140
+#ifndef MS2_GMS2
 bool FUN_1423d8140(long long* manager)
 {
     auto* self = reinterpret_cast<unsigned char*>(manager);
@@ -6357,6 +7353,153 @@ bool FUN_1423d8140(long long* manager)
     }
     return false;
 }
+#else   // MS2_GMS2
+bool FUN_1423d8140(long long* manager)
+{
+    auto* self = reinterpret_cast<unsigned char*>(manager);
+    Ime01TsfWindow* window = reinterpret_cast<Ime01TsfWindow*>(manager);
+    struct LayoutRecord { char* imeFile; char* layoutText; unsigned layoutId; unsigned loaded; };
+    struct ImeRecord { unsigned char pad[0x20]; unsigned code; unsigned pad24; unsigned long long layoutId; };
+    *reinterpret_cast<unsigned*>(self + 0x88) = 0x1000000;
+    *reinterpret_cast<unsigned*>(self + 0x84) = 0x1000000;
+    const unsigned count = static_cast<unsigned>(GetKeyboardLayoutList(0, nullptr));
+    if (!count) {
+        reinterpret_cast<void(*)(void*, const char*, const char*)>((*reinterpret_cast<void***>(manager))[0xe])(
+            manager, "No IME's Installed!", "GFxIME Error");
+    }
+    auto* layouts = static_cast<unsigned long long*>(Scaleform::Memory::Alloc(count * sizeof(HKL)));
+    GetKeyboardLayoutList(static_cast<int>(count), reinterpret_cast<HKL*>(layouts));
+    // Each HKL goes through +0x198 with its high dword cleared and is written back.
+    for (unsigned i = 0; i < count; ++i) {
+        *reinterpret_cast<unsigned long long*>(self + 0x198) = layouts[i];
+        *reinterpret_cast<unsigned*>(self + 0x19c) = 0;
+        layouts[i] = *reinterpret_cast<unsigned long long*>(self + 0x198);
+    }
+    const bool registryFailed = (
+        FUN_1423cb980)(manager, reinterpret_cast<long long>(layouts), count);
+    Scaleform::Memory::Free(layouts);
+    if (registryFailed) return registryFailed;
+
+    for (unsigned i = 0; i < window->m_nLayouts; ++i)
+        window->m_pStates[i] = 0;
+
+    IUnknown* profiles;
+    const HRESULT created = CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr,
+        CLSCTX_INPROC_SERVER, IID_ITfInputProcessorProfiles, reinterpret_cast<void**>(&profiles));
+    if (created < 0) {
+        reinterpret_cast<void(*)(void*, HRESULT, const char*)>((*reinterpret_cast<void***>(manager))[0xf])(
+            manager, created, "GFxIME Error: Failure to Initialize InputProcessorProfiles!");
+    }
+    if (created < 0 || !profiles) {
+        // No TSF: list the loaded registry layouts by language, once per mode.
+        for (unsigned i = 0; i < window->m_Entries.GetSize(); ++i) {
+            if (!window->m_Entries[i].m_bLoaded) continue;
+            Ime01ModeRecord record;
+            record.mode = 0x1000000;
+            Scaleform::String name;
+            if ((window->m_Entries[i].m_nLayout & 0xfff) == 0x409) {
+                record.mode = 0x10000000; name = "English";
+            }
+            if ((window->m_Entries[i].m_nLayout & 0xfff) == 0x404) {
+                record.mode = 9; name = "Chinese (Traditional)";
+            }
+            if ((window->m_Entries[i].m_nLayout & 0xfff) == 0x804) {
+                record.mode = 0x80000; name = "Chinese (Simplified)";
+            }
+            if ((window->m_Entries[i].m_nLayout & 0xfff) == 0x412) {
+                record.mode = 0x2000; name = "Korean";
+            }
+            if ((window->m_Entries[i].m_nLayout & 0xfff) == 0x411) {
+                record.mode = 0x400; name = "Japanese";
+            }
+            if (record.mode != 0x1000000) {
+            bool listed = false;
+            for (unsigned j = 0; j < window->m_Modes.GetSize(); ++j) {
+                if (window->m_Modes[j].m_id == record.mode) { listed = true; break; }
+            }
+            if (!listed) {
+            record.language =
+                window->m_Entries[i].m_nLayout & 0xfff;
+            record.text = static_cast<char*>(Scaleform::Memory::Alloc(name.GetSize() + 1));
+            std::memcpy(record.text, name.ToCStr(), name.GetSize() + 1);
+            Ime01PushModeRecord(reinterpret_cast<unsigned long long*>(self + 0x90), record);
+            *reinterpret_cast<Scaleform::String*>(self + 0x70) += name + "@@";
+            ++*reinterpret_cast<unsigned*>(self + 0x80);
+            }
+            }
+        }
+    } else {
+        LANGID* languages;
+        ULONG languageCount;
+        if (reinterpret_cast<HRESULT(*)(void*, LANGID**, ULONG*)>((*reinterpret_cast<void***>(profiles))[15])(
+                profiles, &languages, &languageCount) >= 0) {
+            for (ULONG i = 0; i < languageCount; ++i) {
+                wchar_t localeName[0x104];
+                if (!GetLocaleInfoW(languages[i], LOCALE_SLANGUAGE, localeName, 0x104)) continue;
+                IUnknown* profileEnum;
+                reinterpret_cast<HRESULT(*)(void*, LANGID, IUnknown**)>((*reinterpret_cast<void***>(profiles))[16])(
+                    profiles, languages[i], &profileEnum);
+                // TF_LANGUAGEPROFILE: clsid, langid @0x10, catid @0x14, fActive @0x24, guidProfile @0x28.
+                struct LanguageProfile { GUID clsid; LANGID langid; GUID catid; BOOL active; GUID guidProfile; };
+                GUID none;
+                *reinterpret_cast<unsigned long long*>(&none) = 0;
+                LanguageProfile profile;
+                profile.catid = none;
+                profile.clsid = none;
+                profile.guidProfile = none;
+                profile.langid = languages[i];
+                FUN_1423d7bc0(manager, &profile, localeName);
+                BSTR description = SysAllocString(nullptr);
+                Scaleform::String unused;
+                if (profileEnum) {
+                    while (reinterpret_cast<HRESULT(*)(void*, ULONG, void*, ULONG*)>(
+                               (*reinterpret_cast<void***>(profileEnum))[4])(profileEnum, 1, &profile, nullptr) != 1) {
+                        reinterpret_cast<HRESULT(*)(void*, const void*, LANGID, const void*, BSTR*)>(
+                            (*reinterpret_cast<void***>(profiles))[12])(
+                            profiles, &profile.clsid, profile.langid, &profile.guidProfile, &description);
+                        if (SysStringLen(description)) {
+                            SysFreeString(description);
+                            description = nullptr;
+                        }
+                    }
+                    profileEnum->Release();
+                }
+            }
+            CoTaskMemFree(languages);
+        }
+    }
+
+    // Bind each loaded registry layout to its IME record; the active one supplies the flags.
+    const unsigned long long active = reinterpret_cast<unsigned long long>(GetKeyboardLayout(0));
+    for (unsigned i = 0; i < window->m_Entries.GetSize(); ++i) {
+        if (!window->m_Entries[i].m_bLoaded) continue;
+        const int index = reinterpret_cast<int(*)(void*, const char*, const char*)>(
+            (*reinterpret_cast<void***>(manager))[16])(manager,
+            window->m_Entries[i].m_pText,
+            window->m_Entries[i].m_pImeFile);
+        if (index == -1) continue;
+        reinterpret_cast<ImeRecord*>(*reinterpret_cast<void**>(self + 0xb8))[index].layoutId =
+            window->m_Entries[i].m_nLayout;
+        *reinterpret_cast<unsigned long long*>(self + 0x198) =
+            window->m_Entries[i].m_nLayout;
+        if (*reinterpret_cast<unsigned long long*>(self + 0x198) == active)
+            *reinterpret_cast<unsigned*>(self + 0x88) =
+                reinterpret_cast<ImeRecord*>(*reinterpret_cast<void**>(self + 0xb8))[index].code;
+    }
+    LANGID current;
+    if (profiles)
+        reinterpret_cast<HRESULT(*)(void*, LANGID*)>((*reinterpret_cast<void***>(profiles))[13])(profiles, &current);
+
+    const unsigned long long language = reinterpret_cast<unsigned long long>(GetKeyboardLayout(0)) & 0xfff;
+    *reinterpret_cast<unsigned*>(self + 0x84) = 0x1000000;
+    *reinterpret_cast<unsigned long long*>(self + 0x198) = language;
+    for (unsigned i = 0; i < *reinterpret_cast<unsigned*>(self + 0x80); ++i) {
+        const Ime01ModeRecord& entry = (*reinterpret_cast<Ime01ModeRecord**>(self + 0x90))[i];
+        if (entry.language == language) *reinterpret_cast<unsigned*>(self + 0x84) = entry.mode;
+    }
+    return false;
+}
+#endif  // !MS2_GMS2
 
 // Enumerates HKLM\SYSTEM\CurrentControlSet\Control\Keyboard Layouts and appends one 0x18-byte record
 // per layout to the array at +0x158: { UTF-8 "IME File", UTF-8 "Layout Text", layout id, whether the id is among the
@@ -6395,7 +7538,11 @@ bool FUN_1423cb980(long long* manager, long long layouts, unsigned count)
             logError(manager, error, "GFxIME Error:Enumerating Registry Subkeys Failed ");
             continue;
         }
+#ifndef MS2_GMS2
         sscanf(keyName, "%x", reinterpret_cast<unsigned*>(layoutId));
+#else   // MS2_GMS2
+        sscanf_s(keyName, "%x", reinterpret_cast<unsigned*>(layoutId));
+#endif  // !MS2_GMS2
         HKEY subkey;
         error = RegOpenKeyExA(root, keyName, 0, KEY_QUERY_VALUE, &subkey);
         if (error) {
@@ -6417,7 +7564,11 @@ bool FUN_1423cb980(long long* manager, long long layouts, unsigned count)
         ::Scaleform::UTF8Util::EncodeString(layoutTextUtf8, layoutText, -1);
         ::Scaleform::UTF8Util::EncodeString(imeFileUtf8, imeFile, -1);
         LayoutRecord record;
+#ifndef MS2_GMS2
         sscanf(keyName, "%x", &record.layoutId);
+#else   // MS2_GMS2
+        sscanf_s(keyName, "%x", &record.layoutId);
+#endif  // !MS2_GMS2
         const unsigned textSize = unsigned(strlen(layoutTextUtf8) + 1);
         record.layoutText = static_cast<char*>(::Scaleform::Memory::Alloc(textSize));
         if (record.layoutText) strcpy_s(record.layoutText, textSize, layoutTextUtf8);
@@ -6450,6 +7601,7 @@ bool FUN_1423cb980(long long* manager, long long layouts, unsigned count)
 // the exe returns a bool (mov al). What remains is register colouring (the exe spills the loop index) and a
 // frame 0x10 smaller (GS data 0x370).
 // @0x1423d64b0
+#ifndef MS2_GMS2
 unsigned long long FUN_1423d64b0(long long raw)
 {
     auto* manager = reinterpret_cast<long long*>(raw);
@@ -6597,6 +7749,152 @@ unsigned long long FUN_1423d64b0(long long raw)
 #undef IME01_LOG
 #undef IME01_VT
 }
+#else   // MS2_GMS2
+// The image returns a bool and reads the members again in the loops.
+bool FUN_1423d64b0(long long raw)
+{
+    auto* manager = reinterpret_cast<long long*>(raw);
+    auto* self = reinterpret_cast<unsigned char*>(raw);
+    static const GUID kIIDProfiles =
+        {0x1f02b6c5, 0x7842, 0x4ee6, {0x8a, 0x0b, 0x9a, 0x24, 0x18, 0x3a, 0x95, 0xca}};
+    static const GUID kIIDProfileMgr =
+        {0x71c6e74c, 0x0f28, 0x11d8, {0xa8, 0x2a, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c}};
+    static const GUID kCategoryKeyboard =
+        {0x34745c63, 0xb2f0, 0x4784, {0x8b, 0x67, 0x5e, 0x12, 0xc8, 0x70, 0x1a, 0x31}};
+    // TF_INPUTPROCESSORPROFILE.
+    struct Profile {
+        DWORD profileType; LANGID language; GUID clsid; GUID guidProfile; GUID category;
+        HKL hklSubstitute; DWORD caps; HKL hkl; DWORD flags;
+    };
+    *reinterpret_cast<unsigned*>(self + 0x88) = 0x1000000;
+    *reinterpret_cast<unsigned*>(self + 0x84) = 0x1000000;
+    FUN_1423cb980(manager, 0, 0);
+    for (unsigned i = 0; i < *reinterpret_cast<unsigned*>(self + 0xd0); ++i)
+        (*reinterpret_cast<unsigned**>(self + 0x190))[i] = 0;
+
+    IUnknown* profiles;
+    if (FAILED(CoCreateInstance(CLSID_TF_InputProcessorProfiles, nullptr, CLSCTX_INPROC_SERVER,
+                                kIIDProfiles, reinterpret_cast<void**>(&profiles))) || !profiles) return true;
+    IUnknown* profileMgr;
+    const HRESULT queried = profiles->QueryInterface(kIIDProfileMgr, reinterpret_cast<void**>(&profileMgr));
+    *reinterpret_cast<unsigned*>(self + 0x88) = 0x1000000;
+    if (FAILED(queried) || !profileMgr) return true;
+#define IME01_VT(p) (*reinterpret_cast<void***>(p))
+
+    Profile active;
+    reinterpret_cast<HRESULT(*)(void*, const GUID&, Profile*)>(IME01_VT(profileMgr)[10])(profileMgr, kCategoryKeyboard, &active);
+    LANGID* languages;
+    ULONG languageCount;
+    if (reinterpret_cast<HRESULT(*)(void*, LANGID**, ULONG*)>(IME01_VT(profiles)[15])(
+            profiles, &languages, &languageCount) >= 0) {
+        for (ULONG i = 0; i < languageCount; ++i) {
+            wchar_t localeName[0x104];
+            if (!GetLocaleInfoW(languages[i], LOCALE_SLANGUAGE, localeName, 0x104)) continue;
+            IUnknown* profileEnum;   // not nulled, as in the exe: a failed EnumProfiles leaves it unset
+            reinterpret_cast<HRESULT(*)(void*, LANGID, IUnknown**)>(IME01_VT(profileMgr)[6])(
+                profileMgr, languages[i], &profileEnum);
+            // only Data1..Data3 of the zero GUID are written; the exe copies Data4 uninitialised
+            GUID zero;
+            zero.Data1 = 0;
+            zero.Data2 = 0;
+            zero.Data3 = 0;
+            Profile profile;
+            profile.category = zero;
+            profile.clsid = zero;
+            profile.guidProfile = zero;
+            profile.language = languages[i];
+            FUN_1423d5d80(manager, &profile, localeName);
+            BSTR description = SysAllocString(nullptr);
+            Scaleform::String layoutText;
+            Scaleform::String imeFile;
+            if (profileEnum) {
+                while (reinterpret_cast<HRESULT(*)(void*, ULONG, Profile*, ULONG*)>(IME01_VT(profileEnum)[4])(
+                           profileEnum, 1, &profile, nullptr) == S_OK) {
+                    SysFreeString(description);
+                    layoutText.Clear();
+                    reinterpret_cast<HRESULT(*)(void*, const GUID&, LANGID, const GUID&, BSTR*)>(IME01_VT(profiles)[12])(
+                        profiles, profile.clsid, profile.language, profile.guidProfile, &description);
+                    // Descriptions holding '%' are unresolved resource strings; skip those profiles.
+                    bool unresolved = false;
+                    if (description) {
+                        const size_t length = Scaleform::SFwcslen(description);
+                        for (size_t c = 0; c < length; ++c) {
+                            if (description[c] == L'%') { unresolved = true; break; }
+                        }
+                    }
+                    if (unresolved) continue;
+                    if (!(profile.flags & 2) && !(profile.flags & 1)) continue;
+                    {
+                        const HKL hkl = profile.hkl;
+                        const HKL substitute = profile.hklSubstitute;
+                        if (!hkl && !substitute) {
+                            layoutText = description;
+                            goto registered;
+                        }
+                        // Match a registry layout: the Korean IME by its low word, others by HKL or substitute.
+                        struct LayoutEntry { const char* imeFile; const char* layoutText; unsigned id; unsigned loaded; };
+                        for (unsigned j = 0; j < *reinterpret_cast<unsigned long long*>(self + 0x160); ++j) {
+                            if ((reinterpret_cast<ULONG_PTR>(hkl) & 0xffffffff) == 0x4120412) {
+                                if ((reinterpret_cast<ULONG_PTR>(hkl) & 0xffff) == (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].id) {
+                                    layoutText = (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].layoutText;
+                                    goto registered;
+                                }
+                            } else if ((reinterpret_cast<ULONG_PTR>(hkl) & 0xffffffff) == (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].id
+                                       || (reinterpret_cast<ULONG_PTR>(substitute) & 0xffffffff) == (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].id) {
+                                layoutText = (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].layoutText;
+                                imeFile = (*reinterpret_cast<LayoutEntry* const*>(self + 0x158))[j].imeFile;
+                                if (imeFile.IsEmpty()) goto rejected;
+                                if (layoutText.IsEmpty() && description) layoutText = description;
+                                goto registered;
+                            }
+                        }
+                    }
+                rejected:
+                    if (profile.flags & 1) *reinterpret_cast<unsigned*>(self + 0x88) = 0x3000000;
+                    continue;
+                registered:
+                    if (layoutText.IsEmpty()) continue;
+                    const int index = FUN_1423cada0(reinterpret_cast<unsigned long long*>(manager),
+                        layoutText.ToCStr(), imeFile.ToCStr(), profile.language);
+#define IME01_LOG (*reinterpret_cast<void**>(*reinterpret_cast<unsigned char**>(self + 0x78) + 0x60))
+                    if (IME01_LOG) {
+                        FUN_1423cd060(IME01_LOG, (Scaleform::String("Registering IME: ") + layoutText +
+                            Scaleform::String("\n")).ToCStr());
+                    }
+                    imeFile.Clear();
+                    layoutText.Clear();
+                    if (index == -1) continue;
+                    auto* copy = static_cast<Profile*>(Scaleform::Memory::Alloc(sizeof(Profile)));
+                    *copy = profile;
+                    auto* node = static_cast<void**>(Scaleform::Memory::Alloc(0x10));
+                    // the IME records (0x30 each): +0x20 mode, +0x28 profile list; the array is re-read at each use
+                    struct ImeRecord { unsigned char pad[0x20]; unsigned mode; unsigned pad24; void* profiles; };
+#define IME01_RECORD (*reinterpret_cast<ImeRecord**>(self + 0xb8))[index]
+                    node[0] = copy;
+                    node[1] = IME01_RECORD.profiles;
+                    IME01_RECORD.profiles = node;
+                    if (profile.flags & 1) *reinterpret_cast<unsigned*>(self + 0x88) = IME01_RECORD.mode;
+#undef IME01_RECORD
+                }
+                profileEnum->Release();
+            }
+            SysFreeString(description);
+            description = nullptr;
+        }
+        CoTaskMemFree(languages);
+    }
+
+    for (unsigned i = 0; i < *reinterpret_cast<unsigned*>(self + 0x80); ++i) {
+        if (*reinterpret_cast<unsigned long long*>(*reinterpret_cast<unsigned char**>(self + 0x90) + i * 0x20ull + 0x18) == active.language)
+            *reinterpret_cast<unsigned*>(self + 0x84) = *reinterpret_cast<unsigned*>(*reinterpret_cast<unsigned char**>(self + 0x90) + i * 0x20ull + 0x10);
+    }
+    if (profiles) profiles->Release();
+    if (profileMgr) profileMgr->Release();
+    return false;
+#undef IME01_LOG
+#undef IME01_VT
+}
+#endif  // !MS2_GMS2
 
 // TSF BeginUIElement on the UI-element sink. Clears the manager's +0xc0 flag and the sink's candidate
 // state at +0x70..+0xa1 and sets *show = FALSE. Unless the manager is in mode 0x1000000/0x2000000 or its vtable +0x30
@@ -6665,6 +7963,55 @@ __declspec(noinline) void Ime01KeepValueArrayDtor()
     Scaleform::GFx::Value values[2];
 }
 
+#ifdef MS2_GMS2
+// The classes behind the raw words the function below works with.
+struct Ime01MovieRoot
+{
+    virtual void Slot00() = 0; virtual void Slot08() = 0; virtual void Slot10() = 0; virtual void Slot18() = 0; virtual void Slot20() = 0;
+    virtual void Slot28() = 0; virtual void Slot30() = 0; virtual void Slot38() = 0; virtual void Slot40() = 0; virtual void Slot48() = 0;
+    virtual void Slot50() = 0; virtual void Slot58() = 0; virtual void Slot60() = 0; virtual void Slot68() = 0; virtual void Slot70() = 0;
+    virtual bool Invoke(const char* pathToMethod, Scaleform::GFx::Value* presult, const Scaleform::GFx::Value* pargs, unsigned nargs) = 0;
+};
+struct Ime01MovieView
+{
+    void* vtable; unsigned long long refCount; void* stateBag; Ime01MovieRoot* pASMovieRoot;
+    bool Invoke(const char* pathToMethod, Scaleform::GFx::Value* presult, const Scaleform::GFx::Value* pargs, unsigned nargs)
+    {
+        if (!pASMovieRoot) return false;
+        return pASMovieRoot->Invoke(pathToMethod, presult, pargs, nargs);
+    }
+};
+struct Ime01SinkOwner
+{
+    virtual void Slot00() = 0; virtual void Slot08() = 0; virtual void Slot10() = 0; virtual void Slot18() = 0; virtual void Slot20() = 0; virtual void Slot28() = 0;
+    virtual bool IsActiveFor(void* movie) = 0;
+    virtual void Slot38() = 0; virtual void Slot40() = 0; virtual void Slot48() = 0; virtual void Slot50() = 0; virtual void Slot58() = 0; virtual void Slot60() = 0;
+    virtual void Slot68() = 0; virtual void Slot70() = 0; virtual void Slot78() = 0; virtual void Slot80() = 0; virtual void Slot88() = 0; virtual void Slot90() = 0;
+    virtual void Slot98() = 0; virtual void SlotA0() = 0; virtual void SlotA8() = 0;
+    virtual void SetReadingText(const wchar_t* text) = 0;
+    virtual void SlotB8() = 0; virtual void SlotC0() = 0; virtual void SlotC8() = 0; virtual void SlotD0() = 0; virtual void SlotD8() = 0; virtual void SlotE0() = 0;
+    virtual void SlotE8() = 0; virtual void SlotF0() = 0; virtual void SlotF8() = 0; virtual void Slot100() = 0; virtual void Slot108() = 0;
+    virtual void MoveCandidateWindow(int offset) = 0;
+    Scaleform::GFx::Movie* pMovie;     // +0x08
+    unsigned char pad10[0x20];
+    void* pListWindow;                 // +0x30
+    unsigned char pad38[0x2c];
+    int CursorOffset;                  // +0x64
+    unsigned char pad68[0x30];
+    unsigned InputMode;                // +0x98
+    unsigned char pad9c[0xc];
+    Ime01MovieView* pImeMovie;         // +0xa8
+    Scaleform::String ReadingText;     // +0xb0
+    bool ShowReading;                  // +0xb8
+    bool ListShown;                    // +0xb9
+};
+struct Ime01UiView
+{
+    void* vtable; Ime01SinkOwner* Owner; unsigned char pad10[0x10]; IUnknown* pThreadMgr; unsigned char pad28[0x20];
+    unsigned F48, F4C, F50; bool F54, F55, F56; unsigned F58, F5C;
+};
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: TSF UpdateUIElement on the IME UI-element sink. It gets the element from ITfUIElementMgr. A reading
 // element copies its reading string to the manager's String at +0xb0 and calls MakeInvisible, plus RemoveList when
 // the sink's +0x55 flag is set. A candidate-list element first calls CreateList(10.0, 0/1) once. It then reads the
@@ -6675,6 +8022,7 @@ __declspec(noinline) void Ime01KeepValueArrayDtor()
 // is inlined. What remains is register colouring (the exe keeps self in rdi and the page array in rsi) and the +0x54
 // flag test, where the exe shifts flags right by 3 and ours tests bit 8.
 // @0x1423db0c0
+#ifndef MS2_GMS2
 unsigned long long Ime01TsfUiSink::UpdateUIElement(unsigned message)
 {
     long long raw = reinterpret_cast<long long>(this) + 8;   // the Ime01UIElementSink view
@@ -6844,6 +8192,133 @@ unsigned long long Ime01TsfUiSink::UpdateUIElement(unsigned message)
     if (element) element->Release();
     return 0;
 }
+#else   // MS2_GMS2
+unsigned long long Ime01UIElementSink::UpdateUIElement(unsigned id)
+{
+    static const GUID kUIElementMgrIid = { 0xea1ea135, 0x19df, 0x11d7, { 0xa6, 0xd2, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c } };
+    static const GUID kCandidateListIid = { 0xea1ea138, 0x19df, 0x11d7, { 0xa6, 0xd2, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c } };
+    static const GUID kReadingInfoIid = { 0xea1ea139, 0x19df, 0x11d7, { 0xa6, 0xd2, 0x00, 0x06, 0x5b, 0x84, 0x43, 0x5c } };
+    ITfUIElementMgr* uiManager = nullptr;
+    ITfUIElement* element = nullptr;
+    BSTR readingText = nullptr;
+    UINT count = 0;
+    BSTR description = nullptr;
+    ITfReadingInformationUIElement* reading = nullptr;
+    ITfCandidateListUIElement* candidates = nullptr;
+    GUID guid;
+    Ime01UiView* self = reinterpret_cast<Ime01UiView*>(this);
+    if (((self->Owner->InputMode - 0x1000000) & 0xfeffffff) == 0) return 0;
+    if (!self->Owner->IsActiveFor(self->Owner->pMovie)) return 0;
+    if (self->pThreadMgr->QueryInterface(kUIElementMgrIid, reinterpret_cast<void**>(&uiManager)) < 0) return 0;
+    uiManager->GetUIElement(id, &element);
+    if (element->QueryInterface(kCandidateListIid, reinterpret_cast<void**>(&candidates)) >= 0) candidates->Release();
+    element->GetGUID(&guid);
+    element->GetDescription(&description);
+    if (element->QueryInterface(kReadingInfoIid, reinterpret_cast<void**>(&reading)) >= 0) {
+        reading->GetString(&readingText);
+        self->F4C = id;
+        if (readingText) {
+            if (!self->Owner->ShowReading) {
+                self->Owner->ReadingText = static_cast<const wchar_t*>(readingText);
+            } else {
+                self->Owner->ReadingText = static_cast<const wchar_t*>(readingText);
+                self->Owner->SetReadingText(readingText);
+            }
+        }
+        if (self->Owner->pMovie) {
+            Scaleform::GFx::Value result;
+            self->Owner->pImeMovie->Invoke("MakeInvisible", &result, nullptr, 0);
+        }
+        if (self->F55 == 1) {
+            if (self->Owner->pMovie) {
+                Scaleform::GFx::Value result;
+                self->Owner->pImeMovie->Invoke("RemoveList", &result, nullptr, 0);
+            }
+            self->F56 = 0;
+        }
+        self->F55 = 1;
+        reading->Release();
+    }
+    if (element->QueryInterface(kCandidateListIid, reinterpret_cast<void**>(&candidates)) >= 0) {
+        self->F5C = id;
+        self->F55 = 0;
+        if (!self->F56) {
+            int vertical = 1;
+            if (self->Owner->InputMode == 0xd00001 || self->Owner->InputMode == 5) vertical = 0;
+            Scaleform::GFx::Value result;
+            Ime01ValueArgs args;
+            Ime01PushArgCall(args, Scaleform::GFx::Value(10.0));
+            Ime01PushArgCall(args, Scaleform::GFx::Value(static_cast<double>(vertical)));
+            self->Owner->pImeMovie->Invoke("CreateList", &result, args.data, 2);
+            {
+                Scaleform::Ptr<Scaleform::GFx::IMEManagerBase> ime = reinterpret_cast<Scaleform::GFx::StateBag*>(reinterpret_cast<unsigned char*>(self->Owner->pMovie) + 0x10)->GetIMEManager();
+                self->F56 = 1;
+            }
+        }
+        candidates->GetCount(&count);
+        if (count) {
+            UINT currentPage = 0, selection = 0;
+            UINT* pages = nullptr;
+            UINT pageCount = 0;
+            DWORD flags;
+            BSTR text = nullptr;
+            self->F48 = id;
+            static_cast<ITfCandidateListUIElement*>(element)->GetPageIndex(nullptr, 0, &pageCount);
+            static_cast<ITfCandidateListUIElement*>(element)->GetUpdatedFlags(&flags);
+            const bool pageChanged = (flags & 0x24) == 0;
+            const bool stringChanged = (flags >> 3) & 1;
+            self->F54 = pageChanged || stringChanged;
+            if (pageCount) {
+                pages = static_cast<UINT*>(Scaleform::Memory::Alloc((pageCount + 1) * sizeof(UINT)));
+                candidates->GetPageIndex(pages, pageCount, &pageCount);
+            }
+            const UINT pageSize = pageCount > 1 ? pages[1] - pages[0] : count;
+            candidates->GetCurrentPage(&currentPage);
+            candidates->GetSelection(&selection);
+            // The image reads pages[currentPage] unguarded, as here; pages is null when GetPageIndex reported no pages.
+            const UINT start = pages[currentPage];
+            self->F58 = start;
+            UINT shown;
+            if ((self->Owner->InputMode & 0xf0f) == 0) {
+                if (currentPage == pageCount - 1) shown = count - start;
+                else shown = pages[currentPage + 1] - pages[currentPage];
+            } else {
+                shown = count;
+                if (shown >= pageSize) shown = (currentPage + 1) * pageSize > shown ? shown % pageSize : pageSize;
+            }
+            if (pages) Scaleform::Memory::Free(pages);
+            if (static_cast<int>(selection) >= 0)
+                FUN_1423d97f0(self->Owner->pListWindow, static_cast<unsigned>(selection - start), 1);
+            UINT missing = 0;
+            FUN_1423d9500(self->Owner->pListWindow);
+            for (UINT i = 0; i < shown; ++i) {
+                static_cast<ITfCandidateListUIElement*>(element)->GetString(start + i, &text);
+                if (text) {
+                    const int size = static_cast<int>(Scaleform::UTF8Util::GetEncodeStringSize(text, -1)) + 1;
+                    char* utf8 = static_cast<char*>(Scaleform::Memory::Alloc(size));
+                    Scaleform::UTF8Util::EncodeStringSafe(utf8, size, text, -1);
+                    auto* item = reinterpret_cast<unsigned long long*>(new Ime01ListItem(utf8));
+                    Ime01ItemPtr held(item, Ime01ItemPtr::Adopt());
+                    FUN_1423d9490(self->Owner->pListWindow, held, 0);
+                    Scaleform::Memory::Free(utf8);
+                } else
+                    ++missing;
+            }
+            self->F50 = shown - missing;
+            FUN_1423d9b40(self->Owner->pListWindow);
+            self->Owner->ListShown = true;
+            if (self->Owner->InputMode == 0x500) {
+                self->Owner->MoveCandidateWindow(-self->Owner->CursorOffset);
+                self->Owner->ListShown = false;
+            }
+            candidates->Release();
+        }
+    }
+    if (uiManager) uiManager->Release();
+    if (element) element->Release();
+    return 0;
+}
+#endif  // !MS2_GMS2
 
 // The vtable-slot leaves below have no pdata (leaf functions and adjustor thunks); data_rdata_sf_a's
 // IME vtable images reach them by VA.

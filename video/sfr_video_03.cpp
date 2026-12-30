@@ -111,6 +111,10 @@ extern ExeDecl<void*>::type DAT_143b27598; extern ExeDecl<void*>::type DAT_143b2
 extern ExeDecl<void*>::type DAT_143b275f0;
 #define VideoCallbackBaseC DAT_143b275f0
 
+#ifdef MS2_GMS2
+#include "ms2_gms2_videopmf.h"   // the DAT_143b27438..DAT_143b277a0 pairs as the member pointers they are
+#endif  // MS2_GMS2
+
 // The collector ops handed to ForEachChild_GC.
 typedef Scaleform::GFx::AS3::RefCountCollector<Scaleform::GFx::AS3::StatMV_ActionScript_Mem> VideoGcCollector;
 #define VideoNative0 VideoGcCollector::ReleaseChildCall
@@ -1906,8 +1910,10 @@ void FUN_140018930(void* callback, const uint32_t* eventData)
 
 // MS2: VideoPlayer.clear's thunk (instance ThunkInfo table 0x1431b79e0, entry 8) was never recovered;
 // same member-pointer forwarding as the other video thunks (exe: movsxd rcx,[143b27790]; add rcx,[r8+10]; jmp [143b27788]).
+#ifndef MS2_GMS2
 extern ExeDecl<void*>::type DAT_143b27788;
 extern ExeDecl<int>::type DAT_143b27790;
+#endif  // !MS2_GMS2
 // @0x14001a180
 void FUN_14001a180(void*, void*, void* callFrame, void* result)
 {

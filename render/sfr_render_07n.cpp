@@ -255,7 +255,12 @@ void TreeCacheText::UpdateTransform(const TreeNode::NodeData* nodeData, const Tr
         }
     }
 
+#ifndef MS2_GMS2
     if ((flags & TF_Matrix) && TMProvider.HasMask())
+#else   // MS2_GMS2
+    const bool moveMask = (flags & TF_Matrix) && TMProvider.HasMask();
+    if (moveMask)
+#endif  // !MS2_GMS2
         TMProvider.UpdateMaskClearBounds(M);
 }
 

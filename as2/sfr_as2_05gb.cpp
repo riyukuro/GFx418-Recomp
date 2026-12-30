@@ -36,6 +36,10 @@
 #include "../include/kernel/sf_utf8util.h"
 #include "../kernel/sf_random.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_stringmanager_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx {
 // The return value holder of the movie (as sfr_gfx_01i defines it).
 struct MovieImpl::ReturnValueHolder : public NewOverrideBase<0x147>   // StatMV_Other_Mem
@@ -299,7 +303,16 @@ bool AvmCharacter::GetStandardMember(StandardMember index, Value* val, bool opco
         UPInt          len  = purl ? strlen(purl) : 0;
         buf.Resize(len + 1);
         for (UPInt i = 0; i < len; ++i)
+#ifndef MS2_GMS2
             buf[i] = (purl[i] == '\\') ? '/' : purl[i];
+#else   // MS2_GMS2
+        {
+            char c = purl[i];
+            if (c == '\\')
+                c = '/';
+            buf[i] = c;
+        }
+#endif  // !MS2_GMS2
         buf[len] = 0;
         String escaped;
         ASUtils::EscapePath(&buf[0], len, &escaped);
@@ -803,7 +816,11 @@ bool Environment::GetVariableRaw(const GetVarParams& params) const
         }
         else if (GetVersion() >= 5)
         {
+#ifndef MS2_GMS2
             if (Sfr05gb_CompareBuiltIn_CaseCheck(GetBuiltin(ASBuiltin_arguments), params.VarName, IsCaseSensitive()))
+#else   // MS2_GMS2
+            if (Sfr05gb_CompareBuiltIn_CaseCheck(GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ASBuiltin_arguments), params.VarName, IsCaseSensitive()))
+#endif  // !MS2_GMS2
             {
                 LocalFrame* pLocFr = Sfr05gb_GetTopLocalFrame(this, 0);
                 if (pLocFr)
@@ -816,11 +833,23 @@ bool Environment::GetVariableRaw(const GetVarParams& params) const
                     for (int i = 0; i < pLocFr->NArgs; i++)
                         pargArray->SetElement(i, *pLocFr->Env->Bottom(pLocFr->FirstArgBottomIndex - i));
 
+#ifndef MS2_GMS2
                     penv->AddLocal(psc->GetBuiltin(ASBuiltin_arguments), Value(pargArray.GetPtr()));
                     pargArray->SetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_callee), pLocFr->Callee,
+#else   // MS2_GMS2
+                    penv->AddLocal(GlobalContext_GetStringManager(psc->pContext)->GetBuiltin(ASBuiltin_arguments),
+                        Value(pargArray.GetPtr()));
+                    pargArray->SetMemberRaw(psc,
+                        GlobalContext_GetStringManager(psc->pContext)->GetBuiltin(ASBuiltin_callee), pLocFr->Callee,
+#endif  // !MS2_GMS2
                                             PropFlags::PropFlag_DontEnum | PropFlags::PropFlag_DontDelete |
                                                 PropFlags::PropFlag_ReadOnly);
+#ifndef MS2_GMS2
                     pargArray->SetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_caller), pLocFr->Caller,
+#else   // MS2_GMS2
+                    pargArray->SetMemberRaw(psc,
+                        GlobalContext_GetStringManager(psc->pContext)->GetBuiltin(ASBuiltin_caller), pLocFr->Caller,
+#endif  // !MS2_GMS2
                                             PropFlags::PropFlag_DontEnum | PropFlags::PropFlag_DontDelete |
                                                 PropFlags::PropFlag_ReadOnly);
                     params.pResult->SetAsObject(pargArray);
@@ -829,7 +858,11 @@ bool Environment::GetVariableRaw(const GetVarParams& params) const
             }
             else if (GetVersion() >= 6)
             {
+#ifndef MS2_GMS2
                 if (Sfr05gb_CompareBuiltIn_CaseCheck(GetBuiltin(ASBuiltin_super), params.VarName, IsCaseSensitive()))
+#else   // MS2_GMS2
+                if (Sfr05gb_CompareBuiltIn_CaseCheck(GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ASBuiltin_super), params.VarName, IsCaseSensitive()))
+#endif  // !MS2_GMS2
                 {
                     LocalFrame* pLocFr = Sfr05gb_GetTopLocalFrame(this, 0);
                     if (pLocFr && pLocFr->SuperThis)
@@ -841,14 +874,22 @@ bool Environment::GetVariableRaw(const GetVarParams& params) const
                         if (proto)
                         {
                             Value thisVal;
+#ifndef MS2_GMS2
                             FindAndGetVariableRaw(GetVarParams(GetBuiltin(ASBuiltin_this), &thisVal, params.pWithStack));
+#else   // MS2_GMS2
+                            FindAndGetVariableRaw(GetVarParams(GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ASBuiltin_this), &thisVal, params.pWithStack));
+#endif  // !MS2_GMS2
 
                             FunctionRef __ctor__ = proto->Get__constructor__(const_cast<Environment*>(this)->GetSC());
                             superObj = *SF_HEAP_NEW(GetHeap())
                                 SuperObject(proto->Get__proto__(), Sfr05gb_ToObjectInterface(thisVal, this), __ctor__);
 
                             params.pResult->SetAsObject(superObj);
+#ifndef MS2_GMS2
                             const_cast<Environment*>(this)->SetLocal(GetBuiltin(ASBuiltin_super), *params.pResult);
+#else   // MS2_GMS2
+                            const_cast<Environment*>(this)->SetLocal(GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ASBuiltin_super), *params.pResult);
+#endif  // !MS2_GMS2
                             return true;
                         }
                     }
@@ -856,7 +897,11 @@ bool Environment::GetVariableRaw(const GetVarParams& params) const
             }
         }
 
+#ifndef MS2_GMS2
         if (GetBuiltin(ASBuiltin_this).CompareBuiltIn_CaseCheck(params.VarName, IsCaseSensitive()))
+#else   // MS2_GMS2
+        if (GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ASBuiltin_this).CompareBuiltIn_CaseCheck(params.VarName, IsCaseSensitive()))
+#endif  // !MS2_GMS2
         {
             params.pResult->SetAsCharacter(Target);
             return true;

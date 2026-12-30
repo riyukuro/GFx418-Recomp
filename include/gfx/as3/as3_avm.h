@@ -135,7 +135,11 @@ public:
     void        OnDetachFromTimeline();
     // (appended, sfr19) the AS3 object of the class GetASClassName names, made without running its constructor;
     // false when there is no such class. 0x1424f2450
+#ifndef MS2_GMS2
     bool        CreateASInstanceNoCtor(bool execute);
+#else   // MS2_GMS2
+    bool        CreateASInstanceNoCtor();
+#endif  // !MS2_GMS2
     // (appended, sfr19) runs the constructor of the object CreateASInstanceNoCtor made (now when execute, else
     // queued). 0x1424ee800
     unsigned    CallCtor(bool execute);

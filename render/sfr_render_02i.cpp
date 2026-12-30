@@ -81,7 +81,7 @@ inline DICommand_Scroll::DICommand_Scroll(DrawableImage* image, int x, int y)
 
 // The images the command reads join this image's queue first; a command the CPU can run right away is not queued.
 template<class C>
-void DrawableImage::addCommand(const C& cmd)
+void /*GMS2 inline void*/ DrawableImage::addCommand(const C& cmd)
 {
     DISourceImages images;
     if (cmd.GetSourceImages(&images))
@@ -102,14 +102,18 @@ template void DrawableImage::addCommand<DICommand_Threshold>(const DICommand_Thr
 template void DrawableImage::addCommand<DICommand_Draw>(const DICommand_Draw& cmd);
 
 // @0x1425ef1e0
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Threshold(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                               OperationType op, UInt32 threshold, UInt32 color, UInt32 mask, bool copySource)
 {
     DICommand_Threshold cmd(this, source, sourceRect, destPoint, op, threshold, color, mask, copySource);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425e9810
 DrawableImage::DrawableImage(ImageFormat format, ImageSize size, bool transparent, Color fillColor,
@@ -314,18 +318,57 @@ __forceinline bool DrawableImage::mapImageSourceInline(ImageData* data, ImageBas
 // @0x1425edae0
 MS2_SF_NOINL bool DrawableImage::MapImageSource(ImageData* data, ImageBase* image, bool rtMap)
 {
+#ifndef MS2_GMS2
     return mapImageSourceInline(data, image, rtMap);
+#else   // MS2_GMS2
+    if (!data || !image)
+        return false;
+
+    if (image->GetImageType() == Type_DrawableImage)
+    {
+        DrawableImage* dimage = (DrawableImage*)image;
+        if (!(dimage->DrawableImageState & (DIState_Mapped | DIState_MappedRead)))
+        {
+            if (rtMap)
+            {
+                if (!dimage->mapTextureRT(true))
+                    return false;
+            }
+            else
+            {
+                dimage->pQueue->AddCommand(DICommand_Map(dimage, true));
+                dimage->pQueue->ExecuteCommandsAndWait();
+                if (!(dimage->DrawableImageState & (DIState_Mapped | DIState_MappedRead)))
+                    return false;
+            }
+        }
+        *data = dimage->MappedData;
+        return true;
+    }
+
+    if (image->GetImageType() == Type_RawImage &&
+        (image->GetFormat() == Image_B8G8R8A8 || image->GetFormat() == Image_R8G8B8A8))
+    {
+        ((RawImage*)image)->GetImageData(data);
+        return true;
+    }
+    return false;
+#endif  // !MS2_GMS2
 }
 
 // @0x1425eaff0
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::ApplyFilter(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                                 Filter* filter)
 {
     DICommand_ApplyFilter cmd(this, source, sourceRect, destPoint, filter);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425eb180
 void DrawableImage::CalcFilterRect(RectF* result, const Rect<SInt32>& sourceRect, Filter* filter)
@@ -344,33 +387,49 @@ void DrawableImage::ColorTransform(const Rect<SInt32>& rect, const Cxform& cxfor
 
 // MS2-FUNCTIONAL: the exe gives the GetSize temporary its own stack slot (ours shares the source-images slot), one lea differs
 // @0x1425eb390
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Compare(DrawableImage* image0, DrawableImage* image1)
 {
+#ifndef MS2_GMS2
     DICommand_Compare cmd(this, image0, image1);
     addCommand(cmd);
+#else   // MS2_GMS2
+    addCommand(DICommand_Compare(this, image0, image1));
+#endif  // !MS2_GMS2
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425eb570
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::CopyChannel(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                                 ChannelBits sourceChannel, ChannelBits destChannel)
 {
     DICommand_CopyChannel cmd(this, source, sourceRect, destPoint, sourceChannel, destChannel);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425eb700
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::CopyPixels(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                                DrawableImage* alphaSource, const Point<SInt32>* alphaPoint, bool mergeAlpha)
 {
     DICommand_CopyPixels cmd(this, source, sourceRect, destPoint, alphaSource, alphaPoint, mergeAlpha);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // TreeContainer::Add as the exe keeps it out of line for Draw: the size of the children is read inline here (the
 // container's own GetSize stays out of line elsewhere).
@@ -383,7 +442,9 @@ __declspec(noinline) bool FUN_1425eae70(TreeContainer* container, TreeNode* node
 // MS2-FUNCTIONAL: same code (MoveTo inlined in RectanglePath, the fill array grown through the out-of-line ResizeNoConstruct),
 // the exe keeps the clipRect/cxform params in frame slots and places the second byte-array growth block in line
 // @0x1425eb8c0
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Draw(Image* source, const Matrix2F& matrix, const Cxform& cxform, BlendMode blendMode,
                          const Rect<SInt32>* clipRect, bool smoothing)
 {
@@ -428,11 +489,15 @@ void DrawableImage::Draw(Image* source, const Matrix2F& matrix, const Cxform& cx
     pContext->OnCapture();
     addCommand(DICommand_Draw(this, root, clipRect));
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // MS2-FUNCTIONAL: stack slots (the exe places the Viewport at the frame bottom and the DICommand_Draw temporary next to the cookie; ours swaps them)
 // @0x1425ebf70
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Draw(TreeNode* subtree, const Matrix2F& matrix, const Cxform& cxform, BlendMode blendMode,
                          const Rect<SInt32>* clipRect)
 {
@@ -461,17 +526,23 @@ void DrawableImage::Draw(TreeNode* subtree, const Matrix2F& matrix, const Cxform
     pContext->OnCapture();
     addCommand(DICommand_Draw(this, root, clipRect));
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 
 // @0x1425ec860
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::FillRect(const Rect<SInt32>& rect, Color color)
 {
     DICommand_FillRect cmd(this, rect, color);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425ec9e0
 void DrawableImage::FloodFill(const Point<SInt32>& pt, Color color)
@@ -539,7 +610,9 @@ bool DrawableImage::SetPixel(SInt32 x, SInt32 y, Color c)
 }
 
 // @0x1425edc00
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Merge(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                           unsigned redMultiplier, unsigned greenMultiplier, unsigned blueMultiplier,
                           unsigned alphaMultiplier)
@@ -548,7 +621,9 @@ void DrawableImage::Merge(DrawableImage* source, const Rect<SInt32>& sourceRect,
                            alphaMultiplier);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425eddc0
 void DrawableImage::Noise(unsigned randomSeed, unsigned low, unsigned high, unsigned channelMask, bool grayScale)
@@ -557,14 +632,18 @@ void DrawableImage::Noise(unsigned randomSeed, unsigned low, unsigned high, unsi
 }
 
 // @0x1425ee140
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::PaletteMap(DrawableImage* source, const Rect<SInt32>& sourceRect, const Point<SInt32>& destPoint,
                                UInt32** channels)
 {
     DICommand_PaletteMap cmd(this, source, sourceRect, destPoint, channels);
     addCommand(cmd);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425ee4d0
 void DrawableImage::PerlinNoise(float frequencyX, float frequencyY, unsigned numOctaves, unsigned randomSeed,
@@ -593,26 +672,62 @@ unsigned DrawableImage::PixelDissolve(DrawableImage* source, const Rect<SInt32>&
 {
     internalMapAndFlush();
     ImageData dest;
+#ifndef MS2_GMS2
     if (!MapImageSource(&dest, this, false))
+#else   // MS2_GMS2
+    if (!mapImageSourceInline(&dest, this, false))
+#endif  // !MS2_GMS2
         return 0;
     addToCPUModifiedList();
 
+#ifndef MS2_GMS2
     if (source == this)
+#else   // MS2_GMS2
+    if (this == source)
+#endif  // !MS2_GMS2
     {
         SInt32 width  = dest.GetWidth();
         SInt32 height = dest.GetHeight();
         if (height < sourceRect.y1 || sourceRect.y2 < 0 || sourceRect.x2 < 0 || width < sourceRect.x1)
             return 0;
+#ifndef MS2_GMS2
         SInt32 w = Alg::Min<SInt32>(sourceRect.x2, width) - Alg::Max<SInt32>(sourceRect.x1, 0);
         unsigned total = (Alg::Min<SInt32>(sourceRect.y2, height) - Alg::Max<SInt32>(sourceRect.y1, 0)) * w;
+#else   // MS2_GMS2
+        const SInt32 x1 = sourceRect.x1 < 0 ? 0 : sourceRect.x1;
+        const SInt32 x2 = width <= sourceRect.x2 ? width : sourceRect.x2;
+        const SInt32 y1 = sourceRect.y1 < 0 ? 0 : sourceRect.y1;
+        const SInt32 y2 = height <= sourceRect.y2 ? height : sourceRect.y2;
+        SInt32 w = x2 - x1;
+        unsigned total = (y2 - y1) * w;
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
         unsigned bits = 0;
         while (total > (1u << bits))
             bits++;
+#else   // MS2_GMS2
+        SInt32 bits = 0;
+        unsigned size = 1;
+        while (total > size)
+        {
+            const SInt32 next = bits + 1;
+            size = 1u << next;
+            bits = next;
+        }
+#endif  // !MS2_GMS2
         SInt32 seed = randomSeed;
         for (unsigned i = 0; i < numPixels; i++)
         {
+
+#ifdef MS2_GMS2
+            const unsigned tap = PixelDissolveTaps[bits];
+#endif  // MS2_GMS2
             do
+#ifndef MS2_GMS2
                 seed = (seed >> 1) ^ (-(seed & 1) & PixelDissolveTaps[bits]);
+#else   // MS2_GMS2
+                seed = (seed >> 1) ^ (-(seed & 1) & tap);
+#endif  // !MS2_GMS2
             while ((unsigned)seed > total);
             unsigned index = seed - 1;
             dest.SetPixelARGB(index % w, index / w, fill.ToColor32());
@@ -624,25 +739,66 @@ unsigned DrawableImage::PixelDissolve(DrawableImage* source, const Rect<SInt32>&
     ImageData src;
     if (!MapImageSource(&src, this, false))
         return 0;
+#ifndef MS2_GMS2
     SInt32 w = dest.GetWidth() - destPoint.x - destPoint.x;
     SInt32 h = dest.GetHeight() - destPoint.y - destPoint.y;
     if (w <= 0 || h <= 0)
         return 0;
+#else   // MS2_GMS2
+    SInt32 w = dest.GetWidth() - destPoint.x;
+    SInt32 h = dest.GetHeight() - destPoint.y;
+    w -= destPoint.x;
+    if (w <= 0)
+        return 0;
+    h -= destPoint.y;
+    if (h <= 0)
+        return 0;
+#endif  // !MS2_GMS2
     SInt32 srcWidth  = src.GetWidth();
     SInt32 srcHeight = src.GetHeight();
     if (sourceRect.y2 < 0 || srcHeight < sourceRect.y1 || srcWidth < sourceRect.x1 || sourceRect.x2 < 0)
         return 0;
+#ifndef MS2_GMS2
     w = Alg::Min<SInt32>(w, Alg::Min<SInt32>(sourceRect.x2, srcWidth) - Alg::Max<SInt32>(sourceRect.x1, 0));
     h = Alg::Min<SInt32>(h, Alg::Min<SInt32>(sourceRect.y2, srcHeight) - Alg::Max<SInt32>(sourceRect.y1, 0));
+#else   // MS2_GMS2
+    const SInt32 x2 = sourceRect.x2 <= srcWidth ? sourceRect.x2 : srcWidth;
+    const SInt32 y1 = sourceRect.y1 > 0 ? sourceRect.y1 : 0;
+    const SInt32 y2 = sourceRect.y2 <= srcHeight ? sourceRect.y2 : srcHeight;
+    const SInt32 clipHeight = y2 - y1;
+    const SInt32 x1 = sourceRect.x1 > 0 ? sourceRect.x1 : 0;
+    const SInt32 clipWidth = x2 - x1;
+    w = Alg::Min<SInt32>(clipWidth, w);
+    h = Alg::Min<SInt32>(clipHeight, h);
+#endif  // !MS2_GMS2
     unsigned total = h * w;
+#ifndef MS2_GMS2
     unsigned bits = 0;
     while (total > (1u << bits))
         bits++;
+#else   // MS2_GMS2
+    SInt32 bits = 0;
+    unsigned size = 1;
+    while (total > size)
+    {
+        const SInt32 next = bits + 1;
+        size = 1u << next;
+        bits = next;
+    }
+#endif  // !MS2_GMS2
     SInt32 seed = randomSeed;
     for (unsigned i = 0; i < numPixels; i++)
     {
+
+#ifdef MS2_GMS2
+        const unsigned tap = PixelDissolveTaps[bits];
+#endif  // MS2_GMS2
         do
+#ifndef MS2_GMS2
             seed = (seed >> 1) ^ (-(seed & 1) & PixelDissolveTaps[bits]);
+#else   // MS2_GMS2
+            seed = (seed >> 1) ^ (-(seed & 1) & tap);
+#endif  // !MS2_GMS2
         while ((unsigned)seed > total);
         unsigned index = seed - 1;
         unsigned x = index % w, y = index / w;
@@ -654,13 +810,21 @@ unsigned DrawableImage::PixelDissolve(DrawableImage* source, const Rect<SInt32>&
 
 // MS2-FUNCTIONAL: the exe gives each of the three GetSize temporaries its own stack slot (frame 0x10 larger); ours shares them
 // @0x1425eed00
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 void DrawableImage::Scroll(int x, int y)
 {
+#ifndef MS2_GMS2
     DICommand_Scroll cmd(this, x, y);
     addCommand(cmd);
+#else   // MS2_GMS2
+    addCommand(DICommand_Scroll(this, x, y));
+#endif  // !MS2_GMS2
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // @0x1425ef560
 void DrawableImage::addToGPUModifiedListRT()
@@ -802,12 +966,20 @@ void DrawableImage::initialize(ImageFormat format, const ImageSize& size, Drawab
 // @0x1425effe0
 void DrawableImage::internalMapAndFlush(bool needMap)
 {
+#ifndef MS2_GMS2
     DICommandQueue* queue = pQueue;
     DICommandSet    cmdSet(queue);
     bool            executed;
     queue->CommandSetMutex.DoLock();
     while (queue->pRTCommands)
         queue->CommandSetWC.Wait(&queue->CommandSetMutex);
+#else   // MS2_GMS2
+    DICommandSet    cmdSet(pQueue);
+    bool            executed;
+    pQueue->CommandSetMutex.DoLock();
+    while (pQueue->pRTCommands)
+        pQueue->CommandSetWC.Wait(&pQueue->CommandSetMutex);
+#endif  // !MS2_GMS2
     {
         Lock::Locker lock(&pQueue->QueueLock);
         executed = pQueue->isQueueEmpty_NTS();

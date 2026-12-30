@@ -8,6 +8,13 @@
 #include "gfx_state.h"
 #include "../kernel/sf_std.h"
 
+
+#ifdef MS2_GMS2
+// A unit where the image has the assignment of a value expanded sets it to __forceinline (unitdefs.tsv).
+#ifndef MS2_SF_VALUE_ASSIGN
+#define MS2_SF_VALUE_ASSIGN
+#endif
+#endif  // MS2_GMS2
 namespace Scaleform {
 namespace Render { template<class T> class Matrix2x4; template<class T> class Matrix3x4; class Cxform; }
 namespace GFx {
@@ -148,7 +155,11 @@ public:
         if (src.IsManagedValue())
             AcquireManagedValue(src);
     }
+#ifndef MS2_GMS2
     const Value& operator=(const Value& src)
+#else   // MS2_GMS2
+    MS2_SF_VALUE_ASSIGN const Value& operator=(const Value& src)
+#endif  // !MS2_GMS2
     {
         if (this != &src)
         {

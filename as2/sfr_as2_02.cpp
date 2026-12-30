@@ -98,6 +98,12 @@
 #include "../include/render/text_core.h"
 #include "../include/gfx/text_editorkit.h"
 #include "../include/gfx/text_stylesheet.h" // Text::StyleManager complete: StyleSheetObject's implicit destructor calls ~StyleManager
+
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#include "../include/gfx/as2/as2_invokealias_gms2.h" // the visible AddInvokeAlias
+#include "../include/gfx/gfx_assupport.h" // the visible CreateSprite
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { class ASSoundIntf; }
 // 0x1425dcaf0, a bare ret: the exe folds the empty body the callers below call out of line into this instance.
 // Declared as a specialization, so cl calls it by name instead of inlining the header's empty body.
@@ -1354,6 +1360,7 @@ void AvmSprite::SpriteGlobalToLocal(const FnCall& fn)
     Value x, y;
     pobj->GetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_x), &x);
     pobj->GetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_y), &y);
+#ifndef MS2_GMS2
     if (x.IsNumber() && y.IsNumber())
     {
         PointF pt(Render::PixelsToTwips(float(x.ToNumber(fn.Env))), Render::PixelsToTwips(float(y.ToNumber(fn.Env))));
@@ -1367,6 +1374,14 @@ void AvmSprite::SpriteGlobalToLocal(const FnCall& fn)
             pobj->SetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_y), vy);
         }
     }
+#else   // MS2_GMS2
+    if (!x.IsNumber() || !y.IsNumber())
+        return;
+    PointF pt(Render::PixelsToTwips(float(x.ToNumber(fn.Env))), Render::PixelsToTwips(float(y.ToNumber(fn.Env))));
+    pt = psprite->GlobalToLocal(pt);
+    pobj->SetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_x), Render::TwipsToPixels(Double(pt.x)));
+    pobj->SetMemberRaw(psc, psc->GetBuiltin(ASBuiltin_y), Render::TwipsToPixels(Double(pt.y)));
+#endif  // !MS2_GMS2
 }
 
 // @0x1429065d0
@@ -2382,12 +2397,16 @@ void ExternalInterfaceCtorFunction::AddCallback(const FnCall& fn)
         return;
     MovieImpl* pmovie = fn.Env->GetTarget()->GetMovieImpl();
     ASString aliasName(fn.Arg(0).ToString(fn.Env));
+#ifndef MS2_GMS2
     union FuncHolder { FunctionRef f; FuncHolder() {} ~FuncHolder() {} } holder;
     FunctionObject* funcObj;
     LocalFrame* funcFrame;
     UByte funcFlags;
     static_cast<const MS2_FuncValueAC&>(fn.Arg(2)).ToFunctionAC(fn.Env, &holder.f, funcObj, funcFrame, funcFlags);
     const FunctionRef& func = holder.f;
+#else   // MS2_GMS2
+    FunctionRef func(ValueToFunctionInline(fn.Arg(2), fn.Env));
+#endif  // !MS2_GMS2
     {
         Ptr<CharacterHandle> thisChar;
         Ptr<Object> thisObj;
@@ -2402,10 +2421,12 @@ void ExternalInterfaceCtorFunction::AddCallback(const FnCall& fn)
         static_cast<MovieRoot*>(pmovie->pASMovieRoot)->AddInvokeAlias(aliasName, thisChar, thisObj, func);
         fn.Result->SetBool(true);
     }
+#ifndef MS2_GMS2
     if (!(funcFlags & FunctionRefBase::FuncRef_Internal) && funcObj)
         funcObj->Release();
     if (!(funcFlags & FunctionRefBase::FuncRef_Weak) && funcFrame)
         funcFrame->Release();
+#endif  // !MS2_GMS2
 }
 
 // TextSnapshot.getTextRunInfo(start, end): an array with an info object per glyph in [start, end).
@@ -2487,7 +2508,9 @@ static SF_FORCEINLINE Matrix2F HitTestWorldMatrix(const DisplayObjectBase* pobj)
     return m;
 }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // hitTest(x, y[, shapeFlag[, ...]]) tests a stage point (pixels) against the bounds or the shapes, 3D clips through
 // the movie's screen-to-world state; hitTest(target) tests the world bounds of both clips for overlap.
 // MS2-FUNCTIONAL: same length and schedule as the exe; only the xmm6/xmm7 assignment of pt.x/pt.y differs
@@ -2576,7 +2599,9 @@ void AvmSprite::SpriteHitTest(const FnCall& fn)
         fn.Result->SetBool(world1.Intersects(world2));
     }
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // SharedObject::SetNameAndLocalPath (exe 0x142989250, sfr_as2_07), which the exe inlines into getLocal.
 static SF_FORCEINLINE bool GetLocalSetNameAndLocalPath(SharedObject* pthis, const String& name,
@@ -2648,9 +2673,14 @@ void SharedObjectCtorFunction::GetLocal(const FnCall& fn)
     key.Append(":", 1);
     key.Append(nameStr.ToCStr(), strlen(nameStr.ToCStr()));
 
+#ifndef MS2_GMS2
     FunctionRef ctor = fn.Env->GetConstructor(ASBuiltin_SharedObject);
     SharedObjectCtorFunction* pctor = static_cast<SharedObjectCtorFunction*>(ctor.GetObjectPtr());
     typedef ASStringHash_GC<SharedObjectPtr>::SetType SetType;
+#else   // MS2_GMS2
+    typedef ASStringHash_GC<SharedObjectPtr>::SetType SetType;
+    SharedObjectCtorFunction* pctor = static_cast<SharedObjectCtorFunction*>(fn.Env->GetConstructor(ASBuiltin_SharedObject).GetObjectPtr());
+#endif  // !MS2_GMS2
     SetType& objects = *reinterpret_cast<SetType*>(&pctor->SharedObjects);
     SharedObjectPtr* psavedObj = GetLocalHashGet(objects, key);
     if (psavedObj)
@@ -3016,6 +3046,7 @@ void AvmTextField::AppendHtml(const FnCall& fn)
     if (!IsTextFieldTarget(fn))
         return;
     TextField* ptf = GetTextFieldTarget(fn);
+#ifndef MS2_GMS2
     if (ptf->HasStyleSheet() || fn.NArgs < 1)
         return;
     Value*                        parg = ArgCopy(&fn, 0);
@@ -3026,6 +3057,19 @@ void AvmTextField::AppendHtml(const FnCall& fn)
     if (imageInfoArray.GetSize() > 0)
         ptf->ProcessImageTags(*reinterpret_cast<Render::Text::StyledText::HTMLImageTagInfoArray*>(&imageInfoArray));
     ptf->SetDirtyFlag();
+#else   // MS2_GMS2
+    if (!ptf->HasStyleSheet() && fn.NArgs >= 1)
+    {
+        Value*                        parg = ArgCopy(&fn, 0);
+        ASString                      str = parg->ToString(fn.Env);
+        ArrayDH<MS2_HTMLImageTagInfo> imageInfoArray(Memory::GetHeapByAddress(ptf));
+        ptf->GetDocument()->AppendHtml(str.ToCStr(), SF_MAX_UPINT, false, reinterpret_cast<Render::Text::StyledText::HTMLImageTagInfoArray*>(&imageInfoArray));
+        ptf->SetCompleteReformatReq();
+        if (imageInfoArray.GetSize() > 0)
+            ptf->ProcessImageTags(*reinterpret_cast<Render::Text::StyledText::HTMLImageTagInfoArray*>(&imageInfoArray));
+        ptf->SetDirtyFlag();
+    }
+#endif  // !MS2_GMS2
 }
 
 // copyToClipboard([richClipboard, startIndex, endIndex]): by default the selection, rich when the editor uses the
@@ -3171,10 +3215,17 @@ void AvmTextField::ReplaceTextA(const FnCall& fn)
     else
         static_cast<Render::Text::StyledText*>(DocView_GetStyledText(ptf->GetDocument()))->GetTextAndParagraphFormat((const Render::Text::TextFormat**)&ptextFmt, (const Render::Text::ParagraphFormat**)&pparaFmt, startPos);
     // Both are held across the replacement.
+#ifndef MS2_GMS2
     if (ptextFmt)
         ++*(int*)ptextFmt;
     if (pparaFmt)
         ++*(int*)pparaFmt;
+#else   // MS2_GMS2
+    if (ptextFmt)
+        ((const Render::Text::TextFormat*)ptextFmt)->AddRef();
+    if (pparaFmt)
+        ((const Render::Text::ParagraphFormat*)pparaFmt)->AddRef();
+#endif  // !MS2_GMS2
     if (len < 1024)
     {
         wchar_t wbuf[1024];
@@ -3191,11 +3242,18 @@ void AvmTextField::ReplaceTextA(const FnCall& fn)
     void* pek = DocView_GetEditorKit(ptf->GetDocument());
     if (pek && ((::Scaleform::GFx::Text::EditorKit*)(pek))->GetCursorPos() > newLen)
         ((::Scaleform::GFx::Text::EditorKit*)(DocView_GetEditorKit(ptf->GetDocument())))->SetCursorPos(newLen, false);
+#ifndef MS2_GMS2
     unsigned newEnd = startPos + len;
     if (pparaFmt)
         ptf->GetDocument()->SetParagraphFormat(*(const Render::Text::ParagraphFormat*)pparaFmt, startPos, newEnd);
     if (ptextFmt)
         ptf->GetDocument()->SetTextFormat(*(const Render::Text::TextFormat*)ptextFmt, startPos, newEnd);
+#else   // MS2_GMS2
+    if (pparaFmt)
+        ptf->GetDocument()->SetParagraphFormat(*(const Render::Text::ParagraphFormat*)pparaFmt, startPos, startPos + len);
+    if (ptextFmt)
+        ptf->GetDocument()->SetTextFormat(*(const Render::Text::TextFormat*)ptextFmt, startPos, startPos + len);
+#endif  // !MS2_GMS2
     if (ptextFmt)
         ((const Render::Text::TextFormat*)ptextFmt)->Release();
     if (pparaFmt)

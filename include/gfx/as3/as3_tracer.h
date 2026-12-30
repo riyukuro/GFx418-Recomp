@@ -102,6 +102,13 @@ public:
     // false when v has no push opcode.
     bool PushConstValue(const Value& v, int ind, bool pop);                       // 0x1424f9060
 
+#ifdef MS2_GMS2
+    const CallFrame& GetCallFrame() const           { return CF; }
+    VMAbcFile&       GetFile() const                { return *CF.pFile; }
+    const UInt8*     GetCode() const                { return pCode; }
+    Abc::TCodeOffset GetCurrOffset() const          { return CurrOffset; }
+#endif  // MS2_GMS2
+
 private:
     int  GetNextU30(UPInt cp) const;                                              // 0x14250c1f0
     void JoinSNodesUpdateType(Value& to_be_merged, const Value& from, ClassTraits::Traits& tr) const;    // 0x142515840

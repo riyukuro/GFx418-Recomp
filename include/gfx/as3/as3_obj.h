@@ -137,7 +137,11 @@ public:
     explicit RelativeIndex(UInt32 ind) : Index(ind) { }
     UInt32 Get() const { return Index; }
 private:
+#ifndef MS2_GMS2
     UInt32 Index;
+#else   // MS2_GMS2
+    SPInt  Index;   // its home slot holds an 8-byte temporary (Traits::AddSetSlot)
+#endif  // !MS2_GMS2
 };
 
 // 1-based slot index as ABC byte code uses it (0 = none).
@@ -704,7 +708,11 @@ namespace ClassTraits
         // (appended, sfr33) member ABI: the exe passes the result slot in rdx. 0x142418970
         CheckResult FUN_142418970();   // UserDefined::Initialize
         // (appended, sfr33) member ABI: the exe passes the result slot in rdx. 0x142419e50
+#ifndef MS2_GMS2
         SPtr<Class> FUN_142419e50();   // UserDefined::MakeClass
+#else   // MS2_GMS2
+        Pickable<Class> FUN_142419e50();   // UserDefined::MakeClass
+#endif  // !MS2_GMS2
         Traits(VM& vm, const ClassInfo& ci);
         // (appended, sfr19) 0x1424dacd0
         Traits(VM& vm, const ClassTraits::Traits* pt);
@@ -773,7 +781,11 @@ public:
     };
     struct DynAttrsKeyHashFunctor
     {
+#ifndef MS2_GMS2
         UPInt operator()(const DynAttrsKey& key) const { return key.Name.GetHash(); }
+#else   // MS2_GMS2
+        UPInt operator()(const DynAttrsKey& key) const { return UPInt(key.Name.GetHashFlags()) & 0xffffff; }
+#endif  // !MS2_GMS2
     };
     typedef HashLH<DynAttrsKey, Value, DynAttrsKeyHashFunctor> DynAttrsType;
     class UserDataHolder;
@@ -795,6 +807,11 @@ public:
     // slots 6..20
     virtual CheckResult SetProperty(const Multiname& prop_name, const Value& value);
     virtual CheckResult GetProperty(const Multiname& prop_name, Value& value);
+
+#ifdef MS2_GMS2
+    // The property name of namespace ns, read into value; false when there is none or it could not be read.
+    CheckResult GetProperty(const ASString& name, Instances::Namespace& ns, Value& value);
+#endif  // MS2_GMS2
     virtual void GetDynamicProperty(AbsoluteIndex ind, Value& value);
     virtual CheckResult DeleteProperty(const Multiname& prop_name);
     virtual void Call(const Value& _this, Value& result, unsigned argc, const Value* const argv);
@@ -979,6 +996,13 @@ public:
 class Multiname
 {
 public:
+
+#ifdef MS2_GMS2
+#ifdef MS2_AS3_MULTINAME_DTOR_INLINE
+    // units whose copies the global client's build expands at every place
+    __forceinline ~Multiname() { }
+#endif  // the switch
+#endif  // MS2_GMS2
     Multiname(Instances::Namespace& ns, const Value& name = Value::GetUndefined());
     // (appended, sfr19) the same constructor, inlined (LTCG) into exec_in 0x14253b020 (defined in sfr_as3_19).
     struct InlineCtorTag {};
@@ -986,6 +1010,12 @@ public:
     // (appended, fe11) the same, with Value::AssignUnsafe inlined too (AvmDisplayObj::FireEvent 0x142502e70, sfr_as3_17d).
     struct InlineAssignTag {};
     inline Multiname(Instances::Namespace& ns, const Value& name, InlineAssignTag);
+
+#ifdef MS2_GMS2
+    // Expanded at its call, with the calls of AddRefInternal and PostProcessName.
+    struct InlineCallsTag {};
+    inline Multiname(Instances::Namespace& ns, const Value& name, InlineCallsTag);
+#endif  // MS2_GMS2
     // (appended, fe53) the same, with the QName branch (0x1425273b0) inlined too (MovieRoot::ResolveStickyVariables
     // 0x142525500, defined in sfr_as3_19).
     struct InlineQNameTag {};

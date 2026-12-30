@@ -136,6 +136,10 @@ protected:
 };
 static_assert(sizeof(StackReader) == 0x10, "StackReader size");
 
+#ifdef MS2_GMS2
+class Tracer;
+#endif  // MS2_GMS2
+
 // 0x138 bytes.
 class ReadArgs
 {
@@ -166,6 +170,7 @@ public:
     const ArrayDH<Value>& GetRegisters() const  { return Registers; }
     // (appended, sfb) the register-changed bit of register ind (Tracer::MergeValues joins them).
     bool IsRegChanged(unsigned ind) const { return (RegChanged[ind >> 3] & (1 << (ind & 7))) != 0; }   // SDK BitSet::IsSet
+#ifndef MS2_GMS2
     void SetRegChanged(UPInt ind, bool v)
     {
         UInt8& bits = RegChanged[ind >> 3];
@@ -175,6 +180,15 @@ public:
         else
             bits = static_cast<UInt8>(bits & ~(1u << bit));
     }
+#else   // MS2_GMS2
+    void SetRegChanged(unsigned ind, bool v)   // SDK BitSet::Set / Clear
+    {
+        if (v)
+            RegChanged[ind >> 3] |= 1 << (ind & 7);
+        else
+            RegChanged[ind >> 3] &= ~(1 << (ind & 7));
+    }
+#endif  // !MS2_GMS2
     Value::TraceNullType CanBeNull(const InstanceTraits::Traits& traits) const; // 0x1424ee980
     InstanceTraits::Traits& GetFunctType(const Value& value) const; // 0x14250a1b0
     void SetRegister(AbsoluteIndex ind, const Value& v);            // 0x142528e20
@@ -217,6 +231,11 @@ public:
     void ConvertRegisterTo(SPInt ind, InstanceTraits::Traits& tr, Value::TraceNullType nt);         // 0x1424f1ed0
     // (appended, sfr24) where FindProp found the property.
     enum ScopeType { stScopeStack, stStoredScope, stGlobalObject };
+
+#ifdef MS2_GMS2
+    Tracer& GetTracer() const                   { return *static_cast<Tracer*>(pTracer); }
+    void    SetOpcodeCP(Abc::TCodeOffset cp)    { OpcodeCP = cp; }
+#endif  // MS2_GMS2
 
 private:
     State(); friend struct Sfr33TRStateAccess17; friend struct Sfr33TRStateAccess19; // (appended, ua11) the flat tracer bodies of sfr_as3_17/19 call the private members below

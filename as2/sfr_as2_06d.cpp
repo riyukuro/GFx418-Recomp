@@ -7,6 +7,10 @@
 // MS2-RANGE: 0x1429706b0-0x142971340 .text$mn
 // MS2-RANGE: 0x142971340-0x142971360 .text$mn
 // MS2-RANGE: 0x142965da0-0x142965da9 .text$mn
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA
+#endif  // MS2_GMS2
 #include "../include/gfx/as2/as2_action.h"
 #include "../include/gfx/as2/as2_avmcharacter.h"
 #include "../include/gfx/as2/as2_avmsprite.h"
@@ -64,10 +68,19 @@ SF_FORCEINLINE MemoryContextImpl::HeapLimit* LmHeapLimit(MemoryContextImpl* pmc)
 }
 
 // The script side of a character, 0 for none (ToAvmCharacter with its null test).
+#ifndef MS2_GMS2
 SF_FORCEINLINE AvmCharacter* LmAvmChar(InteractiveObject* pchar)
 {
     return pchar ? ToAvmCharacter(pchar) : 0;
 }
+#else   // MS2_GMS2
+static AvmCharacter* LmAvmChar(InteractiveObject* pchar)
+{
+    if (!pchar)
+        return 0;
+    return static_cast<AvmCharacter*>(pchar->GetAvmIntObj());
+}
+#endif  // !MS2_GMS2
 
 // The character as a sprite, 0 if it is not one.
 SF_FORCEINLINE Sprite* LmCharToSprite(InteractiveObject* pchar)

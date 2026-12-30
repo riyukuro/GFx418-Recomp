@@ -16,6 +16,11 @@
 // MS2-PIN: ?setRawCapacity@?$HashSetBase@U?$HashNode@VASString@GFx@Scaleform@@PEAV?$ArrayLH@UListener@EventDispatcher@fl_events@Instances@AS3@GFx@Scaleform@@$01UArrayDefaultPolicy@7@@3@UASStringHashFunctor@23@@Scaleform@@UNodeHashF@12@UNodeAltHashF@12@U?$AllocatorLH@VASString@GFx@Scaleform@@$0BEE@@2@V?$HashsetNodeEntry@U?$HashNode@VASString@GFx@Scaleform@@PEAV?$ArrayLH@UListener@EventDispatcher@fl_events@Instances@AS3@GFx@Scaleform@@$01UArrayDefaultPolicy@7@@3@UASStringHashFunctor@23@@Scaleform@@UNodeHashF@12@@2@@Scaleform@@AEAAXPEAX_K@Z 0x1425422c0 ; unique
 // MS2-PINS-END tplpin
 #define SF_AS3_AVMBUTTON_MODEL
+
+#ifdef MS2_GMS2
+#define MS2_AS3_CALLFRAME_PARAMS   // CallFrame's constructor reads its arguments, not the members (as3_callframe.h)
+#define MS2_SF_HASHNODE_DTOR   // the hash node has a destructor of its own (sf_hash.h)
+#endif  // MS2_GMS2
 #define SF_AS3_SHAPEOBJECT_MODEL   // ShapeObject / AvmBitmap from the SDK MI layout (as3_avm.h)
 #define MS2_AS3_ASSIGN_NOALIAS
 #define MS2_AS3_READARGS_NOALIAS   // ReadArgs ctor keeps no pointer to the object (as3_readargs.h)
@@ -43,8 +48,19 @@
 #include "ms2/scaleform/include/gfx/as3/as3_tracer.h"
 #include "ms2/scaleform/include/gfx/gfx_rendertree.h"
 #include "ms2/scaleform/include/kernel/sf_msgformat.h"
+
+#ifdef MS2_GMS2
+#include "ms2/scaleform/include/render/render_shapedata.h"
+#endif  // MS2_GMS2
 #include "ms2/scaleform/include/kernel/sf_simd.h"
 #include "ms2/scaleform/include/gfx/gfx_valueinfo.h"
+
+#ifdef MS2_GMS2
+// The specializations stand further down; the bodies made visible behind the includes already use them (CallFrame::SetupRegisters).
+template <> SF_FORCEINLINE Scaleform::GFx::AS3::Value::Value(Scaleform::Pickable<Scaleform::GFx::AS3::Instances::fl::Array> v);
+template <> SF_FORCEINLINE void Scaleform::GFx::AS3::Object::DynAttrsType::BaseType::Set(const Scaleform::GFx::AS3::Object::DynAttrsKey& key,
+    const Scaleform::GFx::AS3::Value& value);
+#endif  // MS2_GMS2
 #include <cmath>
 
 namespace Scaleform {
@@ -173,6 +189,59 @@ struct ValueAssignCopies
     }
     // Value::ReleaseInternal (0x142521f00) is private; the tracer calls it out of line.
     static void ReleaseInternal(Value& v) { v.ReleaseInternal(); }
+
+#ifdef MS2_GMS2
+    // Value::ReleaseInternal expanded at its call.
+    static __forceinline void ReleaseExpanded19(Value& v)
+    {
+        const Value::KindType kind = v.GetKind();
+        switch (kind)
+        {
+        case Value::kString:
+            v.value.VS._1.VStr->Release();
+            break;
+        case Value::kNamespace:
+            {
+                Instances::Namespace* ns = v.value.VS._1.VNs;
+                if ((UPInt)ns & 1)
+                    v.value.VS._1.VNs = (Instances::Namespace*)((UPInt)ns - 1);
+                else if (ns)
+                    ns->Release();
+            }
+            break;
+        case Value::kClass:
+        case Value::kFunction:
+        case Value::kThunkFunction:
+        case Value::kObject:
+            {
+                Object* obj = v.value.VS._1.VObj;
+                if ((UPInt)obj & 1)
+                    v.value.VS._1.VObj = (Object*)((UPInt)obj - 1);
+                else if (obj)
+                    obj->Release();
+            }
+            break;
+        case Value::kThunkClosure:
+        case Value::kVTableIndClosure:
+            {
+                Object* obj = v.value.VS._2.VObj;
+                if ((UPInt)obj & 1)
+                    v.value.VS._2.VObj = (Object*)((UPInt)obj - 1);
+                else if (obj)
+                    obj->Release();
+            }
+            break;
+        default:
+            break;
+        }
+    }
+    static __forceinline void ReleaseWeak19(Value& v) { v.ReleaseWeakRefSCU(); }
+    static __forceinline void SetObjectNoAddRef(Value& to, Object* v)
+    {
+        to.Flags = Value::kObject;
+        to.value.VS._1.VObj = v;
+    }
+#endif  // MS2_GMS2
 };
 }}}
 namespace Scaleform { extern template void ArrayData<Ptr<GFx::InteractiveObject>, AllocatorLH<Ptr<GFx::InteractiveObject>, GFx::AS3::StatMV_ActionScript_Mem>, ArrayDefaultPolicy>::Resize(UPInt); typedef ArrayData<Ptr<GFx::InteractiveObject>, AllocatorLH<Ptr<GFx::InteractiveObject>, GFx::AS3::StatMV_ActionScript_Mem>, ArrayDefaultPolicy> Sfr19RolloverData; }   // RolloverStack, 0x1425245c0
@@ -201,6 +270,20 @@ template<> __forceinline void Sfr19DynHash::Set(const GFx::AS3::Object::DynAttrs
     mHash.Set(e);
 }
 }
+
+#ifdef MS2_GMS2
+// The value stacks' Resize, expanded where the size is known to shrink.
+namespace Scaleform {
+template <>
+SF_FORCEINLINE void ArrayDataDH<GFx::AS3::Value, AllocatorDH<GFx::AS3::Value, 2>, ArrayDefaultPolicy>::Resize(UPInt newSize)
+{
+    const UPInt oldSize = this->Size;
+    BaseType::ResizeNoConstruct(pHeap, newSize);
+    if (newSize > oldSize)
+        AllocatorDH<GFx::AS3::Value, 2>::ConstructArray(this->Data + oldSize, newSize - oldSize);
+}
+}
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { namespace AS3 { extern "C" void FUN_1425247f0(UPInt* a, UPInt n); }}}
 namespace Scaleform { extern template void ArrayDataDH<UPInt, AllocatorDH_POD<UPInt, GFx::AS3::StatMV_VM>, ArrayDefaultPolicy>::Resize(UPInt); typedef ArrayDataDH<UPInt, AllocatorDH_POD<UPInt, GFx::AS3::StatMV_VM>, ArrayDefaultPolicy> Sfr19PosData; }   // Tracer TCodeOffset arrays, 0x142524870
 namespace Scaleform { namespace GFx { namespace AS3 { extern "C" void FUN_1425248e0(UPInt* a, const void* addr, UPInt n); }}}
@@ -326,6 +409,19 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { stru
 // (0x142522350, called out of line; the exe's cache is the DH hash)
 typedef Scaleform::GFx::AS3::MultinameHash<Scaleform::GFx::AS3::ClassTraits::Traits*, Scaleform::GFx::AS3::StatMV_VM_VM_Mem>::Key Sfr19CtKey;
 typedef Scaleform::HashDH<Sfr19CtKey, Scaleform::GFx::AS3::ClassTraits::Traits*, Sfr19CtKey::HashFunctor, Scaleform::GFx::AS3::StatMV_VM_VM_Mem>::BaseType Sfr19CtHash;
+
+#ifdef MS2_GMS2
+// The body is visible here: the compiler sees that Remove leaves the key alone.
+namespace Scaleform {
+template <>
+SF_NOINLINE void HashDH<GFx::AS3::MultinameHash<GFx::AS3::ClassTraits::Traits*, 329>::Key, GFx::AS3::ClassTraits::Traits*,
+    GFx::AS3::MultinameHash<GFx::AS3::ClassTraits::Traits*, 329>::Key::HashFunctor, 329>::BaseType::Remove(
+    const GFx::AS3::MultinameHash<GFx::AS3::ClassTraits::Traits*, 329>::Key& key)
+{
+    mHash.RemoveAlt(key);
+}
+}
+#endif  // MS2_GMS2
 #define FUN_142522350(hash, key) ((static_cast<Sfr19CtHash*>(static_cast<void*>(hash))->*static_cast<void (Sfr19CtHash::*)(const Sfr19CtKey&)>(&Sfr19CtHash::Remove))(*static_cast<const Sfr19CtKey*>(static_cast<void*>(key))))
 __declspec(noalias) bool FUN_142506000(const Scaleform::GFx::AS3::MovieRoot*, Scaleform::GFx::AS3::Value*, const char*);
 inline bool FUN_142506000(Scaleform::UPInt root, void* valueOut, Scaleform::UPInt path) { return ::FUN_142506000(reinterpret_cast<const Scaleform::GFx::AS3::MovieRoot*>(root), static_cast<Scaleform::GFx::AS3::Value*>(valueOut), reinterpret_cast<const char*>(path)); }
@@ -439,7 +535,11 @@ void FUN_1424debc0(void* r);   // ReadArgsMnObject::~ReadArgsMnObject
 inline void FUN_14251cc80(Scaleform::UPInt tracer) { reinterpret_cast<Scaleform::GFx::AS3::Tracer*>(tracer)->PopNewOpCode(); }   // Tracer: close the block at a label
 // TR::State::RefineOpCodeStack1 / RefineOpCodeStack2 / RefineOpCodeReg1 (0x142520e60 / 0x142520f30 / 0x142520d80, private: as3_readargs.h befriends this accessor)
 namespace Scaleform { namespace GFx { namespace AS3 { namespace TR { struct Sfr33TRStateAccess19 { static SF_FORCEINLINE void Stack1(UPInt s, UPInt t, int op) { reinterpret_cast<State*>(s)->RefineOpCodeStack1(*reinterpret_cast<InstanceTraits::Traits*>(t), static_cast<Abc::Code::OpCode>(op)); }
+#ifndef MS2_GMS2
     static SF_FORCEINLINE void Stack2(UPInt s, UPInt t, int op) { reinterpret_cast<State*>(s)->RefineOpCodeStack2(*reinterpret_cast<InstanceTraits::Traits*>(t), static_cast<Abc::Code::OpCode>(op)); } static SF_FORCEINLINE void Reg1(UPInt s, UPInt t, int op, unsigned int idx) { reinterpret_cast<State*>(s)->RefineOpCodeReg1(*reinterpret_cast<InstanceTraits::Traits*>(t), static_cast<Abc::Code::OpCode>(op), static_cast<int>(idx)); } static SF_FORCEINLINE void* ValueTraits(const void* s, const void* v) { return const_cast<AS3::Traits*>(static_cast<const State*>(s)->GetValueTraits(*static_cast<const AS3::Value*>(v))); } static SF_FORCEINLINE const char* PropType(void* s, char* ret, const void* t, const void* si, AS3::Value& v) { ::new (ret) CheckResult(static_cast<const State*>(s)->GetPropertyType(static_cast<const AS3::Traits*>(t), *static_cast<const SlotInfo*>(si), v)); return ret; } }; } } } }
+#else   // MS2_GMS2
+    static SF_FORCEINLINE void Stack2(UPInt s, UPInt t, int op) { reinterpret_cast<State*>(s)->RefineOpCodeStack2(*reinterpret_cast<InstanceTraits::Traits*>(t), static_cast<Abc::Code::OpCode>(op)); } static SF_FORCEINLINE void Reg1(UPInt s, UPInt t, int op, unsigned int idx) { reinterpret_cast<State*>(s)->RefineOpCodeReg1(*reinterpret_cast<InstanceTraits::Traits*>(t), static_cast<Abc::Code::OpCode>(op), static_cast<int>(idx)); } static SF_FORCEINLINE void* ValueTraits(const void* s, const void* v) { return const_cast<AS3::Traits*>(static_cast<const State*>(s)->GetValueTraits(*static_cast<const AS3::Value*>(v))); } static SF_FORCEINLINE bool PropertyType(const State& s, const AS3::Traits& t, const SlotInfo& si, AS3::Value& v) { if (s.GetPropertyType(&t, si, v)) return true; return false; } static SF_FORCEINLINE const char* PropType(void* s, char* ret, const void* t, const void* si, AS3::Value& v) { ::new (ret) CheckResult(static_cast<const State*>(s)->GetPropertyType(static_cast<const AS3::Traits*>(t), *static_cast<const SlotInfo*>(si), v)); return ret; } }; } } } }
+#endif  // !MS2_GMS2
 inline void FUN_1424f1ed0(Scaleform::UPInt state, unsigned int ind, Scaleform::UPInt traits, int nullType) { reinterpret_cast<Scaleform::GFx::AS3::TR::State*>(state)->ConvertRegisterTo(ind, *reinterpret_cast<Scaleform::GFx::AS3::InstanceTraits::Traits*>(traits), static_cast<Scaleform::GFx::AS3::Value::TraceNullType>(nullType)); }   // TR::State::ConvertRegisterTo
 inline void FUN_14251bdc0(Scaleform::UPInt vm, void* value) { reinterpret_cast<Scaleform::GFx::AS3::VM*>(vm)->OutputError(*static_cast<const Scaleform::GFx::AS3::Value*>(value)); }   // VM: flush a pending value
 inline Scaleform::UPInt FUN_1425f26c0(void* displayObjectBase) { return reinterpret_cast<Scaleform::UPInt>(static_cast<const Scaleform::GFx::DisplayObjectBase*>(displayObjectBase)->GetRenderNode()); } // DisplayObjectBase::GetRenderNode
@@ -463,12 +563,20 @@ static __forceinline char* Sfr27SlotSetValueObj(const SlotInfo* si, char* ret, V
     ::new (ret) CheckResult(si->SetSlotValue(*vm, *v, obj));
     return ret;
 }
+#ifndef MS2_GMS2
 char* Sfr27SetPropertyOfValue(char* ret, VM* vm, const Value* obj, const Multiname* mn, const Value* v);
+#else   // MS2_GMS2
+CheckResult Sfr27SetPropertyOfValue(VM& vm, const Value& _this, const Multiname& prop_name, const Value& value);
+#endif  // !MS2_GMS2
 void  Sfr31TraceNoteJump(UPInt tr, SPInt base, UPInt blk, SInt32 off, SInt32 arg);
 __declspec(noinline) void Sfr31ValueToBool(Value* v);   // the exe calls it out of line
 void  Sfr31ButtonSwitchStateIntl(UPInt self, int state);
 char  Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state);
+#ifndef MS2_GMS2
 void  Sfr31StateTraceOp(UPInt state, unsigned char op, UPInt* pos);
+#else   // MS2_GMS2
+void  Sfr31StateTraceOp(UPInt state, Abc::Code::OpCode op, UPInt* pos);
+#endif  // !MS2_GMS2
 UPInt Sfr31ResolveClassTraits(UPInt vmAddr, UPInt link, UPInt entry);
 //void  FUN_142524af0(UPInt* a, const void* addr, UPInt n);   // = Sfr19TraitsArr::ResizeNoConstruct
 //
@@ -549,6 +657,10 @@ CheckResult Value::ToNumberValueInline()
 }
 
 // ToInt32 in place: Convert2Int32 (objects through their hintNone primitive) then SetSInt32, as in the exe.
+
+#ifdef MS2_GMS2
+__declspec(noinline)
+#endif  // MS2_GMS2
 // @0x14252f670
 CheckResult Value::ToInt32Value()
 {
@@ -565,6 +677,10 @@ CheckResult Value::ToInt32Value()
 }
 
 // ToUInt32 in place: Convert2UInt32 then SetUInt32, as in the exe.
+
+#ifdef MS2_GMS2
+__declspec(noinline)
+#endif  // MS2_GMS2
 // @0x14252fe80
 CheckResult Value::ToUInt32Value()
 {
@@ -926,9 +1042,13 @@ void Sfr27TraceIfCompare(State* st, UInt64* pos, UInt32 op)
     StV s(st);
     const UPInt tracer = s.Tracer();
     int code = static_cast<int>(op);
+#ifndef MS2_GMS2
     Value* const ops = s.Ops();
     const UPInt n = s.NumOps();
     if (FUN_142514c30(tracer, &ops[n - 1]) && FUN_142514c30(tracer, &TrOpBelow(ops, s.NumOps())))
+#else   // MS2_GMS2
+    if (FUN_142514c30(tracer, &st->GetOpStack().Back()) && FUN_142514c30(tracer, &st->GetOpStack()[st->GetOpStack().GetSize() - 2]))
+#endif  // !MS2_GMS2
     {
         switch (code)
         {
@@ -946,7 +1066,11 @@ void Sfr27TraceIfCompare(State* st, UInt64* pos, UInt32 op)
         UPInt* opArr = reinterpret_cast<UPInt*>(TrRd(tracer, 0x28));
         reinterpret_cast<UInt64*>(opArr[0])[opArr[1] - 1] = static_cast<UInt32>(code);
     }
+#ifndef MS2_GMS2
     else if (FUN_142514470(tracer, &ops[n - 1]) && FUN_142514470(tracer, &TrOpBelow(ops, s.NumOps())))
+#else   // MS2_GMS2
+    else if (FUN_142514470(tracer, &st->GetOpStack().Back()) && FUN_142514470(tracer, &st->GetOpStack()[st->GetOpStack().GetSize() - 2]))
+#endif  // !MS2_GMS2
     {
         switch (code)
         {
@@ -1130,6 +1254,10 @@ struct Sfr27ReadMnCtValue : Sfr27ReadMnCt
     {
         ++pops;
     }
+
+#ifdef MS2_GMS2
+    __forceinline ~Sfr27ReadMnCtValue() {}
+#endif  // MS2_GMS2
     Value val;                  // +0x28
 };
 
@@ -1256,16 +1384,28 @@ static SF_INLINE void TraceCheckSetsDxns(State* st, const char* disabledName, UI
     }
 }
 
+
+#ifdef MS2_GMS2
+__declspec(noinline)
+#endif  // MS2_GMS2
 // @0x142532670
 SFR27_TOP_OP(TopNumber, 0x218, Value::NotNull)
 // @0x142532710
 SFR27_TOP_OP(TopInt, 0x220, Value::NotNull)
 // @0x1425327b0
 SFR27_TOP_OP(TopString, 0x230, Value::NullOrNot)
+
+#ifdef MS2_GMS2
+__declspec(noinline)
+#endif  // MS2_GMS2
 // @0x142532850
 SFR27_POP2_OP(Pop2Boolean, 0x210)
 // @0x142532930
 SFR27_POP2_OP(Pop2Number, 0x218)
+
+#ifdef MS2_GMS2
+__declspec(noinline)
+#endif  // MS2_GMS2
 // @0x142532a10
 SFR27_POP2_OP(Pop2Int, 0x220)
 // @0x142532af0
@@ -1460,7 +1600,12 @@ void Sfr27ExecCallMethod(VM* vm, UInt32 methodIndex, UInt32 argc)
         return;
     const UPInt traits = reinterpret_cast<UPInt>(&vm->GetValueTraits(args.ArgObject));
     const UPInt vt = FUN_14250fa80(traits);
+#ifndef MS2_GMS2
     const Value& m = *reinterpret_cast<Value*>(*reinterpret_cast<UPInt*>(vt + 8) + methodIndex * 0x20ULL);
+#else   // MS2_GMS2
+    const AbsoluteIndex index(static_cast<SPInt>(methodIndex));
+    const Value& m = (*reinterpret_cast<const ArrayLH<Value, StatMV_VM_VTable_Mem>*>(vt + 8))[index.Get()];
+#endif  // !MS2_GMS2
     Value func;
     vm->ExecuteInternalUnsafe(m, args.ArgObject, func, 0, NULL, false);
     if (!vm->IsException())
@@ -1650,6 +1795,25 @@ void Sfr27ExecSetSlot(VM* vm, SPInt slot)
 
 // ---- SlotInfo::SetSlotValue (two entry points: with the receiver's Value and VTable, or with the Object) ----
 
+
+#ifdef MS2_GMS2
+static __forceinline bool Sfr31IsPrimitive(const Value& v)
+{
+    const UInt32 k = static_cast<UInt32>(v.GetKind());
+    if (k < 5 || k == 10)
+        return true;
+    return false;
+}
+
+static __forceinline void Sfr31ThrowWriteError(VM& vm, const ASStringNode* name, const Value& obj, bool primitive)
+{
+    if (primitive)
+        vm.ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x420), vm, name->pData, obj));
+    else
+        vm.ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x40d), vm, name->pData, obj));
+}
+
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL 0x142529030: the SDK member SlotInfo::SetSlotValue (CheckResult by sret), one switch, error temps in the throw.
 // ReadOnly is read as a byte, as in the exe, which then reloads the BindType dword. Left: the exe frame is 0x10 larger
 // (the setter Value gets its own slot, shared with the 0x432 error, where cl folds it onto the coerce-error Value temp), so slot
@@ -1661,10 +1825,16 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, const Value& th
     const SlotInfo* const si = this;
     VM* vm = &vmRef;
     const Value* v = &vRef;
+#ifndef MS2_GMS2
     const Value* thisV = &thisRef;
+#endif  // !MS2_GMS2
     if ((*reinterpret_cast<const UInt8*>(si) & 1) && !(static_cast<int>(VmRd(vm, 0x30)) > 0))
     {
+#ifndef MS2_GMS2
         vm->ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x432), *vm, si->Name->pData, *thisV));
+#else   // MS2_GMS2
+        vm->ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x432), *vm, si->Name->pData, thisRef));
+#endif  // !MS2_GMS2
         return false;
     }
     Value coerced;
@@ -1688,17 +1858,33 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, const Value& th
     switch (si->BindType)
     {
     case SlotInfo::BT_ValueArray:
+#ifndef MS2_GMS2
         reinterpret_cast<Value*>(*reinterpret_cast<UPInt*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + 0xa8))[ind].Assign(coerced);
+#else   // MS2_GMS2
+        reinterpret_cast<Value*>(*reinterpret_cast<UPInt*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + 0xa8))[ind].Assign(coerced);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_Value:
+#ifndef MS2_GMS2
         reinterpret_cast<Value*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind)->Assign(coerced);
+#else   // MS2_GMS2
+        reinterpret_cast<Value*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind)->Assign(coerced);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_ObjectAS:
+#ifndef MS2_GMS2
         reinterpret_cast<STPtr*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind)->SetValue(coerced);
+#else   // MS2_GMS2
+        reinterpret_cast<STPtr*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind)->SetValue(coerced);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_ObjectCpp:
     {
+#ifndef MS2_GMS2
         UPInt* slot = reinterpret_cast<UPInt*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind);
+#else   // MS2_GMS2
+        UPInt* slot = reinterpret_cast<UPInt*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind);
+#endif  // !MS2_GMS2
         const UPInt np = reinterpret_cast<const UPInt*>(&coerced)[2];
         if (np != *slot)
         {
@@ -1727,20 +1913,38 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, const Value& th
         break;
     }
     case SlotInfo::BT_Boolean:
+#ifndef MS2_GMS2
         *reinterpret_cast<UInt8*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind) = static_cast<UInt8>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+#else   // MS2_GMS2
+        *reinterpret_cast<UInt8*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind) = static_cast<UInt8>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_Int:
     case SlotInfo::BT_UInt:
+#ifndef MS2_GMS2
         *reinterpret_cast<UInt32*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind) = static_cast<UInt32>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+#else   // MS2_GMS2
+        *reinterpret_cast<UInt32*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind) = static_cast<UInt32>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_Number:
+#ifndef MS2_GMS2
         *reinterpret_cast<double*>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind) = *reinterpret_cast<const double*>(&reinterpret_cast<const UPInt*>(&coerced)[2]);
+#else   // MS2_GMS2
+        *reinterpret_cast<double*>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind) = *reinterpret_cast<const double*>(&reinterpret_cast<const UPInt*>(&coerced)[2]);
+#endif  // !MS2_GMS2
         break;
     case SlotInfo::BT_String:
     {
+#ifndef MS2_GMS2
         ASStringNode** slot = reinterpret_cast<ASStringNode**>(reinterpret_cast<UPInt>(thisV->GetGASRefCountBase()) + ind);
         ASStringNode* old = *slot;
         ASStringNode* ns = reinterpret_cast<ASStringNode*>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+#else   // MS2_GMS2
+        ASStringNode* ns = reinterpret_cast<ASStringNode*>(reinterpret_cast<const UPInt*>(&coerced)[2]);
+        ASStringNode** slot = reinterpret_cast<ASStringNode**>(reinterpret_cast<UPInt>(thisRef.GetGASRefCountBase()) + ind);
+        ASStringNode* old = *slot;
+#endif  // !MS2_GMS2
         if (old != NULL)
             old->Release();
         *slot = ns;
@@ -1749,12 +1953,20 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, const Value& th
         break;
     }
     case 10: case SlotInfo::BT_Get:
+#ifndef MS2_GMS2
         vm->ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x432), *vm, si->Name->pData, *thisV));
+#else   // MS2_GMS2
+        vm->ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x432), *vm, si->Name->pData, thisRef));
+#endif  // !MS2_GMS2
         return false;
     case SlotInfo::BT_Set: case SlotInfo::BT_GetSet:
     {
         if (vt == NULL)
+#ifndef MS2_GMS2
             vt = reinterpret_cast<const VTable*>(FUN_14250fa80(reinterpret_cast<UPInt>(&vm->GetValueTraits(*thisV))));
+#else   // MS2_GMS2
+            vt = reinterpret_cast<const VTable*>(FUN_14250fa80(reinterpret_cast<UPInt>(&vm->GetValueTraits(thisRef))));
+#endif  // !MS2_GMS2
         Value setter = vt->GetValue(AbsoluteIndex(ind + 1));
         const UInt32 sk = static_cast<UInt32>(setter.GetKind());
         if (sk < 0xc && sk - 5 > 2)
@@ -1762,19 +1974,35 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, const Value& th
             vm->ThrowTypeError(VM::Error(static_cast<VM::ErrorID>(0x3ee), *vm, setter));
             return false;
         }
+
+#ifdef MS2_GMS2
+        {
+#endif  // MS2_GMS2
         Value result(Value::GetUndefined());
+#ifndef MS2_GMS2
         vm->ExecuteInternalUnsafe(setter, *thisV, result, 1, &coerced, false);
+#else   // MS2_GMS2
+        vm->ExecuteInternalUnsafe(setter, thisRef, result, 1, &coerced, false);
+#endif  // !MS2_GMS2
         if (vm->IsException())
         {
             return false;
+
+#ifdef MS2_GMS2
+        }
+#endif  // MS2_GMS2
         }
         break;
     }
     case SlotInfo::BT_Code:
     {
+#ifndef MS2_GMS2
         const UInt32 k = static_cast<UInt32>(thisV->GetKind());
         const bool primitive = k < 5 || k == 10;
         vm->ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(primitive ? 0x420 : 0x40d), *vm, si->Name->pData, *thisV));
+#else   // MS2_GMS2
+        Sfr31ThrowWriteError(*vm, si->Name, thisRef, Sfr31IsPrimitive(thisRef));
+#endif  // !MS2_GMS2
         return false;
     }
     default:
@@ -1889,11 +2117,23 @@ CheckResult SlotInfo::SetSlotValue(VM& vmRef, const Value& vRef, Object* const o
             vm->ThrowTypeError(VM::Error(static_cast<VM::ErrorID>(0x3ee), *vm, setter));
             return false;
         }
+
+#ifdef MS2_GMS2
+        {
+#endif  // MS2_GMS2
         Value result(Value::GetUndefined());
+#ifndef MS2_GMS2
         vm->ExecuteInternalUnsafe(setter, Value(obj), result, 1, &coerced, false);
+#else   // MS2_GMS2
+        vm->ExecuteInternalUnsafe(setter, Value(obj, Value::InlineObj), result, 1, &coerced, false);
+#endif  // !MS2_GMS2
         if (vm->IsException())
         {
             return false;
+
+#ifdef MS2_GMS2
+        }
+#endif  // MS2_GMS2
         }
         break;
     }
@@ -2016,7 +2256,11 @@ CheckResult Object::SetProperty(const Multiname& prop_name, const Value& value)
 
 // MS2-FUNCTIONAL 0x142528810: regalloc/slots only: the exe holds ret in rbx, _this and the result bool in rdi (ours swaps them), saves rbx in the rdx home and puts the error temps 0x10 higher; same frame size
 // setproperty on any value: special-property objects take it themselves, the rest go through the property lookup.
+#ifndef MS2_GMS2
 static __forceinline CheckResult Sfr31SetPropertyInl(VM& vm, const Value& _this, const Multiname& prop_name, const Value& value)
+#else   // MS2_GMS2
+CheckResult Sfr27SetPropertyOfValue(VM& vm, const Value& _this, const Multiname& prop_name, const Value& value)
+#endif  // !MS2_GMS2
 {
     if (static_cast<UInt32>(_this.GetKind()) - 0xc <= 3)
     {
@@ -2063,18 +2307,55 @@ static __forceinline CheckResult Sfr31SetPropertyInl(VM& vm, const Value& _this,
     vm.ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x420), vm, prop_name.Name, vm.GetValueTraits(_this).GetName().ToCStr()));
     return CheckResult(false);
 }
+#ifndef MS2_GMS2
 // @0x142528810
 char* Sfr27SetPropertyOfValue(char* ret, VM* vm, const Value* obj, const Multiname* mn, const Value* v)
 {
     new (ret) CheckResult(Sfr31SetPropertyInl(*vm, *obj, *mn, *v));
     return ret;
 }
+#endif  // !MS2_GMS2
 
+
+#ifdef MS2_GMS2
+// Multiname::PostProcessName (out of line in sfr_as3_18), as the image expands it here
+static __forceinline void Sfr19PostProcess(Multiname& mn, bool isAttr)
+{
+    if (!mn.Name.IsString())
+        return;
+    const ASString n = mn.Name.AsString();
+    if (n.IsEmpty())
+        return;
+    ASStringManager* const sm = n.GetManager();
+    switch (n[0])
+    {
+    case '@':
+        if (isAttr)
+            break;
+        mn.Kind = static_cast<Abc::MultinameKind>(mn.Kind | 8);
+        if (n.GetSize() == 2 && n[1] == '*')
+            FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+        else
+            FUN_1424e0d40(mn.Name, ASString(n.SubstringNode(1, n.GetSize())));
+        break;
+    case '*':
+        FUN_1424e0d40(mn.Name, sm->CreateEmptyString());
+        break;
+    default:
+        break;
+    }
+}
+#endif  // MS2_GMS2
 // A run-time multiname taken from a QName object: its name and namespace.
 // @0x1425273b0
+#ifndef MS2_GMS2
 __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
+#else   // MS2_GMS2
+inline __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
+#endif  // !MS2_GMS2
 {
     const UPInt q = reinterpret_cast<UPInt>(v->GetGASRefCountBase());
+#ifndef MS2_GMS2
     mn->Name.Assign(*reinterpret_cast<const ASString*>(q + 0x38));
     if (mn->Name.GetKind() == Value::kString)
     {
@@ -2082,6 +2363,10 @@ __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
         if (name.GetSize() != 0 && name.GetBuffer()[0] == '*')
             mn->Name.Assign(name.GetManager()->CreateEmptyString());
     }
+#else   // MS2_GMS2
+    FUN_1424e0d40(mn->Name, *reinterpret_cast<const ASString*>(q + 0x38));
+    Sfr19PostProcess(*mn, true);   // '@' is a plain character in the name of a QName
+#endif  // !MS2_GMS2
     mn->Obj = reinterpret_cast<GASRefCountBase*>(*reinterpret_cast<UPInt*>(q + 0x40));
     *reinterpret_cast<UInt32*>(mn) &= 0xfffffff9;
 }
@@ -3622,7 +3907,9 @@ static inline void Sfr31ReleaseStr(UPInt node)
 typedef void (*Sfr31VFn1)(UPInt);
 typedef void (*Sfr31VFn3)(UPInt, UPInt, UPInt);
 
+#ifndef MS2_GMS2
 namespace {
+#endif  // !MS2_GMS2
 // Ptr<ShapeMeshProvider> (RefCountBase at +0x10 of the provider): operator= AddRefs the new one, Releases the old one.
 struct Sfr31ShapePtr
 {
@@ -3645,7 +3932,9 @@ struct Sfr31TreeShapeEntry
     bool hasPropagate() const { return pPropagateNext != 0; }
     void SetShape(UPInt pshape);
 };
+#ifndef MS2_GMS2
 }
+#endif  // !MS2_GMS2
 
 // ShapeMeshProvider holder of a TreeShape (render tree entry): swap the provider, queue the entry for propagation.
 // @0x142528eb0
@@ -3820,6 +4109,7 @@ static SF_FORCEINLINE void Sfr31StartLayer(UPInt self)
 // @0x14252c8b0
 void Sfr31WriteRecord3(UPInt self, UInt32 a, UInt32 b, UInt32 c)
 {
+#ifndef MS2_GMS2
     UPInt* encoder = reinterpret_cast<UPInt*>(Sfr31Rd(self, 0x48));
     if (*reinterpret_cast<int*>(self + 0x10) == 0)
         Sfr31StartLayer(self);
@@ -3827,6 +4117,15 @@ void Sfr31WriteRecord3(UPInt self, UInt32 a, UInt32 b, UInt32 c)
     Sfr31WriteVarint(&encoder, a);
     Sfr31WriteVarint(&encoder, b);
     Sfr31WriteVarint(&encoder, c);
+#else   // MS2_GMS2
+    Render::PathDataEncoder<Array<UByte> > encoder(*reinterpret_cast<Array<UByte>*>(Sfr31Rd(self, 0x48)));
+    if (*reinterpret_cast<int*>(self + 0x10) == 0)
+        Sfr31StartLayer(self);
+    encoder.WriteChar(1);
+    encoder.WriteUInt30(a);
+    encoder.WriteUInt30(b);
+    encoder.WriteUInt30(c);
+#endif  // !MS2_GMS2
     *reinterpret_cast<int*>(self + 0x10) = 2;
 }
 
@@ -4660,8 +4959,12 @@ void Sfr31ExecInitProperty(UPInt vmAddr, UPInt file, UInt32 idx)
     Sfr31ExecReadValueMnObject args(file, idx);
     if (vm.IsException())
         return;
+#ifndef MS2_GMS2
     char result;    // the setter's CheckResult return slot, not read
     Sfr27SetPropertyOfValue(&result, &vm, &args.ArgObject, &args.ArgMN.Get(), &args.ArgValue);
+#else   // MS2_GMS2
+    Sfr27SetPropertyOfValue(vm, args.ArgObject, args.ArgMN.Get(), args.ArgValue);
+#endif  // !MS2_GMS2
 }
 
 // setproperty: pops the value and the object, resolves the multiname and stores the value (with the VM's counter at +0x30 raised
@@ -4675,8 +4978,12 @@ void Sfr31ExecSetProperty(UPInt vmAddr, UPInt file, UInt32 idx)
         return;
     int& inInitializer = *reinterpret_cast<int*>(vmAddr + 0x30);
     ++inInitializer;
+#ifndef MS2_GMS2
     char result;    // the setter's CheckResult return slot, not read
     Sfr27SetPropertyOfValue(&result, &vm, &args.ArgObject, &args.ArgMN.Get(), &args.ArgValue);
+#else   // MS2_GMS2
+    Sfr27SetPropertyOfValue(vm, args.ArgObject, args.ArgMN.Get(), args.ArgValue);
+#endif  // !MS2_GMS2
     --inInitializer;
 }
 
@@ -4827,7 +5134,11 @@ void Sfr31TraceBlock(UPInt tr, UPInt pos, UPInt block)
             continue;
         if (*reinterpret_cast<const UInt8*>(TrVM(tr) + 0x180) != 0)
             return;
+#ifndef MS2_GMS2
         reinterpret_cast<void (*)(UPInt, UInt32, UPInt*)>(&Sfr31StateTraceOp)(Sfr31Rd(Sfr31Rd(tr, 0x68), 0x18), op, &pos);
+#else   // MS2_GMS2
+        Sfr31StateTraceOp(Sfr31Rd(Sfr31Rd(tr, 0x68), 0x18), static_cast<Abc::Code::OpCode>(op), &pos);
+#endif  // !MS2_GMS2
     }
 }
 // ---- batch 31
@@ -4886,6 +5197,7 @@ void Sfr31ExecIsTypeNamed(UPInt vmAddr, UPInt file, UInt32 idx)
 // ---- batch 33
 enum Sfr31Kind8 : UInt8 {};
 // The instanceof test proper: whether the class (or, for a function, its prototype) is on the value's traits chain.
+#ifndef MS2_GMS2
 static __forceinline bool Sfr31InstanceOfChain(UPInt vmAddr, Value* v, const Value& cls, UInt32 flags)
 {
     VM& vm = *reinterpret_cast<VM*>(vmAddr);
@@ -4918,6 +5230,27 @@ static __forceinline bool Sfr31InstanceOfChain(UPInt vmAddr, Value* v, const Val
     }
     return false;
 }
+#else   // MS2_GMS2
+static __forceinline bool Sfr31InstanceOfChain(VM& vm, const Value& v, const Value& cls)
+{
+    const Traits* tr = &vm.GetClassTraits(v);
+    const Traits& target = vm.GetValueTraits(cls);
+    if (cls.IsClass())
+    {
+        for (; tr != NULL; tr = tr->GetParent())
+            if (tr == &target)
+                return true;
+    }
+    else
+    {
+        const Object& proto = target.GetConstructor();
+        for (; tr != NULL; tr = tr->GetParent())
+            if (&tr->GetConstructor().GetPrototype() == &proto)
+                return true;
+    }
+    return false;
+}
+#endif  // !MS2_GMS2
 
 // instanceof: pops the class operand and replaces the top value with whether the class (or its prototype) is on the value's traits chain.
 // MS2-FUNCTIONAL 0x14253b990: same blocks and calls, one tail-merged SetBool as in the exe; register allocation differs: the exe
@@ -4927,12 +5260,20 @@ static __forceinline bool Sfr31InstanceOfChain(UPInt vmAddr, Value* v, const Val
 void Sfr31ExecInstanceOf(UPInt vmAddr)
 {
     VM& vm = *reinterpret_cast<VM*>(vmAddr);
+#ifndef MS2_GMS2
     struct RawPair { void* a; void* b; };
     struct RawVal { UInt32 w0; void* w1; RawPair v; };
     Value* below;
     RawVal cls;
     void* weak;
+#else   // MS2_GMS2
+    ValueStack& stack = ValueStack::Of(vm);
+    const Value cls(stack);
+    if (static_cast<UInt32>(cls.GetKind()) - 0xd > 1)
+        return vm.ThrowTypeError(VM::Error(static_cast<VM::ErrorID>(0x410), vm));
+#endif  // !MS2_GMS2
     {
+#ifndef MS2_GMS2
         const UPInt top = Sfr31Rd(vmAddr, 0x50);
         const RawVal& src = *reinterpret_cast<const RawVal*>(top);
         cls.w0 = src.w0;
@@ -4960,6 +5301,11 @@ void Sfr31ExecInstanceOf(UPInt vmAddr)
         }
         else
             FUN_142521f00(&cls);
+#else   // MS2_GMS2
+        Value& v = *stack.GetTopPtr();
+        const UInt32 kind = static_cast<UInt32>(v.GetKind());
+        v.SetBool((kind == 0 || (kind - 0xc <= 3 && v.GetObject() == NULL)) ? false : Sfr31InstanceOfChain(vm, v, cls));
+#endif  // !MS2_GMS2
     }
 }
 // ---- batch 34
@@ -5143,6 +5489,7 @@ void Sfr31UnregisterClassTraits(UPInt self)
             InstanceTraits::Traits& itr = ctr.GetInstanceTraits();
             const ASString str_name = itr.GetName();
             const Instances::Namespace& ns = itr.GetNamespace();
+#ifndef MS2_GMS2
             ASStringNode* const node = str_name.GetNode();
             const Instances::Namespace* const pns = &ns;
             Sfr31CtKeyHolder key(str_name, pns);
@@ -5155,6 +5502,11 @@ void Sfr31UnregisterClassTraits(UPInt self)
                     pns->Release();
             }
             node->Release();
+#else   // MS2_GMS2
+            const UPInt vm = Sfr31Rd(self, 0x20);
+            Sfr19CtKey key(str_name, &ns);
+            reinterpret_cast<Sfr19CtHash*>(vm + 0x1c8)->Remove(key);
+#endif  // !MS2_GMS2
         }
         else
         {
@@ -5164,7 +5516,11 @@ void Sfr31UnregisterClassTraits(UPInt self)
             {
                 if (it->Second == &ctr)
                 {
+#ifndef MS2_GMS2
                     FUN_142522350(&set, const_cast<Sfr19CtKey*>(&it->First));
+#else   // MS2_GMS2
+                    set.Remove(it->First);
+#endif  // !MS2_GMS2
                     break;
                 }
             }
@@ -5208,9 +5564,11 @@ template <> SF_FORCEINLINE Value::Value(Pickable<Instances::fl::Array> v) : Flag
 // @0x14252b3a0
 bool Sfr31SetArraySize(UPInt root, UPInt path, int size, UInt32 flags)
 {
+#ifndef MS2_GMS2
     MovieRoot& mr = *reinterpret_cast<MovieRoot*>(root);
     const char* ppathToVar = reinterpret_cast<const char*>(path);
     const unsigned count = static_cast<unsigned>(size);
+#endif  // !MS2_GMS2
     Value retVal;
     if (FUN_142506000(root, &retVal, path) && retVal.IsObject())
     {
@@ -5219,18 +5577,32 @@ bool Sfr31SetArraySize(UPInt root, UPInt path, int size, UInt32 flags)
         {
             // Array already exists - just resize
             SparseArray& sa = *reinterpret_cast<SparseArray*>(reinterpret_cast<UPInt>(pobj) + 0x38);
+#ifndef MS2_GMS2
             if (count != unsigned(sa.GetSize()))
                 FUN_14241fe30(&sa, count);
+#else   // MS2_GMS2
+            if (unsigned(size) != unsigned(sa.GetSize()))
+                FUN_14241fe30(&sa, unsigned(size));
+#endif  // !MS2_GMS2
             return true;
         }
     }
     // no array found - allocate new one, resize and set (VM::MakeArray inlined)
     Pickable<Instances::fl::Array> parray = Sfr31MakeArray(Sfr31Rd(root, 0x48));
+#ifndef MS2_GMS2
     FUN_14241fe30(reinterpret_cast<void*>(reinterpret_cast<UPInt>(parray.GetPtr()) + 0x38), count);
+#else   // MS2_GMS2
+    FUN_14241fe30(reinterpret_cast<void*>(reinterpret_cast<UPInt>(parray.GetPtr()) + 0x38), unsigned(size));
+#endif  // !MS2_GMS2
     Value val(parray);
     GFx::Value gfxval;
+#ifndef MS2_GMS2
     mr.ASValue2GFxValue(val, &gfxval);
     return mr.SetVariable(ppathToVar, gfxval, static_cast<MovieRoot::SetVarTypeArg>(flags));
+#else   // MS2_GMS2
+    reinterpret_cast<MovieRoot*>(root)->ASValue2GFxValue(val, &gfxval);
+    return reinterpret_cast<MovieRoot*>(root)->SetVariable(reinterpret_cast<const char*>(path), gfxval, static_cast<MovieRoot::SetVarTypeArg>(flags));
+#endif  // !MS2_GMS2
 }
 
 // ---- batch 40
@@ -5400,7 +5772,11 @@ static __forceinline bool Sfr31Convert2Primitive(const Value& self, Value& resul
         {
         case Value::kNamespace:
             // The exe calls the out-of-line operator= (0x1424e0d40).
+#ifndef MS2_GMS2
             (result.*static_cast<Value& (Value::*)(const ASString&)>(&Value::operator=))(self.GetNamespace()->GetUri());
+#else   // MS2_GMS2
+            FUN_1424e0d40(result, self.GetNamespace()->GetUri());
+#endif  // !MS2_GMS2
             return true;
         case Value::kThunk:
         case Value::kThunkClosure:
@@ -5779,7 +6155,11 @@ UPInt Sfr31ResolveClassTraits(UPInt vmAddr, UPInt link, UPInt entry)
     const ASString name(reinterpret_cast<VMAbcFile*>(link)->GetInternedString(static_cast<UPInt>(*reinterpret_cast<const int*>(entry + 8))));
     UPInt r;
     if (name == *reinterpret_cast<const ASString*>(Sfr31Rd(vmAddr, 0x10) + 0x18))
+#ifndef MS2_GMS2
         r = Sfr31Rd(vmAddr, 0x1f8);
+#else   // MS2_GMS2
+        return Sfr31Rd(vmAddr, 0x1f8);
+#endif  // !MS2_GMS2
     else
     {
         const Instances::Namespace& ns = *reinterpret_cast<const Instances::Namespace*>(FUN_14250ae60(link, *reinterpret_cast<const int*>(entry + 4)));
@@ -5799,7 +6179,11 @@ UPInt Sfr31ResolveClassTraits(UPInt vmAddr, UPInt link, UPInt entry)
                 else if (r2 == Sfr31Rd(vmAddr, 0x230))
                     r = Sfr31Rd(vmAddr, 0x268);
                 else if (Sfr31Rd(r2, 0xc0) != 0)
+#ifndef MS2_GMS2
                     r = FUN_142563380(FUN_142507b80(Sfr31Rd(r, 0xc0)), r2);
+#else   // MS2_GMS2
+                    r = reinterpret_cast<UPInt>(&static_cast<Classes::fl_vec::Vector*>(Sfr33LazyGet80a(reinterpret_cast<void**>(Sfr31Rd(r, 0xc0))))->Resolve2Vector(*reinterpret_cast<const ClassTraits::Traits*>(r2)));
+#endif  // !MS2_GMS2
             }
         }
     }
@@ -5858,6 +6242,10 @@ ASString FUN_14250bc60(const Traits& tr);
 const char* AsString(Abc::NamespaceKind kind);   // 0x1424ed700
 inline const char* FUN_1424ed700(Abc::NamespaceKind kind) { return AsString(kind); }
 
+
+#ifdef MS2_GMS2
+static SF_INLINE ASStringNode* Sfr19AppendChar(const ASString& str, char ch) { return str.AppendCharNode(ch); }
+#endif  // MS2_GMS2
 // The name a value's type shows under in messages (VM::describeTypeEx): the builtin names, qualified class names or the
 // kind-specific forms.
 // MS2-FUNCTIONAL 0x1425322c0: SDK describeTypeEx switch; Function/ThunkFunction fields read raw, codegen differs
@@ -5930,7 +6318,11 @@ ASString* Sfr31ValueTypeName(UPInt vmAddr, ASString* out, const UInt32* v)
         return out;
     case Value::kClass:
         if (value.GetObject())
+#ifndef MS2_GMS2
             new (out) ASString(FUN_14250bc60(value.GetObject()->GetTraits()).AppendCharNode('$'));
+#else   // MS2_GMS2
+            new (out) ASString(Sfr19AppendChar(FUN_14250bc60(value.GetObject()->GetTraits()), '$'));
+#endif  // !MS2_GMS2
         else
         {
             node = sm.GetBuiltin(AS3Builtin_null).GetNode();
@@ -6016,6 +6408,36 @@ struct Sfr19InlineReleaseValue
         }
     }
 };
+
+#ifdef MS2_GMS2
+// A Value on the stack whose destructor has Value::ReleaseInternal expanded.
+struct Sfr19ExpandedValue
+{
+    union
+    {
+        UPInt Align;
+        UByte Buf[sizeof(Value)];
+    };
+    __forceinline explicit Sfr19ExpandedValue(Object* p)
+    {
+        p->AddRef();
+        ::new (Buf) Value();
+        ValueAssignCopies::SetObjectNoAddRef(Get(), p);
+    }
+    Value& Get() { return *reinterpret_cast<Value*>(Buf); }
+    __forceinline ~Sfr19ExpandedValue()
+    {
+        Value& v = Get();
+        if (v.IsRefCounted())
+        {
+            if (v.IsWeakRef())
+                ValueAssignCopies::ReleaseWeak19(v);
+            else
+                ValueAssignCopies::ReleaseExpanded19(v);
+        }
+    }
+};
+#endif  // MS2_GMS2
 // Value(Pickable<Object>): a picked kObject (no AddRef); the dtor is the kObject arm of Value::ReleaseInternal.
 struct Sfr19PickedObjectValue
 {
@@ -6043,13 +6465,22 @@ void Sfr31ExecNewObject(UPInt vmAddr, UInt32 n)
 {
     InstanceTraits::Interface* tr = reinterpret_cast<InstanceTraits::Interface*>(Sfr31Rd(Sfr31Rd(vmAddr, 0x1f8), 0xc0));
     Pickable<Instances::fl::Object> o = tr->MakeInstance(*tr);
+#ifndef MS2_GMS2
     for (UInt32 i = n; i != 0; --i)
+#else   // MS2_GMS2
+    for (UInt32 i = 0; i < n; ++i)
+#endif  // !MS2_GMS2
     {
         Sfr19InlineReleaseValue value;
         ::new (value.Buf) Value(ValueStack::Of(*reinterpret_cast<VM*>(vmAddr)));
+#ifndef MS2_GMS2
         Sfr19InlineReleaseValue name;
         ::new (name.Buf) Value(ValueStack::Of(*reinterpret_cast<VM*>(vmAddr)));
         static_cast<Sfr19DynObj*>(static_cast<Object*>(o.GetPtr()))->AddDyn(name.Get().AsString(), value.Get());
+#else   // MS2_GMS2
+        Value name(ValueStack::Of(*reinterpret_cast<VM*>(vmAddr)));
+        static_cast<Sfr19DynObj*>(static_cast<Object*>(o.GetPtr()))->AddDyn(name.AsString(), value.Get());
+#endif  // !MS2_GMS2
     }
     // OpStack.PushBack(o): the Value(Pickable) temporary is a picked kObject (no AddRef), released after the copy.
     Sfr19PickedObjectValue tmp(o.GetPtr());
@@ -6123,7 +6554,11 @@ static SF_FORCEINLINE void Sfr31StoreSlotName(UPInt vt, UInt32 idx, int kind, co
 #define Names (reinterpret_cast<ArrayCC<ASString, StatMV_VM_VTable_Mem>&>(reinterpret_cast<Sfr31VTNamesView*>(vt)->Names))
     const ASString& nm = *reinterpret_cast<const ASString*>(name); const AbsoluteIndex ind(idx);
     if (ind.Get() >= Names.GetSize())
+#ifndef MS2_GMS2
         Names.Resize(ind.Get() + 1);
+#else   // MS2_GMS2
+        Names.Resize(static_cast<UInt32>(ind.Get() + 1));
+#endif  // !MS2_GMS2
     switch (kind)
     {
     case 0xb:
@@ -6305,6 +6740,66 @@ typedef HashNode<unsigned long, SPtr<InstanceTraits::Function>, FixedSizeHash<un
 typedef HashSetBase<Sfr31FnNode, Sfr31FnNode::NodeHashF, Sfr31FnNode::NodeAltHashF, AllocatorLH<unsigned long, 340>,
                     HashsetCachedNodeEntry<Sfr31FnNode, Sfr31FnNode::NodeHashF> > Sfr31FnSet;
 
+
+#ifdef MS2_GMS2
+// The end test of the set's iterator.
+static __forceinline bool Sfr31IsEnd(const UPInt* table, SPInt index)
+{
+    return table == NULL || *table == 0 || index > *reinterpret_cast<const SPInt*>(*table + 8);
+}
+// The machine's array of global objects; the members expand in the clean-up below.
+struct Sfr31GlobalObjectArray
+{
+    __forceinline void Free()
+    {
+        if (Data != NULL)
+        {
+            Memory::pGlobalHeap->Free(Data);
+            Data = NULL;
+        }
+        Capacity = 0;
+    }
+    __forceinline void Shrink(UPInt new_size)
+    {
+        const UPInt old_size = Size;
+        if (new_size < old_size && new_size < (Capacity >> 1))
+            Free();
+        Size = new_size;
+    }
+    __forceinline void RemoveAt(UPInt index)
+    {
+        if (Size == 1)
+            Shrink(0);
+        else
+        {
+            memmove(Data + index, Data + index + 1, (Size - 1 - index) * sizeof(UPInt));
+            --Size;
+        }
+    }
+
+    UPInt* Data;
+    UPInt  Size;
+    UPInt  Capacity;
+};
+
+struct Sfr31MachineView
+{
+    UInt8                  Head[0x1a8];
+    Sfr31GlobalObjectArray GlobalObjects;
+};
+static __forceinline void Sfr31UnregisterGlobalObject(Sfr31MachineView& vm, UPInt object)
+{
+    const UPInt size = vm.GlobalObjects.Size;
+    for (UPInt i = 0; i < size; ++i)
+    {
+        if (vm.GlobalObjects.Data[i] == object)
+        {
+            vm.GlobalObjects.RemoveAt(i);
+            break;
+        }
+    }
+}
+#endif  // MS2_GMS2
 #pragma inline_depth(0)
 // MS2-FUNCTIONAL 0x1425303b0: regalloc and jump threading: the exe keeps zero in r15 (and saves an unused r14, so a 0x30 frame) and does not thread the null-table GlobalObjects iterator (rsi=0 then test rsi); the indexed opcode loop gives the exe's rdi count / rbx offset (71 -> 67)
 // @0x1425303b0
@@ -6328,15 +6823,26 @@ void Sfr31ClassTraitsCleanup(UPInt self)
         hs = NULL;
     else
     {
-        const UPInt t = f[0x70 / 8];
+
+#ifdef MS2_GMS2
         UPInt i0 = 0;
+#endif  // MS2_GMS2
+        const UPInt t = f[0x70 / 8];
+#ifndef MS2_GMS2
+        UPInt i0 = 0;
+#endif  // !MS2_GMS2
         while (i0 <= *reinterpret_cast<UPInt*>(t + 8) && *reinterpret_cast<SPInt*>(t + 0x10 + i0 * 0x18) == -2)
             ++i0;
         i = static_cast<SPInt>(i0);
         hs = reinterpret_cast<UPInt*>(self + 0x70);
     }
+#ifndef MS2_GMS2
     while (hs != NULL && *hs != 0 && i <= *reinterpret_cast<SPInt*>(*hs + 8))
+#else   // MS2_GMS2
+    while (!Sfr31IsEnd(hs, i))
+#endif  // !MS2_GMS2
     {
+#ifndef MS2_GMS2
         UPInt* const vm = reinterpret_cast<UPInt*>(f[0x20 / 8]);
         const UPInt val = *reinterpret_cast<UPInt*>(*hs + 0x20 + i * 0x18);
         const UPInt n = vm[0x1b0 / 8];
@@ -6365,6 +6871,9 @@ void Sfr31ClassTraitsCleanup(UPInt self)
             }
             break;
         }
+#else   // MS2_GMS2
+        Sfr31UnregisterGlobalObject(*reinterpret_cast<Sfr31MachineView*>(f[0x20 / 8]), *reinterpret_cast<UPInt*>(*hs + 0x20 + i * 0x18));
+#endif  // !MS2_GMS2
         const UPInt mask = *reinterpret_cast<UPInt*>(*hs + 8);
         if (i <= static_cast<SPInt>(mask))
         {
@@ -6376,8 +6885,8 @@ void Sfr31ClassTraitsCleanup(UPInt self)
     reinterpret_cast<Sfr31GcPtrSet*>(f + 0x70 / 8)->Clear();
     reinterpret_cast<ArrayDataBase<SPtr<VMAbcFile>, AllocatorLH<SPtr<VMAbcFile>, 340>, ArrayDefaultPolicy>*>(f + 0x78 / 8)->ResizeNoConstruct(f + 0x78 / 8, 0);
     reinterpret_cast<Sfr31NsSet*>(f + 0x30 / 8)->Sfr31NsSet::~HashSetBase();
-    reinterpret_cast<ArrayData<SPtr<NamespaceSet>, AllocatorLH<SPtr<NamespaceSet>, 2>, ArrayDefaultPolicy>*>(f + 0x40 / 8)->Resize(0);
-    reinterpret_cast<ArrayDataBase<SPtr<ASStringNode>, AllocatorLH<SPtr<ASStringNode>, 2>, ArrayDefaultPolicy>*>(f + 0x58 / 8)->ResizeNoConstruct(f + 0x58 / 8, 0);
+    reinterpret_cast<ArrayData<SPtr<NamespaceSet>, AllocatorLH<SPtr<NamespaceSet>, 2 /*GMS2 340*/>, ArrayDefaultPolicy>*>(f + 0x40 / 8)->Resize(0);
+    reinterpret_cast<ArrayDataBase<SPtr<ASStringNode>, AllocatorLH<SPtr<ASStringNode>, 2 /*GMS2 340*/>, ArrayDefaultPolicy>*>(f + 0x58 / 8)->ResizeNoConstruct(f + 0x58 / 8, 0);
     reinterpret_cast<Sfr31FnSet*>(f + 0x90 / 8)->Clear();
     reinterpret_cast<Sfr31FnSet*>(f + 0x98 / 8)->Sfr31FnSet::~HashSetBase();
     reinterpret_cast<ArrayData<Abc::MethodBodyInfo::Exception, AllocatorLH<Abc::MethodBodyInfo::Exception, 340>, ArrayDefaultPolicy>*>(f + 0xd0 / 8)->Resize(0);
@@ -6532,11 +7041,15 @@ CheckResult Sfr31ValueToStringCheck(VM& vm, const Value& _this, ASString& result
 // release uses the node it already holds in a register; a separate node copy gives cl the same.
 static __forceinline void Sfr19AssignNewString(Value& v, StringManager& sm, const StringBuffer& buf)
 {
+#ifndef MS2_GMS2
     ASStringNode* const node = sm.GetStringManager()->CreateStringNode(buf.ToCStr(), buf.GetSize());
     ASStringNode* tmp = node;
     node->AddRef();
     v.Assign(*reinterpret_cast<const ASString*>(&tmp));
     node->Release();
+#else   // MS2_GMS2
+    FUN_1424e0d40(v, sm.CreateString(buf.ToCStr(), buf.GetSize()));
+#endif  // !MS2_GMS2
 }
 
 // The exe inlines IsXMLObject/IsXMLListObject (sfr_as3_18) and XMLList::AS3toXMLString() here.
@@ -6548,6 +7061,15 @@ static __forceinline bool Sfr19IsXMLKindObject(const Value& v, int tt)
     return obj && static_cast<int>(obj->GetTraits().GetTraitsType()) == tt && obj->GetTraits().IsInstanceTraits();
 }
 
+
+#ifdef MS2_GMS2
+// Converts the value to a primitive one in place; false when the conversion threw.
+static __forceinline bool Sfr31MakePrimitive(Value& v)
+{
+    UInt8 ok;
+    return *Sfr31ValueToPrimitive(&v, &ok) != 0;
+}
+#endif  // MS2_GMS2
 // Converts a value in place to an XML-escaped string for element content. Null/undefined operands raise TypeError
 // 1009/1010.
 // MS2-FUNCTIONAL 0x14252fef0: SDK XMLSupportImpl::ToXMLString shape; v/vm/result register roles are permuted vs the exe,
@@ -6593,14 +7115,23 @@ CheckResult XMLSupportImpl::ToXMLString(VM& vm, Value& v) const
             Instances::fl::XMLList* xml_list = static_cast<Instances::fl::XMLList*>(v.GetObject());
             ASString result(xml_list->GetTraits().GetVM().GetStringManager().CreateEmptyString());
             xml_list->AS3toXMLString(result);
+#ifndef MS2_GMS2
             v = result;
+#else   // MS2_GMS2
+            FUN_1424e0d40(v, result);
+#endif  // !MS2_GMS2
         }
         else
         {
+#ifndef MS2_GMS2
             UInt8 ok;
             Sfr31ValueToPrimitive(&v, &ok);
             if (!ok || !v.IsPrimitive())
                 return false;
+#else   // MS2_GMS2
+            if (!Sfr31MakePrimitive(v) || !v.IsPrimitive())
+                return false;
+#endif  // !MS2_GMS2
 
             v.ToStringValue(sm).DoNotCheck();
 
@@ -6826,7 +7357,11 @@ static SF_INLINE const SlotInfo& Sfr19GetSlotInfoF(const Slots& s, AbsoluteIndex
 {
     if (ind < first)
         return s.Parent->GetSlotInfo(ind);
+#ifndef MS2_GMS2
     return s.VArray[static_cast<UInt32>(ind.Get()) - static_cast<UInt32>(first)].Value;
+#else   // MS2_GMS2
+    return s.VArray[static_cast<UInt32>(ind.Get()) - first].Value;
+#endif  // !MS2_GMS2
 }
 
 // TrReadObject19 without the Value dtor: the exe (AS3 one SCU) keeps the popped flags in a register across the
@@ -6890,14 +7425,24 @@ void Sfr31TraceGetSlot(State* st, UInt32 slot)
         const UPInt first = TrRd(tr, 0x20);
         if (slot <= TrRd(tr, 0x38) + first)
         {
+#ifndef MS2_GMS2
             const SPInt aind = static_cast<SPInt>(slot) - 1 + static_cast<UInt32>(TrRd(tr, 0x50));
             const SlotInfo& si = Sfr19GetSlotInfoF(*reinterpret_cast<Traits*>(tr), AbsoluteIndex(aind), first);
             const SlotInfo& si2 = Sfr19GetSlotInfoF(*reinterpret_cast<Traits*>(tr), AbsoluteIndex(aind), first);
+#else   // MS2_GMS2
+            const AbsoluteIndex ai(static_cast<SPInt>(slot) - 1 + static_cast<UInt32>(TrRd(tr, 0x50)));
+            const SlotInfo& si = Sfr19GetSlotInfoF(*reinterpret_cast<Traits*>(tr), ai, first);
+            const SlotInfo& si2 = Sfr19GetSlotInfoF(*reinterpret_cast<Traits*>(tr), ai, first);
+#endif  // !MS2_GMS2
             ClassTraits::Traits* ctr = FUN_1425085b0(&si2, reinterpret_cast<VM*>(TrRd(tr, 0x78)));
             if (ctr == NULL)
             {
 #define SFR19_VM (*reinterpret_cast<VM*>(TrVM(TrRd(reinterpret_cast<UPInt>(st), 0))))
+#ifndef MS2_GMS2
                 SFR19_VM.ThrowVerifyError(VM::Error(static_cast<VM::ErrorID>(0x3f6), SFR19_VM, TrStrValue19(si.GetDataTypeName(SFR19_VM)).Get()));
+#else   // MS2_GMS2
+                SFR19_VM.ThrowVerifyError(VM::Error(static_cast<VM::ErrorID>(0x3f6), SFR19_VM, Value(si.GetDataTypeName(SFR19_VM), Value::InlineStr)));
+#endif  // !MS2_GMS2
 #undef SFR19_VM
                 TrReleaseSnap19(args.Arg(), k, flags);
                 return;
@@ -6907,9 +7452,17 @@ void Sfr31TraceGetSlot(State* st, UInt32 slot)
             const bool isClass = (*reinterpret_cast<const UInt32*>(&si) & 0x3e0) == 0x20 ||
                                  (aux != 0 && (*reinterpret_cast<const UInt8*>(aux) & 0xf) == 4);
             if (isClass)
+#ifndef MS2_GMS2
                 TrPushOp(st, TrTypedScratch19(((static_cast<UInt32>(st->CanBeNull(itr)) << 5) & ~0x100u) | 9, reinterpret_cast<UPInt>(ctr)).Get());
+#else   // MS2_GMS2
+                TrPushOp(st, Value(*ctr, st->CanBeNull(itr)));
+#endif  // !MS2_GMS2
             else
+#ifndef MS2_GMS2
                 TrPushOp(st, TrTypedScratch19(((static_cast<UInt32>(st->CanBeNull(itr)) << 5) & ~0x100u) | 8, reinterpret_cast<UPInt>(&itr)).Get());
+#else   // MS2_GMS2
+                TrPushOp(st, Value(itr, st->CanBeNull(itr)));
+#endif  // !MS2_GMS2
         }
         else
         {
@@ -6983,7 +7536,12 @@ bool Sfr31TracerOptRegIncDec(UPInt tracer, UPInt* bcp, UPInt ccp, UPInt state, U
 
     if (check_setlocal)
     {
+#ifndef MS2_GMS2
         tr.OrigOpcodePos.PushBack(ccp);
+#else   // MS2_GMS2
+        Scaleform::Sfr19PosData& positions = tr.OrigOpcodePos;
+        positions.PushBack(ccp);
+#endif  // !MS2_GMS2
         ++drop_num;
         int current_opcode = tr.pCode[ccp++];
         BuiltinTraitsType result_dt = Traits_Unknown;
@@ -7018,7 +7576,11 @@ bool Sfr31TracerOptRegIncDec(UPInt tracer, UPInt* bcp, UPInt ccp, UPInt state, U
         }
         else
         {
+#ifndef MS2_GMS2
             tr.OrigOpcodePos.PushBack(ccp);
+#else   // MS2_GMS2
+            positions.PushBack(ccp);
+#endif  // !MS2_GMS2
             ++drop_num;
             current_opcode = tr.pCode[ccp++];
         }
@@ -7132,7 +7694,11 @@ bool Sfr31TracerOptRegIncDec(UPInt tracer, UPInt* bcp, UPInt ccp, UPInt state, U
         }
         else
         {
+#ifndef MS2_GMS2
             tr.OrigOpcodePos.Resize(tr.OrigOpcodePos.Size - drop_num);
+#else   // MS2_GMS2
+            positions.Resize(positions.Size - drop_num);
+#endif  // !MS2_GMS2
         }
     }
 
@@ -7291,6 +7857,7 @@ __forceinline Multiname::Multiname(Instances::Namespace& ns, const Value& name, 
             // SetFromQName: the QName's local name and namespace (QName::LocalName +0x38, Ns +0x40).
             const UPInt q = reinterpret_cast<UPInt>(name.GetGASRefCountBase());
             FUN_1424e0d40(Name, *reinterpret_cast<const ASString*>(q + 0x38));
+#ifndef MS2_GMS2
             // PostProcessName(true): '@' is a plain character in a QName name.
             if (Name.IsString())
             {
@@ -7302,6 +7869,9 @@ __forceinline Multiname::Multiname(Instances::Namespace& ns, const Value& name, 
                         FUN_1424e0d40(Name, sm->CreateEmptyString());
                 }
             }
+#else   // MS2_GMS2
+            Sfr19PostProcess(*this, true);   // '@' is a plain character in the name of a QName
+#endif  // !MS2_GMS2
             // SPtr::SetPtr, inline
             GASRefCountBase* const ns = *reinterpret_cast<GASRefCountBase* const*>(q + 0x40);
             GASRefCountBase*& o = Obj.GetRawRef();
@@ -7329,15 +7899,29 @@ __forceinline Multiname::Multiname(Instances::Namespace& ns, const Value& name, 
         ASString n = Name.AsString();
         if (n.GetSize() != 0)
         {
+#ifndef MS2_GMS2
             if (n[0] == '*')
+#else   // MS2_GMS2
+            ASStringManager* sm = n.GetManager();
+            const char c = n[0];
+            if (c == '*')
+#endif  // !MS2_GMS2
                 goto empty_name;
+#ifndef MS2_GMS2
             if (n[0] == '@')
+#else   // MS2_GMS2
+            if (c == '@')
+#endif  // !MS2_GMS2
             {
                 Kind = static_cast<Abc::MultinameKind>(Kind | 8);
                 if (n.GetSize() == 2 && n[1] == '*')
                 {
                 empty_name:
+#ifndef MS2_GMS2
                     FUN_1424e0d40(Name, ASString(n.GetManager()->GetEmptyStringNode()));
+#else   // MS2_GMS2
+                    FUN_1424e0d40(Name, ASString(sm->GetEmptyStringNode()));
+#endif  // !MS2_GMS2
                 }
                 else
                     FUN_1424e0d40(Name, ASString(n.SubstringNode(1, n.GetSize())));
@@ -7379,7 +7963,16 @@ void Sfr31ExecClassEntry(UPInt vmAddr, UPInt link, UInt32 idx)
     if (t_str.GetSize() >= scaleform_gfx.GetSize() && strncmp(t_str.ToCStr(), scaleform_gfx.ToCStr(), scaleform_gfx.GetSize()) == 0)
     {
         const ASString t_name = file.GetInternedString(*reinterpret_cast<const int*>(name + 8));
+#ifndef MS2_GMS2
         if (!reinterpret_cast<Object*>(vm.GlobalObject.GetPtr())->GetProperty(Multiname(t_ns, Value(t_name, Value::InlineStr), Multiname::InlineAssignTag()), value))
+#else   // MS2_GMS2
+        bool found;
+        {
+            const Value name(t_name, Value::InlineStr);
+            found = reinterpret_cast<Object*>(vm.GlobalObject.GetPtr())->GetProperty(Multiname(t_ns, name, Multiname::InlineAssignTag()), value);
+        }
+        if (!found)
+#endif  // !MS2_GMS2
             return vm.ThrowReferenceError(VM::Error(static_cast<VM::ErrorID>(0x42d), vm, t_name.ToCStr(), scaleform_gfx.ToCStr()));
     }
     else
@@ -7390,9 +7983,13 @@ void Sfr31ExecClassEntry(UPInt vmAddr, UPInt link, UInt32 idx)
             value = reinterpret_cast<Class*>(Sfr31Rd(itr, 0x80));
         else
         {
+#ifndef MS2_GMS2
             SPtr<Class> made = cud.FUN_142419e50();
             ValueAssignCopies::PickClass19(value, made.GetPtr());
             made.GetRawRef() = NULL;
+#else   // MS2_GMS2
+            ValueAssignCopies::PickClass19(value, cud.FUN_142419e50().GetPtr());
+#endif  // !MS2_GMS2
         }
     }
 }
@@ -7486,8 +8083,15 @@ void Sfr31ExecCallStatic(UPInt vmAddr, UPInt file, SInt32 idx, UInt32 argc)
         // file.GetMethodBodyInfoInd(ind): the method_info's body index
         const SInt32 mbiInd = *reinterpret_cast<const SInt32*>(reinterpret_cast<const UPInt*>(Sfr31Rd(Sfr31Rd(file, 0x28), 0xf8))[idx] + 8);
         const Traits& tr = args.ArgObject.GetObject()->GetTraits();
+#ifndef MS2_GMS2
         vm.AddFrame(Value::GetUndefined(), *reinterpret_cast<VMAbcFile*>(file), mbiInd, args.ArgObject, argc, args.GetCallArgs(), false,
                     *reinterpret_cast<const ScopeStackType*>(reinterpret_cast<UPInt>(&tr) + 0xa0), tr, tr.GetName() + " callstatic");
+#else   // MS2_GMS2
+        const ASString& trName = tr.GetName();
+        const Value* const argv = args.GetCallArgs();
+        vm.AddFrame(Value::GetUndefined(), *reinterpret_cast<VMAbcFile*>(file), mbiInd, args.ArgObject, argc, argv, false,
+                    *reinterpret_cast<const ScopeStackType*>(reinterpret_cast<UPInt>(&tr) + 0xa0), tr, trName + " callstatic");
+#endif  // !MS2_GMS2
     }
 }
 // ---- batch 65
@@ -7545,9 +8149,13 @@ static __forceinline void Sfr19SetRegister(VM& vm, AbsoluteIndex ind, const Valu
 void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
 {
     VM& vm = *reinterpret_cast<VM*>(vmAddr);
+#ifndef MS2_GMS2
     const AbsoluteIndex reg_ind(index_reg);
     const AbsoluteIndex obj_ind(object_reg);
     Value& obj_value = Sfr19GetRegister(vm, obj_ind);
+#else   // MS2_GMS2
+    Value& obj_value = Sfr19GetRegister(vm, AbsoluteIndex(object_reg));
+#endif  // !MS2_GMS2
 
     if (index_reg == object_reg)
         return vm.ThrowTypeError(VM::Error(static_cast<VM::ErrorID>(0x464), vm));
@@ -7556,11 +8164,17 @@ void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
         return ValueStack::Of(vm).PushBack(Value(false));
 
     UInt32 v = 0;
+#ifndef MS2_GMS2
     if (!Sfr19GetRegister(vm, reg_ind).Convert2UInt32(v))
+#else   // MS2_GMS2
+    if (!Sfr19GetRegister(vm, AbsoluteIndex(index_reg)).Convert2UInt32(v))
+#endif  // !MS2_GMS2
         return;
 
     GlobalSlotIndex slot_ind(v);
+#ifndef MS2_GMS2
     bool result;
+#endif  // !MS2_GMS2
 
     if (obj_value.IsObject())
     {
@@ -7580,13 +8194,26 @@ void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
         if (ind.IsValid())
         {
             if (cur_obj != &obj)
+#ifndef MS2_GMS2
                 Sfr19SetRegister(vm, obj_ind, Value(cur_obj, Value::InlineObj));
+#else   // MS2_GMS2
+                Sfr19SetRegister(vm, AbsoluteIndex(object_reg), Value(cur_obj, Value::InlineObj));
+#endif  // !MS2_GMS2
         }
         else
+#ifndef MS2_GMS2
             Sfr19SetRegister(vm, obj_ind, Value::GetNull());
+#else   // MS2_GMS2
+            Sfr19SetRegister(vm, AbsoluteIndex(object_reg), Value::GetNull());
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
         Sfr19SetRegister(vm, reg_ind, Value(ind.Get()));
         result = ind.IsValid();
+#else   // MS2_GMS2
+        Sfr19SetRegister(vm, AbsoluteIndex(index_reg), Value(ind.Get()));
+        ValueStack::Of(vm).PushBack(Value(ind.IsValid()));
+#endif  // !MS2_GMS2
     }
     else
     {
@@ -7594,9 +8221,14 @@ void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
         {
             GlobalSlotIndex ind(0);
             ::FUN_1424161e0(obj_value.GetNamespace(), &ind, slot_ind);
+#ifndef MS2_GMS2
             Sfr19SetRegister(vm, reg_ind, Value(ind.Get()));
             result = ind.IsValid();
             goto push;
+#else   // MS2_GMS2
+            Sfr19SetRegister(vm, AbsoluteIndex(index_reg), Value(ind.Get()));
+            return ValueStack::Of(vm).PushBack(Value(ind.IsValid()));
+#endif  // !MS2_GMS2
         }
 
         GlobalSlotIndex ind = slot_ind;
@@ -7610,9 +8242,14 @@ void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
             {
             case 0:
             case 1:
+#ifndef MS2_GMS2
                 Sfr19SetRegister(vm, reg_ind, Value(ind.Get() + 1));
                 result = true;
                 goto push;
+#else   // MS2_GMS2
+                Sfr19SetRegister(vm, AbsoluteIndex(index_reg), Value(ind.Get() + 1));
+                return ValueStack::Of(vm).PushBack(Value(true));
+#endif  // !MS2_GMS2
             default:
                 break;
             }
@@ -7626,15 +8263,30 @@ void Sfr31ExecHasNext2(UPInt vmAddr, UInt32 object_reg, UInt32 index_reg)
         while (cur_tr && !ind.IsValid());
 
         if (ind.IsValid())
+#ifndef MS2_GMS2
             Sfr19SetRegister(vm, obj_ind, Value(cur_obj, Value::InlineObj));
+#else   // MS2_GMS2
+            Sfr19SetRegister(vm, AbsoluteIndex(object_reg), Value(cur_obj, Value::InlineObj));
+#endif  // !MS2_GMS2
         else
+#ifndef MS2_GMS2
             Sfr19SetRegister(vm, obj_ind, Value::GetNull());
+#else   // MS2_GMS2
+            Sfr19SetRegister(vm, AbsoluteIndex(object_reg), Value::GetNull());
+#endif  // !MS2_GMS2
 
+#ifndef MS2_GMS2
         Sfr19SetRegister(vm, reg_ind, Value(ind.Get()));
         result = ind.IsValid();
+#else   // MS2_GMS2
+        Sfr19SetRegister(vm, AbsoluteIndex(index_reg), Value(ind.Get()));
+        ValueStack::Of(vm).PushBack(Value(ind.IsValid()));
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
 push:
     ValueStack::Of(vm).PushBack(Value(result));
+#endif  // !MS2_GMS2
 }
 // ---- batch 67
 // constructprop opcode: the receiver stays on the operand stack; a class named by a static multiname is constructed directly, otherwise
@@ -7716,6 +8368,7 @@ void Sfr31ExecNewFunction(UPInt vmAddr, UPInt frame, UInt32 methodInd)
         : Sfr31Rd(Sfr31Rd(Sfr31Rd(vmAddr, 0x90), ((nFrames - 1) >> 6) * 8) + ((nFrames - 1) & 0x3f) * 0xa8, 8);
     for (UPInt i = base; i < scopeEnd; ++i)
         ss.PushBack(*reinterpret_cast<const Value*>(Sfr31Rd(vmAddr, 0x160) + i * 0x20));
+#ifndef MS2_GMS2
     // GetGlobalObject: the frame count is read again
     UPInt gos;
     const UPInt nFrames2 = Sfr31Rd(vmAddr, 0x78);
@@ -7736,6 +8389,10 @@ void Sfr31ExecNewFunction(UPInt vmAddr, UPInt frame, UInt32 methodInd)
                 gos = 0;
         }
     }
+#else   // MS2_GMS2
+    const UPInt gos = reinterpret_cast<UPInt>(ExecGlobalObject(&vm));
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
     const UPInt ftr = Sfr31Rd(Sfr31Rd(vmAddr, 0x208), 0xc0);
     UPInt cls = Sfr31Rd(ftr, 0x80);
     if (cls == 0)
@@ -7745,6 +8402,9 @@ void Sfr31ExecNewFunction(UPInt vmAddr, UPInt frame, UInt32 methodInd)
         cls = Sfr31Rd(ftr, 0x80);
     }
     Pickable<Instances::Function> funct = reinterpret_cast<const Classes::Function*>(cls)->FUN_14241a7d0(
+#else   // MS2_GMS2
+    Pickable<Instances::Function> funct = reinterpret_cast<const Classes::Function&>(vm.GetClassTraitsFunction().GetInstanceTraits().GetConstructor()).FUN_14241a7d0(
+#endif  // !MS2_GMS2
         file, methodInd, ss, *reinterpret_cast<Instances::fl::GlobalObjectScript*>(gos));
     Sfr19InlineReleaseValue vs;
     Value& v = *::new (vs.Buf) Value();
@@ -7770,11 +8430,22 @@ static __forceinline AS3::Object* Sfr19GetAS3ChildByName(DisplayList* dl, const 
         const UPInt sub = reinterpret_cast<UPInt>(ch) + *reinterpret_cast<const UByte*>(reinterpret_cast<UPInt>(ch) + 0x6d) * 4;
         typedef void (*MakeAvmFn)(UPInt, bool);
         reinterpret_cast<MakeAvmFn>(AS3::Sfr31Rd(AS3::Sfr31Rd(sub, 0), 0x78))(sub, true);   // CreateASInstance(true)
+#ifndef MS2_GMS2
         union { UPInt v; AS3::Object* p; } u;
         u.p = AS3::Sfr31Rd(sub, 0x10) ? reinterpret_cast<AS3::Object*>(AS3::Sfr31Rd(sub, 0x10)) : reinterpret_cast<AS3::Object*>(AS3::Sfr31Rd(sub, 8));
         if (u.v & 1)
             u.v -= 1;
         return u.p;
+#else   // MS2_GMS2
+        UPInt v = AS3::Sfr31Rd(sub, 0x10);
+        if (v == 0)
+        {
+            v = AS3::Sfr31Rd(sub, 8);
+            if (v & 1)
+                --v;
+        }
+        return reinterpret_cast<AS3::Object*>(v);
+#endif  // !MS2_GMS2
     }
     return NULL;
 }
@@ -7950,6 +8621,22 @@ static __forceinline const AS3::SlotInfo& Sfr19SlotInfo(const AS3::Slots& s, AS3
     return s.VArray[static_cast<UInt32>(ind.Get()) - s.FirstOwnSlotNum].Value;
 }
 
+
+#ifdef MS2_GMS2
+// Traits::CIterator over all slots of a traits, a parent's included.
+struct Sfr19SlotIterator
+{
+    __forceinline explicit Sfr19SlotIterator(const AS3::Traits& s) : Table(s), Ind(0) {}
+    __forceinline bool IsEnd() const { return static_cast<UInt32>(Ind.Get()) >= Table.GetSlotInfoNum(); }
+    __forceinline void operator ++() { Sfr19NextSlot(Table, Ind); }
+    __forceinline ASStringNode* GetName() const { return Sfr19SlotNameNode(Table, Ind); }
+    __forceinline const AS3::SlotInfo& operator *() const { return Sfr19SlotInfo(Table, Ind); }
+
+    const AS3::Traits& Table;
+    AS3::AbsoluteIndex Ind;
+};
+
+#endif  // MS2_GMS2
 // AS3ValueObjectInterface::VisitMembers: the visitor receives the dynamic members, the public non-method slots (when it asks for them)
 // and, for a display object container, its children by name.
 // MS2-FUNCTIONAL 0x142531630: SDK VisitMembers shape with the exe's inlined slot accessors, GetAS3ChildAt and ~Value; regalloc, stack slots and the inline Value(Object*) ctor differ
@@ -7978,11 +8665,20 @@ void AS3ValueObjectInterface::VisitMembers(void* pdata, ObjVisitor* visitor, boo
     if (visitor->IncludeAS3PublicMembers())
     {
         const Traits& t = obj->GetTraits();
+#ifndef MS2_GMS2
         for (AbsoluteIndex ind(0); !(static_cast<UInt32>(ind.Get()) >= t.GetSlotInfoNum()); Sfr19NextSlot(t, ind))
+#else   // MS2_GMS2
+        for (Sfr19SlotIterator it(t); !it.IsEnd(); ++it)
+#endif  // !MS2_GMS2
         {
             GFx::Value val;
+#ifndef MS2_GMS2
             ASString name(Sfr19SlotNameNode(t, ind));
             const SlotInfo& slotInfo = Sfr19SlotInfo(t, ind);
+#else   // MS2_GMS2
+            ASString name(it.GetName());
+            const SlotInfo& slotInfo = *it;
+#endif  // !MS2_GMS2
             const int bt = static_cast<int>(slotInfo.BindType);
             if (bt == 0xb || bt > 0xc)
                 continue;
@@ -7996,18 +8692,33 @@ void AS3ValueObjectInterface::VisitMembers(void* pdata, ObjVisitor* visitor, boo
         }
     }
     const UPInt otraits = Sfr31Rd(reinterpret_cast<UPInt>(obj), 0x20);
+#ifndef MS2_GMS2
     if (*reinterpret_cast<const int*>(otraits + 0x70) - 0x17U > 5 || ((~(*reinterpret_cast<const UByte*>(otraits + 0x68) >> 5)) & 1) == 0)
+#else   // MS2_GMS2
+    if (*reinterpret_cast<const int*>(otraits + 0x70) - 0x17U >= 6 || !reinterpret_cast<const Traits*>(otraits)->IsInstanceTraits())
+#endif  // !MS2_GMS2
         return;
+#ifndef MS2_GMS2
     UPInt dobj = Sfr31Rd(reinterpret_cast<UPInt>(obj), 0x58);
     if (dobj != 0 && !((*reinterpret_cast<const UInt16*>(dobj + 0x6a) >> 9) & 1))
         dobj = 0;
     AvmDisplayObjContainer* pcurr = dobj != 0
         ? AvmDisplayObjContainer::FromBase(reinterpret_cast<DisplayObjContainer*>(dobj)->GetAvmDispContainer()) : NULL;
+#else   // MS2_GMS2
+    DisplayObjectBase* pbase = reinterpret_cast<DisplayObjectBase*>(Sfr31Rd(reinterpret_cast<UPInt>(obj), 0x58));
+    DisplayObjContainer* dobj = pbase->IsDisplayObjContainer() ? static_cast<DisplayObjContainer*>(pbase) : NULL;
+    AvmDisplayObjContainer* pcurr = dobj
+        ? AvmDisplayObjContainer::FromBase(dobj->GetAvmDispContainer()) : NULL;
+#endif  // !MS2_GMS2
     for (unsigned i = 0; i < static_cast<unsigned>(pcurr->GetDisplayObjContainer()->mDisplayList.GetCount()); i++)
     {
         Instances::fl_display::DisplayObject* pchild = Sfr19GetAS3ChildAt(pcurr, i);
         ASString name = pchild->pDispObj->GetName();
+#ifndef MS2_GMS2
         Sfr19ObjectValue asval(pchild);
+#else   // MS2_GMS2
+        AS3::Sfr19ExpandedValue asval(pchild);
+#endif  // !MS2_GMS2
         GFx::Value val;
         FUN_1424e42c0(root, &asval.Get(), &val);
         visitor->Visit(name.ToCStr(), val);
@@ -8138,7 +8849,12 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
     MovieRoot& mr = *reinterpret_cast<MovieRoot*>(root);
     const char* ppathToVar = reinterpret_cast<const char*>(path);
     SPtr<Instances::fl::Array> parray;
+#ifndef MS2_GMS2
     Value retVal;
+#else   // MS2_GMS2
+    Sfr19InlineReleaseValue ret;
+    Value& retVal = *::new (static_cast<void*>(ret.Buf)) Value;
+#endif  // !MS2_GMS2
     if (FUN_142506000(root, &retVal, path) && retVal.IsObject())
     {
         Object* pobj = retVal.GetObject();
@@ -8154,7 +8870,9 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
     SparseArray& sa = *reinterpret_cast<SparseArray*>(reinterpret_cast<UPInt>(parray.GetPtr()) + 0x38);
     if (count + index > unsigned(sa.GetSize()))
         FUN_14241fe30(&sa, count + index);
+#ifndef MS2_GMS2
     union VBuf { VBuf() {} ~VBuf() {} Value v; } vb;
+#endif  // !MS2_GMS2
     switch (type)
     {
     case 0:
@@ -8162,9 +8880,14 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         const SInt32* parr = static_cast<const SInt32*>(pdata);
         for (unsigned i = 0; i < count; ++i)
         {
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value(parr[i]);
             sa.Set(i + index, *v);
             Sfr31DropValue(*v);
+#else   // MS2_GMS2
+            Value v(parr[i]);
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
@@ -8173,9 +8896,14 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         const float* parr = static_cast<const float*>(pdata);
         for (unsigned i = 0; i < count; ++i)
         {
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value(Value::Number(parr[i]));
             sa.Set(i + index, *v);
             Sfr31DropValue(*v);
+#else   // MS2_GMS2
+            Value v(static_cast<Value::Number>(parr[i]));
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
@@ -8184,9 +8912,14 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         const Double* parr = static_cast<const Double*>(pdata);
         for (unsigned i = 0; i < count; ++i)
         {
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value(Value::Number(parr[i]));
             sa.Set(i + index, *v);
             Sfr31DropValue(*v);
+#else   // MS2_GMS2
+            Value v(static_cast<Value::Number>(parr[i]));
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
@@ -8195,10 +8928,16 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         const GFx::Value* parr = static_cast<const GFx::Value*>(pdata);
         for (unsigned i = 0; i < count; ++i)
         {
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value();
             FUN_1425048d0(root, &parr[i], v);
             sa.Set(i + index, *v);
             Sfr31DropValue(*v);
+#else   // MS2_GMS2
+            Value v;
+            FUN_1425048d0(root, &parr[i], &v);
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
@@ -8208,9 +8947,14 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         for (unsigned i = 0; i < count; ++i)
         {
             const ASString str(reinterpret_cast<ASStringManager*>(Sfr31Rd(root, 0x348))->CreateStringNode(parr[i]));
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value(str, Value::InlineStr);
             sa.Set(i + index, *v);
             v->~Value();
+#else   // MS2_GMS2
+            Value v(str, Value::InlineStr);
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
@@ -8220,16 +8964,27 @@ bool Sfr31SetArray(UPInt root, int type, UPInt path, UInt32 index, const void* p
         for (unsigned i = 0; i < count; ++i)
         {
             const ASString str(reinterpret_cast<ASStringManager*>(Sfr31Rd(root, 0x348))->CreateStringNode(parr[i]));
+#ifndef MS2_GMS2
             Value* v = ::new (static_cast<void*>(&vb.v)) Value(str, Value::InlineStr);
             sa.Set(i + index, *v);
             v->~Value();
+#else   // MS2_GMS2
+            Value v(str, Value::InlineStr);
+            sa.Set(i + index, v);
+#endif  // !MS2_GMS2
         }
         break;
     }
     }
     if (!found)
     {
+#ifndef MS2_GMS2
         Value val(parray, PickValue);
+#else   // MS2_GMS2
+        Value val;
+        ValueAssignCopies::PickUnsafeObject19(val, parray.GetPtr());
+        *reinterpret_cast<Object**>(&parray) = NULL;
+#endif  // !MS2_GMS2
         GFx::Value gfxval;
         mr.ASValue2GFxValue(val, &gfxval);
         return mr.SetVariable(ppathToVar, gfxval, static_cast<MovieRoot::SetVarTypeArg>(setType));
@@ -8442,6 +9197,59 @@ static void Sfr31DropDispOfDef(UPInt* arr, UPInt def)
     }
 }
 
+
+#ifdef MS2_GMS2
+static __forceinline AvmDisplayObjContainer* Sfr19AvmContainer(DisplayObject* p)
+{
+    if (!p)
+        return NULL;
+    return static_cast<AvmDisplayObjContainer*>(static_cast<DisplayObjContainer*>(p)->GetAvmDispContainer());
+}
+// Takes an element out; the last one is dropped through the out of line Resize.
+template<class A> struct Sfr19RemovableArray : public A
+{
+    __forceinline void RemoveAt(UPInt i)
+    {
+        if (this->Data.Size == 1)
+        {
+            Sfr31ResizeObjZero(reinterpret_cast<UPInt*>(this), 0);
+        }
+        else
+        {
+            A::AllocatorType::Destruct(this->Data.Data + i);
+            A::AllocatorType::CopyArrayForward(this->Data.Data + i, this->Data.Data + i + 1, this->Data.Size - 1 - i);
+            --this->Data.Size;
+        }
+    }
+};
+template<class A> static __forceinline void Sfr19RemoveAt(A& arr, UPInt i)
+{
+    static_cast<Sfr19RemovableArray<A>&>(arr).RemoveAt(i);
+}
+// True when the AS3 object of a display object belongs to the movie definition def.
+static __forceinline bool Sfr19BelongsTo(DisplayObjectBase* pobj, MovieDefImpl* def)
+{
+    Instances::fl_display::DisplayObject* const as3 = static_cast<AvmDisplayObj*>(pobj->GetAvmObjImpl())->GetAS3Obj();
+    if (as3 == NULL)
+        return false;
+    VMAbcFile* const file = as3->GetTraits().GetFilePtr();
+    return file != NULL && Sfr31Rd(Sfr31Rd(reinterpret_cast<UPInt>(file), 0x28), 0x188) == reinterpret_cast<UPInt>(def);
+}
+typedef HashSetBase<MS2_LoadedMovieDefNode, MS2_LoadedMovieDefNode::NodeHashF, MS2_LoadedMovieDefNode::NodeAltHashF,
+                    AllocatorLH<GFx::MovieDefImpl*, 2>, MS2_LoadedMovieDefEntry> Sfr19LoadedSet;
+// One user of a loaded movie definition less; true when it was the last one.
+static __forceinline bool Sfr19RemoveLoadedMovieDef(Sfr19LoadedSet& set, MovieDefImpl* def)
+{
+    const UPInt key = reinterpret_cast<UPInt>(def);
+    unsigned* pcnt = static_cast<unsigned*>(FUN_1425059f0(&set, &key));
+    if (pcnt && --pcnt[2] == 0)
+    {
+        set.RemoveAlt(def);
+        return true;
+    }
+    return false;
+}
+#endif  // MS2_GMS2
 // MovieRoot: a Loader's content goes away (unload): the content gets its unload event, the loaded movie definition is unregistered when
 // its last user left (the objects, listeners, timers, fonts and root display objects of it are dropped too when asked to) and the
 // text format caches are flushed.
@@ -8473,26 +9281,46 @@ void MovieRoot::UnloadMovie(Instances::fl_display::Loader* ploader, bool dropAll
         cd = reinterpret_cast<DisplayObject*>(FUN_1425fc530(owner, 0));
     if (cd)
     {
+#ifndef MS2_GMS2
         const UPInt cur = reinterpret_cast<UPInt>(cd.GetPtr());
+#endif  // !MS2_GMS2
         typedef void (*VFn)(UPInt);
         typedef UPInt (*VFnR)(UPInt);
         cd->OnEventUnload();
         cd->ForceShutdown();
         Ptr<MovieDefImpl> defimpl = cd->GetResourceMovieDef();
+#ifndef MS2_GMS2
         const UPInt def = reinterpret_cast<UPInt>(defimpl.GetPtr());
+#endif  // !MS2_GMS2
         if (defimpl)
         {
+#ifndef MS2_GMS2
             typedef HashSetBase<MS2_LoadedMovieDefNode, MS2_LoadedMovieDefNode::NodeHashF, MS2_LoadedMovieDefNode::NodeAltHashF,
                                 AllocatorLH<GFx::MovieDefImpl*, 2>, MS2_LoadedMovieDefEntry> LoadedSet;
             LoadedSet* set = reinterpret_cast<LoadedSet*>(reinterpret_cast<UPInt>(this) + 0x6e8);
             MovieDefImpl* const key = reinterpret_cast<MovieDefImpl*>(def);
             bool last = false;
             unsigned* pcnt = static_cast<unsigned*>(FUN_1425059f0(set, &def));
+#else   // MS2_GMS2
+            Sfr19LoadedSet& set = *reinterpret_cast<Sfr19LoadedSet*>(&LoadedMovieDefs);
+            const UPInt key = reinterpret_cast<UPInt>(defimpl.GetPtr());
+            bool last;
+            unsigned* pcnt = static_cast<unsigned*>(FUN_1425059f0(&set, &key));
+#endif  // !MS2_GMS2
             if (pcnt && --pcnt[2] == 0)
             {
+#ifndef MS2_GMS2
                 set->RemoveAlt(key);
+#else   // MS2_GMS2
+                set.RemoveAlt(defimpl.GetPtr());
+#endif  // !MS2_GMS2
                 last = true;
             }
+
+#ifdef MS2_GMS2
+            else
+                last = false;
+#endif  // MS2_GMS2
             if (dropAll && last)
             {
                 // objects registered per movie definition: drop the ones that belong to def
@@ -8523,21 +9351,48 @@ void MovieRoot::UnloadMovie(Instances::fl_display::Loader* ploader, bool dropAll
                         }
                     }
                 }
+#ifndef MS2_GMS2
                 const UPInt stage = Sfr31Rd(reinterpret_cast<UPInt>(this), 0x158);
                 UPInt disp = 0;
                 if (stage != 0)
+#else   // MS2_GMS2
+                AvmDisplayObjContainer* const avmStage = Sfr19AvmContainer(pStage);
+                avmStage->GetAS3Obj()->RemoveListenersForMovieDef(defimpl);
+                reinterpret_cast<MovieImpl*>(Sfr31Rd(reinterpret_cast<UPInt>(this), 0x10))->ShutdownTimersForMovieDef(defimpl);
+                reinterpret_cast<MovieImpl*>(Sfr31Rd(reinterpret_cast<UPInt>(this), 0x10))->UnregisterFonts(defimpl);
+                for (unsigned m = 0; m < 4; ++m)
+#endif  // !MS2_GMS2
                 {
+#ifndef MS2_GMS2
                     const UPInt sub = stage + *reinterpret_cast<const UByte*>(stage + 0x6d) * 4;
                     typedef UPInt (*GetAvmFn)(UPInt);
                     const UPInt avm = reinterpret_cast<GetAvmFn>(Sfr31Rd(Sfr31Rd(sub, 0), 0x28))(sub);
                     if (avm != 0)
+#else   // MS2_GMS2
+                    Ptr<InteractiveObject>& over = reinterpret_cast<Ptr<InteractiveObject>&>(mMouseState[m].LastMouseOverObj);
+                    MouseState& ms = mMouseState[m];
+                    typedef ArrayLH<Ptr<InteractiveObject>, 323> RolloverArray;
+                    RolloverArray& stack = *reinterpret_cast<RolloverArray*>(ms.RolloverStack);
+                    for (UPInt i = 0; i < stack.GetSize(); )
+#endif  // !MS2_GMS2
                     {
+#ifndef MS2_GMS2
                         disp = Sfr31Rd(avm - 0x30, 0);
                         if (disp == 0)
                             disp = Sfr31Rd(avm - 0x38, 0);
                         if (disp & 1)
                             disp -= 1;
+#else   // MS2_GMS2
+                        Ptr<InteractiveObject> obj = stack[i];
+                        if (obj && Sfr19BelongsTo(obj, defimpl))
+                        {
+                            Sfr19RemoveAt(stack, i);
+                            continue;
+                        }
+                        ++i;
+#endif  // !MS2_GMS2
                     }
+#ifndef MS2_GMS2
                 }
                 if (disp != 0)
                     reinterpret_cast<Instances::fl_events::EventDispatcher*>(disp)->RemoveListenersForMovieDef(reinterpret_cast<MovieDefImpl*>(def));
@@ -8553,10 +9408,15 @@ void MovieRoot::UnloadMovie(Instances::fl_display::Loader* ploader, bool dropAll
                         FUN_14257dcd0(reinterpret_cast<void*>(single));
                         Sfr31Wr(base, 0x18, 0);
                     }
+#else   // MS2_GMS2
+                    if (over && Sfr19BelongsTo(over, defimpl))
+                        over = NULL;
+#endif  // !MS2_GMS2
                 }
             }
         }
         // the display object part of cur gives up its AS3 object
+#ifndef MS2_GMS2
         const UPInt sub = cur + *reinterpret_cast<const UByte*>(cur + 0x6d) * 4;
         Sfr31Wr(sub, 0x10, Sfr31DispAvmPeek(cur));
         const UPInt held = Sfr31Rd(sub, 8);
@@ -8569,6 +9429,11 @@ void MovieRoot::UnloadMovie(Instances::fl_display::Loader* ploader, bool dropAll
             }
             Sfr31Wr(sub, 8, 0);
         }
+#else   // MS2_GMS2
+        AvmDisplayObj* const avm = static_cast<AvmDisplayObj*>(cd->GetAvmObjImpl());
+        avm->pAS3RawPtr          = avm->GetAS3Obj();
+        reinterpret_cast<SPtr<Instances::fl_display::DisplayObject>&>(avm->pAS3CollectiblePtr) = NULL;
+#endif  // !MS2_GMS2
         if (owner != 0)
         {
             reinterpret_cast<DisplayList*>(owner + 0xd8)->Clear(reinterpret_cast<DisplayObjectBase*>(owner));
@@ -8856,6 +9721,45 @@ static __forceinline UPInt Sfr31MnEntryX(UPInt abcLink, UInt32 idx)
         r = (r << 4) + TrRd(file, 0xb8);
     return r;
 }
+
+#ifdef MS2_GMS2
+// Operands of a call by name: the arguments, the name and the object, taken off the tracer's stack; released at the end of the scope.
+struct Sfr31CallOperands : Sfr31RdArgsMnObj
+{
+    __forceinline Sfr31CallOperands(State& st, UPInt abcLink, UInt32 argCount, UInt32 mnIndex)
+    {
+        FUN_1424d9640(ra, reinterpret_cast<VM*>(TrRd(abcLink, 0x20)), &st, argCount);
+        file = abcLink;
+        FUN_1424d8ec0(mn, abcLink, Sfr31MnEntryX(abcLink, mnIndex));
+        ReadNum() += FUN_142520380(this, mn);
+        FUN_14251cd30(&st, obj.AsValue());
+        ++ReadNum();
+    }
+    __forceinline ~Sfr31CallOperands() { FUN_1424debc0(this); }
+};
+static __forceinline const Traits* Sfr31ValueTraitsIn(VM& vm, const Value& v)
+{
+    const Traits* result;
+    switch (v.GetKind())
+    {
+    case Value::kUndefined:
+        result = reinterpret_cast<const Traits*>(Sfr31Rd(reinterpret_cast<UPInt>(&vm), 0x278));
+        break;
+    case Value::kInstanceTraits:
+        result = &v.GetInstanceTraits();
+        break;
+    case Value::kClassTraits:
+        result = &v.GetClassTraits();
+        break;
+    default:
+        result = &vm.GetValueTraits(v);
+    }
+    if (result && result == reinterpret_cast<const Traits*>(Sfr31Rd(reinterpret_cast<UPInt>(&vm), 0x1f0)))
+        result = reinterpret_cast<const Traits*>(Sfr31Rd(reinterpret_cast<UPInt>(&vm), 0x1f8));
+    return result;
+}
+static __forceinline bool Sfr31IsRuntimeName(UInt32 kind) { return ((kind >> 2) & 1) != 0; }
+#endif  // MS2_GMS2
 // @0x14252d100
 char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
 {
@@ -8974,6 +9878,7 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
         }
         if (next_opcode == '+')
         {
+#ifndef MS2_GMS2
             {
                 Scaleform::Sfr19PosData& o = tv.OrigOpcodePos;
                 const UPInt n = o.Size + 1;
@@ -8987,6 +9892,9 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
                 o.Size = n;
                 o.Data[n - 1] = ccp;
             }
+#else   // MS2_GMS2
+            reinterpret_cast<ArrayDH_POD<UPInt, StatMV_VM>&>(tv.OrigOpcodePos).PushBack(ccp);
+#endif  // !MS2_GMS2
             const int next2 = tv.pCode[ccp++];
             if (next2 == 'm')
             {
@@ -9124,6 +10032,7 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
         ccp = *pos;
         const UInt32 mn_index = Abc::ReadU30<UInt8>(tv.pCode, ccp);
         const UInt32 arg_count = Abc::ReadU30<UInt8>(tv.pCode, ccp);
+#ifndef MS2_GMS2
         Sfr31RdArgsMnObj args;
         FUN_1424d9640(args.ra, &self->GetVM(), &st, arg_count);
         args.file = TrAbcLink(tracer);
@@ -9131,20 +10040,30 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
         args.ReadNum() += FUN_142520380(&args, args.mn);
         FUN_14251cd30(&st, args.obj.AsValue());
         ++args.ReadNum();
+#else   // MS2_GMS2
+        Sfr31CallOperands args(st, TrAbcLink(tracer), arg_count, mn_index);
+#endif  // !MS2_GMS2
         if (FUN_1424f7540(self, op, &st, &args, static_cast<int>(mn_index)))
         {
             Sfr31TracerSkipOrigOpCode(tracer, pos, ccp);
+#ifndef MS2_GMS2
             FUN_1424debc0(&args);
+#endif  // !MS2_GMS2
             return 1;
         }
+#ifndef MS2_GMS2
         FUN_1424debc0(&args);
         return 0;
+#else   // MS2_GMS2
+        break;
+#endif  // !MS2_GMS2
     }
     case 0x4a:  // constructprop
     {
         ccp = *pos;
         const UInt32 mn_index = Abc::ReadU30<UInt8>(tv.pCode, ccp);
         const UInt32 arg_count = Abc::ReadU30<UInt8>(tv.pCode, ccp);
+#ifndef MS2_GMS2
         Sfr31RdArgsMnObj args;
         FUN_1424d9640(args.ra, &self->GetVM(), &st, arg_count);
         args.file = TrAbcLink(tracer);
@@ -9152,11 +10071,18 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
         args.ReadNum() += FUN_142520380(&args, args.mn);
         FUN_14251cd30(&st, args.obj.AsValue());
         ++args.ReadNum();
+#else   // MS2_GMS2
+        Sfr31CallOperands args(st, TrAbcLink(tracer), arg_count, mn_index);
+#endif  // !MS2_GMS2
         const Multiname& mn = *reinterpret_cast<const Multiname*>(args.mn);
         const Value& obj = *args.obj.AsValue();
         const UInt32 mnw = static_cast<UInt32>(args.mn[0]);
         bool result = false;
+#ifndef MS2_GMS2
         if ((mnw & 3) != 1 && ((mnw >> 2) & 1) == 0)
+#else   // MS2_GMS2
+        if ((mnw & 3) != 1 && !Sfr31IsRuntimeName(mnw))
+#endif  // !MS2_GMS2
         {
             if (obj.IsArtificialClass())
             {
@@ -9176,20 +10102,35 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
             }
             else if (arg_count == 0)
             {
+#ifndef MS2_GMS2
                 const Traits* const tr = Sfr31TrValueTraitsOf(tracer, obj);
+#else   // MS2_GMS2
+                VM& vm = self->GetVM();
+                const Traits* const tr = Sfr31ValueTraitsIn(vm, obj);
+#endif  // !MS2_GMS2
                 UPInt slot_ind;
+#ifndef MS2_GMS2
                 const SlotInfo* si = FindFixedSlot(self->GetVM(), *tr, mn, slot_ind, 0);
+#else   // MS2_GMS2
+                const SlotInfo* si = FindFixedSlot(vm, *tr, mn, slot_ind, 0);
+#endif  // !MS2_GMS2
                 if (si)
                 {
                     self->PushNewOpCode(static_cast<Abc::Code::OpCode>(0xb6), static_cast<UPInt>(static_cast<UInt32>(slot_ind) + 1));
                     self->PushNewOpCode(static_cast<Abc::Code::OpCode>(0x42), static_cast<UPInt>(arg_count));
                     {
                         Value type;
+#ifndef MS2_GMS2
                         char okb;
                         const char* r = Scaleform::GFx::AS3::TR::Sfr33TRStateAccess19::PropType(&st, &okb, tr, si, type);
                         if (*r == 0)
+#else   // MS2_GMS2
+                        if (!Scaleform::GFx::AS3::TR::Sfr33TRStateAccess19::PropertyType(st, *tr, *si, type))
+#endif  // !MS2_GMS2
                         {
+#ifndef MS2_GMS2
                             FUN_1424debc0(&args);
+#endif  // !MS2_GMS2
                             return result;
                         }
                         st.GetOpStack().PushBack(type);
@@ -9203,7 +10144,9 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
     cp_done:
         Sfr31TracerSkipOrigOpCode(tracer, pos, ccp);
         result = true;
+#ifndef MS2_GMS2
         FUN_1424debc0(&args);
+#endif  // !MS2_GMS2
         return result;
     }
     case 0x87:  // astypelate
@@ -9233,7 +10176,11 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
             }
         }
         st.GetOpStack().PushBack(class_);
+#ifndef MS2_GMS2
         return 0;
+#else   // MS2_GMS2
+        break;
+#endif  // !MS2_GMS2
     }
     case 0x73:
         if (self->IsSIntType(st.GetOpStack().Back()))
@@ -9315,6 +10262,7 @@ char Sfr31TracerCommonOp(UPInt tracer, int op, UPInt* pos, UPInt state)
     return 0;
 }
 // ---- batch 79
+#ifndef MS2_GMS2
 static inline UPInt Sfr31VmTr(UPInt vmA, UPInt off) { return Sfr31Rd(Sfr31Rd(vmA, off), 0xc0); }
 
 // The opcode table's operand class for the opcodes TR::State handles by default: 0 none, 1 one U30, 2 two U30, -1 unusable.
@@ -9752,6 +10700,845 @@ void Sfr31StateTraceOp(UPInt state, unsigned char op, UPInt* pos)
     }
     }
 }
+#else   // MS2_GMS2
+// The op code table: how many operands follow an op code (-1: the byte is no op code), and its name.
+struct TrOpCodeInfo
+{
+    SInt8       ArgNum : 3;
+    const char* Name;
+};
+static const TrOpCodeInfo TrOpCodes[256] =
+{
+    { -1, "OP_0x00" }, { -1, "OP_0x01" }, { 0, "nop" }, { 0, "throw" }, { 1, "getsuper" }, { 1, "setsuper" }, { 1, "dxns" },
+    { 0, "dxnslate" }, { 1, "kill" }, { 0, "label" }, { 1, "inclocal_ti" }, { 1, "declocal_ti" }, { 1, "ifnlt" },
+    { 1, "ifnle" }, { 1, "ifngt" }, { 1, "ifnge" }, { 1, "jump" }, { 1, "iftrue" }, { 1, "iffalse" }, { 1, "ifeq" },
+    { 1, "ifne" }, { 1, "iflt" }, { 1, "ifle" }, { 1, "ifgt" }, { 1, "ifge" }, { 1, "ifstricteq" }, { 1, "ifstrictne" },
+    { 2, "lookupswitch" }, { 0, "pushwith" }, { 0, "popscope" }, { 0, "nextname" }, { 0, "hasnext" }, { 0, "pushnull" },
+    { 0, "pushundefined" }, { 0, "not_tb" }, { 0, "nextvalue" }, { 1, "pushbyte" }, { 1, "pushshort" }, { 0, "pushtrue" },
+    { 0, "pushfalse" }, { 0, "pushnan" }, { 0, "pop" }, { 0, "dup" }, { 0, "swap" }, { 1, "pushstring" }, { 1, "pushint" },
+    { 1, "pushuint" }, { 1, "pushdouble" }, { 0, "pushscope" }, { 1, "pushnamespace" }, { 2, "hasnext2" },
+    { 1, "iftrue_tb" }, { 1, "iffalse_tb" }, { 0, "increment_tu" }, { 0, "decrement_tu" }, { 1, "inclocal_tu" },
+    { 1, "declocal_tu" }, { 0, "lf64" }, { 0, "si8" }, { 0, "si16" }, { 0, "si32" }, { 0, "sf32" }, { 0, "sf64" },
+    { 0, "negate_ti" }, { 1, "newfunction" }, { 1, "call" }, { 1, "construct" }, { 2, "callmethod" }, { 2, "callstatic" },
+    { 2, "callsuper" }, { 2, "callproperty" }, { 0, "returnvoid" }, { 0, "returnvalue" }, { 1, "constructsuper" },
+    { 2, "constructprop" }, { -1, "OP_0x4B" }, { 2, "callproplex" }, { -1, "OP_0x4D" }, { 2, "callsupervoid" },
+    { 2, "callpropvoid" }, { 0, "sxi1" }, { 0, "sxi8" }, { 0, "sxi16" }, { 1, "applytype" }, { 0, "negate_td" },
+    { 1, "newobject" }, { 1, "newarray" }, { 0, "newactivation" }, { 1, "newclass" }, { 1, "getdescendants" },
+    { 1, "newcatch" }, { -1, "OP_0x5B" }, { -1, "OP_0x5C" }, { 1, "findpropstrict" }, { 1, "findproperty" },
+    { -1, "OP_0x5F" }, { 1, "getlex" }, { 1, "setproperty" }, { 1, "getlocal" }, { 1, "setlocal" }, { 0, "getglobalscope" },
+    { 1, "getscopeobject" }, { 1, "getproperty" }, { 1, "getouterscope" }, { 1, "initproperty" }, { 0, "dup_nrc" },
+    { 1, "deleteproperty" }, { 0, "pop_nrc" }, { 1, "getslot" }, { 1, "setslot" }, { 1, "getglobalslot" },
+    { 1, "setglobalslot" }, { 0, "convert_s" }, { 0, "esc_xelem" }, { 0, "esc_xattr" }, { 0, "convert_i" },
+    { 0, "convert_u" }, { 0, "convert_d" }, { 0, "convert_b" }, { 0, "convert_o" }, { 0, "checkfilter" }, { 0, "add_ti" },
+    { 0, "subtract_ti" }, { 0, "multiply_ti" }, { 0, "add_td" }, { 0, "subtract_td" }, { 0, "multiply_td" },
+    { 0, "divide_td" }, { 1, "coerce" }, { -1, "OP_0x81" }, { 0, "coerce_a" }, { -1, "OP_0x83" }, { -1, "OP_0x84" },
+    { 0, "coerce_s" }, { 1, "astype" }, { 0, "astypelate" }, { -1, "OP_0x88" }, { -1, "OP_0x89" }, { 1, "ifnlt_ti" },
+    { 1, "ifnle_ti" }, { 1, "ifngt_ti" }, { 1, "ifnge_ti" }, { 1, "ifeq_ti" }, { 1, "ifge_ti" }, { 0, "negate" },
+    { 0, "increment" }, { 1, "inclocal" }, { 0, "decrement" }, { 1, "declocal" }, { 0, "typeof" }, { 0, "not" },
+    { 0, "bitnot" }, { 0, "increment_ti" }, { 0, "decrement_ti" }, { -1, "OP_0x9A" }, { -1, "add_d" }, { 1, "ifgt_ti" },
+    { 1, "ifle_ti" }, { 1, "iflt_ti" }, { 1, "ifne_ti" }, { 0, "add" }, { 0, "subtract" }, { 0, "multiply" },
+    { 0, "divide" }, { 0, "modulo" }, { 0, "lshift" }, { 0, "rshift" }, { 0, "urshift" }, { 0, "bitand" }, { 0, "bitor" },
+    { 0, "bitxor" }, { 0, "equals" }, { 0, "strictequals" }, { 0, "lessthan" }, { 0, "lessequals" }, { 0, "greaterthan" },
+    { 0, "greaterequals" }, { 0, "instanceof" }, { 1, "istype" }, { 0, "istypelate" }, { 0, "in" }, { 1, "getabsobject" },
+    { 1, "getabsslot" }, { 1, "setabsslot" }, { 1, "initabsslot" }, { 1, "callsupermethod" }, { 1, "callgetter" },
+    { 1, "callsupergetter" }, { 1, "ifgt_td" }, { 1, "ifle_td" }, { 1, "iflt_td" }, { 1, "ifne_td" }, { 0, "increment_i" },
+    { 0, "decrement_i" }, { 1, "inclocal_i" }, { 1, "declocal_i" }, { 0, "negate_i" }, { 0, "add_i" }, { 0, "subtract_i" },
+    { 0, "multiply_i" }, { 1, "ifnlt_td" }, { 1, "ifnle_td" }, { 1, "ifngt_td" }, { 1, "ifnge_td" }, { 1, "ifeq_td" },
+    { 1, "ifge_td" }, { 1, "callobject" }, { -1, "OP_0xCF" }, { 0, "getlocal_0" }, { 0, "getlocal_1" }, { 0, "getlocal_2" },
+    { 0, "getlocal_3" }, { 0, "setlocal_0" }, { 0, "setlocal_1" }, { 0, "setlocal_2" }, { 0, "setlocal_3" },
+    { -1, "OP_0xD8" }, { -1, "OP_0xD9" }, { -1, "OP_0xDA" }, { -1, "OP_0xDB" }, { -1, "OP_0xDC" }, { -1, "OP_0xDD" },
+    { -1, "OP_0xDE" }, { -1, "OP_0xDF" }, { -1, "OP_0xE0" }, { -1, "OP_0xE1" }, { -1, "OP_0xE2" }, { -1, "OP_0xE3" },
+    { -1, "OP_0xE4" }, { -1, "OP_0xE5" }, { -1, "OP_0xE6" }, { -1, "OP_0xE7" }, { -1, "OP_0xE8" }, { -1, "OP_0xE9" },
+    { -1, "OP_0xEA" }, { -1, "OP_0xEB" }, { -1, "OP_0xEC" }, { -1, "OP_0xED" }, { -1, "OP_0xEE" }, { 4, "debug" },
+    { 1, "debugline" }, { 1, "debugfile" }, { 1, "OP_0xF2" }, { -1, "OP_0xF3" }, { -1, "OP_0xF4" }, { -1, "OP_0xF5" },
+    { -1, "OP_0xF6" }, { -1, "OP_0xF7" }, { -1, "OP_0xF8" }, { -1, "OP_0xF9" }, { -1, "OP_0xFA" }, { -1, "OP_0xFB" },
+    { -1, "OP_0xFC" }, { -1, "OP_0xFD" }, { -1, "OP_0xFE" }, { -1, "OP_0xFF" }
+};
+
+static __forceinline void TrVerifyError(VM& vm, const char* text)
+{
+    vm.ThrowVerifyError(VM::Error(static_cast<VM::ErrorID>(0x3e9), vm, text));
+}
+
+static __forceinline void TrPush(State& st, const Value& value)
+{
+    st.GetOpStack().PushBack(value);
+}
+
+// A value of type tr on the operand stack.
+static __forceinline void TrPushType(State& st, InstanceTraits::Traits& tr, Value::TraceNullType nt)
+{
+    st.GetOpStack().PushBack(Value(tr, nt));
+}
+
+// dxns, dxnslate: only a method marked as setting the default XML namespace may do it.
+static __forceinline void TrCheckSetsDxns(State& st)
+{
+    const CallFrame& cf = st.GetTracer().GetCallFrame();
+    const Abc::File& file = cf.pFile->GetAbcFile();
+    if ((file.Methods.Info[file.MethodBodies.Info[cf.MBIIndex]->method_info_ind]->Flags & Abc::MethodInfo::fSET_DXNS) == 0)
+        TrVerifyError(cf.pFile->GetVM(), "does not have the SETS_DXNS flag set");
+}
+
+static __forceinline void TrDxns(State& st, UInt32 ind)
+{
+    VM& vm = st.GetTracer().GetVM();
+    if (!vm.GetXMLSupport().IsEnabled())
+    {
+        TrVerifyError(vm, "dxns");
+        return;
+    }
+    st.GetTracer().PushNewOpCodeArg(ind);
+    TrCheckSetsDxns(st);
+}
+
+static __forceinline void TrDxnsLate(State& st)
+{
+    VM& vm = st.GetTracer().GetVM();
+    if (!vm.GetXMLSupport().IsEnabled())
+    {
+        TrVerifyError(vm, "dxnslate");
+        return;
+    }
+    st.PopOp(1);
+    TrCheckSetsDxns(st);
+}
+
+static __forceinline void TrSetRegister(State& st, UInt32 ind, const Value& value)
+{
+    st.GetRegisters()[ind].Assign(value);
+    st.SetRegChanged(ind, true);
+}
+
+static __forceinline void TrKill(State& st, UInt32 ind)
+{
+    const UPInt reg = ind;
+    st.GetTracer().PushNewOpCodeArg(ind);
+    TrSetRegister(st, ind, Value::GetUndefined());
+    st.SetRegChanged(reg, false);
+}
+
+static __forceinline void TrJump(State& st, Abc::TCodeOffset& bcp)
+{
+    Tracer& tracer = st.GetTracer();
+    const int offset = Abc::ReadS24<UInt8>(tracer.GetCode(), bcp);
+    Sfr31TraceNoteJump(reinterpret_cast<UPInt>(&tracer), bcp, reinterpret_cast<UPInt>(&st), offset, -1);
+    FUN_1424e6aa0(&tracer, &st, bcp, 1, true);
+}
+
+static __forceinline void TrIfTrueFalse(State& st, Abc::TCodeOffset& bcp, int op)
+{
+    Tracer& tracer = st.GetTracer();
+    if (tracer.IsBooleanType(st.GetOpStack().Back()))
+        tracer.ReplaceOpCode(static_cast<Abc::Code::OpCode>((op == 0x11 ? 0 : 1) + 0x33));
+    const int offset = Abc::ReadS24<UInt8>(tracer.GetCode(), bcp);
+    st.PopOp(1);
+    Sfr31TraceNoteJump(reinterpret_cast<UPInt>(&tracer), bcp, reinterpret_cast<UPInt>(&st), offset, -1);
+}
+
+static __forceinline void TrLookupSwitch(State& st, Abc::TCodeOffset& bcp)
+{
+    Tracer& tracer = st.GetTracer();
+    st.PopOp(1);
+    const Abc::TCodeOffset base = tracer.GetCurrOffset();
+    const int first = Abc::ReadS24<UInt8>(tracer.GetCode(), bcp);
+    Sfr31TraceNoteJump(reinterpret_cast<UPInt>(&tracer), bcp, reinterpret_cast<UPInt>(&st), first - static_cast<int>(bcp - base), 1);
+    const int count = Abc::ReadU30<UInt8>(tracer.GetCode(), bcp);
+    tracer.PushNewOpCodeArg(count);
+    for (int i = 0; i <= count; ++i)
+    {
+        const int offset = Abc::ReadS24<UInt8>(tracer.GetCode(), bcp);
+        Sfr31TraceNoteJump(reinterpret_cast<UPInt>(&tracer), bcp, reinterpret_cast<UPInt>(&st), offset - static_cast<int>(bcp - base), i + 3);
+    }
+    FUN_1424e6aa0(&tracer, &st, bcp, 1, true);
+}
+
+// The scope stack without its last value.
+static __forceinline void TrPopScope(State& st)
+{
+    typedef ArrayDataDH<Value, AllocatorDH<Value, 2>, ArrayDefaultPolicy> ScopeData;
+    ScopeData& scopes = reinterpret_cast<ScopeData&>(st.GetScopeStack());
+    scopes.Resize(scopes.Size - 1);
+}
+
+// nextname: the type of the names of the object.
+static __forceinline void TrNextName(State& st)
+{
+    st.PopOp(1);
+    const Value value(st.PopOpValue());
+    Tracer& tracer = st.GetTracer();
+    const Traits* tr;
+    switch (value.GetKind())
+    {
+    case Value::kUndefined:
+        tr = &tracer.GetVoidType();
+        break;
+    case Value::kInstanceTraits:
+        tr = &value.GetInstanceTraits();
+        break;
+    case Value::kClassTraits:
+        tr = &value.GetClassTraits();
+        break;
+    default:
+        tr = &tracer.GetVM().GetValueTraits(value);
+        break;
+    }
+    if (tr != NULL && tr == &tracer.GetVM().GetClassTraitsClassClass())
+        tr = &tracer.GetVM().GetClassTraitsObject();
+    if (tr->GetTraitsType() == Traits_Dictionary && tr->IsInstanceTraits())
+    {
+        TrPushType(st, tracer.GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NullOrNot);
+        return;
+    }
+    if (tr->IsArrayLike())
+    {
+        TrPushType(st, tracer.GetUIntType(), Value::NotNull);
+        return;
+    }
+    TrPushType(st, tracer.GetStringType(), Value::NullOrNot);
+}
+
+static __forceinline void TrNewFunction(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    TrPushType(st, st.GetTracer().GetVM().GetClassTraitsFunction().GetInstanceTraits(), Value::NotNull);
+}
+
+static __forceinline void TrFindDefinition(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    TrPushType(st, st.GetTracer().GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NotNull);
+}
+
+// Whether the value on top of the stack needs no reference counting.
+static __forceinline bool TrTopNotCounted(State& st, Tracer& tracer)
+{
+    const Traits* tr = static_cast<const Traits*>(TR::Sfr33TRStateAccess19::ValueTraits(&st, &st.GetOpStack().Back()));
+    return tr == &tracer.GetBooleanType() || tr == &tracer.GetVoidType() || tr == &tracer.GetVM().GetITraitsNull() || tracer.IsNumericType(tr);
+}
+
+static __forceinline void TrPop(State& st)
+{
+    Tracer& tracer = st.GetTracer();
+    if (TrTopNotCounted(st, tracer))
+        tracer.ReplaceOpCode(static_cast<Abc::Code::OpCode>(0x6b));
+    st.PopOp(1);
+}
+
+static __forceinline void TrDup(State& st)
+{
+    Tracer& tracer = st.GetTracer();
+    if (TrTopNotCounted(st, tracer))
+        tracer.ReplaceOpCode(static_cast<Abc::Code::OpCode>(0x69));
+    ArrayDH<Value>& ops = st.GetOpStack();
+    ops.PushBack(Value::GetUndefined());
+    ValueAssignCopies::AssignUnsafeCopy(ops.Back(), ops[ops.GetSize() - 2]);
+}
+
+// The arguments of a call and the object below them.
+static __forceinline void TrCallProperty(State& st, UInt32 ind, UInt32 argc)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    st.GetTracer().PushNewOpCodeArg(argc);
+    TrReadArgsObject args(st.GetTracer().GetVM(), st, argc);
+    TrPushType(st, st.GetTracer().GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NullOrNot);
+}
+
+static __forceinline void TrConstruct(State& st, UInt32 argc)
+{
+    st.GetTracer().PushNewOpCodeArg(argc);
+    TrReadArgsObject args(st.GetTracer().GetVM(), st, argc);
+    const Value& value = args.ArgObject;
+    switch (value.GetKind())
+    {
+    case Value::kInstanceTraits:
+        TrPushType(st, value.GetInstanceTraits(), Value::NotNull);
+        return;
+    case Value::kClassTraits:
+        TrPushType(st, value.GetClassTraits().GetInstanceTraits(), Value::NotNull);
+        return;
+    case Value::kClass:
+        TrPushType(st, value.AsClass().GetClassTraits().GetInstanceTraits(), Value::NotNull);
+        return;
+    default:
+        st.GetOpStack().PushBack(value);
+        return;
+    }
+}
+
+static __forceinline void TrConstructSuper(State& st, UInt32 argc)
+{
+    st.GetTracer().PushNewOpCodeArg(argc);
+    TrReadArgsObject args(st.GetTracer().GetVM(), st, argc);
+}
+
+static __forceinline void TrNewObject(State& st, UInt32 argc)
+{
+    st.GetTracer().PushNewOpCodeArg(argc);
+    TR::ReadArgs args(st.GetTracer().GetVM(), st, argc * 2);
+    TrPushType(st, st.GetTracer().GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NotNull);
+}
+
+static __forceinline void TrNewArray(State& st, UInt32 argc)
+{
+    st.GetTracer().PushNewOpCodeArg(argc);
+    TR::ReadArgs args(st.GetTracer().GetVM(), st, argc);
+    TrPushType(st, st.GetTracer().GetVM().GetClassTraitsArray().GetInstanceTraits(), Value::NotNull);
+}
+
+static __forceinline InstanceTraits::Traits& TrActivationType(State& st)
+{
+    ASString name(st.GetTracer().GetCallFrame().Name.GetPtr());
+    const CallFrame& cf = st.GetTracer().GetCallFrame();
+    return *Sfr33GetActivationInstanceTraits(*cf.pFile, cf.pFile->GetAbcFile().MethodBodies.Info[cf.MBIIndex], &name);
+}
+
+static __forceinline void TrSetLocal(State& st, UInt32 ind)
+{
+    st.SetRegister(AbsoluteIndex(ind), st.GetOpStack().Back());
+    st.PopOp(1);
+}
+
+static __forceinline void TrGetScopeObject(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    st.GetOpStack().PushBack(st.GetScopeStack()[ind]);
+    st.GetOpStack().Back().SetWith(false);
+}
+
+static __forceinline void TrInitProperty(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    Sfr31ReadValueMnObject args(&st, reinterpret_cast<UPInt>(&st.GetTracer().GetFile()), ind);
+}
+
+static __forceinline void TrDeleteProperty(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    Sfr31ReadMnObject args(&st, reinterpret_cast<UPInt>(&st.GetTracer().GetFile()), ind);
+    TrPushType(st, st.GetTracer().GetBooleanType(), Value::NotNull);
+}
+
+static __forceinline void TrRefine1(State& st, InstanceTraits::Traits& tr, int op)
+{
+    TR::Sfr33TRStateAccess19::Stack1(reinterpret_cast<UPInt>(&st), reinterpret_cast<UPInt>(&tr), op);
+}
+
+static __forceinline void TrRefine2(State& st, InstanceTraits::Traits& tr, int op)
+{
+    TR::Sfr33TRStateAccess19::Stack2(reinterpret_cast<UPInt>(&st), reinterpret_cast<UPInt>(&tr), op);
+}
+
+static __forceinline void TrRefineReg(State& st, InstanceTraits::Traits& tr, int op, int ind)
+{
+    TR::Sfr33TRStateAccess19::Reg1(reinterpret_cast<UPInt>(&st), reinterpret_cast<UPInt>(&tr), op, ind);
+}
+
+static __forceinline void TrPushByte(State& st, SInt8 value)
+{
+    st.GetTracer().PushNewOpCodeArg(static_cast<UInt8>(value));
+    st.GetOpStack().PushBack(Value(static_cast<SInt32>(value)));
+}
+
+// Whether a traced value is a constant or a string (its conversion can be done here).
+static __forceinline bool TrIsConstant(const Value& value)
+{
+    return value.GetKind() < Value::kThunk || value.GetKind() == Value::kString;
+}
+
+static __forceinline void TrConvertInt(State& st)
+{
+    Value& top = st.GetOpStack().Back();
+    if (TrIsConstant(top))
+        top.ToInt32Value();
+    else
+        st.ConvertOpTo(st.GetTracer().GetSIntType(), Value::NotNull);
+}
+
+static __forceinline void TrConvertUInt(State& st)
+{
+    Value& top = st.GetOpStack().Back();
+    if (TrIsConstant(top))
+        top.ToUInt32Value();
+    else
+        st.ConvertOpTo(st.GetTracer().GetUIntType(), Value::NotNull);
+}
+
+static __forceinline void TrConvertNumber(State& st)
+{
+    Value& top = st.GetOpStack().Back();
+    if (TrIsConstant(top))
+        top.ToNumberValueInline();
+    else
+        st.ConvertOpTo(st.GetTracer().GetNumberType(), Value::NotNull);
+}
+
+static __forceinline void TrConvertBoolean(State& st)
+{
+    Value& top = st.GetOpStack().Back();
+    if (TrIsConstant(top))
+        Sfr31ValueToBool(&top);
+    else
+        st.ConvertOpTo(st.GetTracer().GetBooleanType(), Value::NotNull);
+}
+
+static __forceinline void TrAsType(State& st, UInt32 ind)
+{
+    st.GetTracer().PushNewOpCodeArg(ind);
+    Sfr27ReadMnCtValue args(&st, reinterpret_cast<UPInt>(&st.GetTracer()), ind);
+}
+
+static __forceinline void TrAsTypeLate(State& st)
+{
+    const Value type(st.PopOpValue());
+    const InstanceTraits::Traits* tr = NULL;
+    switch (type.GetKind())
+    {
+    case Value::kInstanceTraits:
+        tr = &type.GetInstanceTraits();
+        break;
+    case Value::kClassTraits:
+        tr = &type.GetClassTraits().GetInstanceTraits();
+        break;
+    case Value::kClass:
+        tr = &type.AsClass().GetClassTraits().GetInstanceTraits();
+        break;
+    default:
+        break;
+    }
+    if (tr != NULL)
+    {
+        Tracer& tracer = st.GetTracer();
+        if (tracer.IsPrimitiveType(tr))
+            tr = &tracer.GetVM().GetClassTraitsObject().GetInstanceTraits();
+        st.ConvertOpTo(const_cast<InstanceTraits::Traits&>(*tr), Value::NullOrNot);
+    }
+}
+
+// TR::State::TraceOp: the op codes of the tracer that are not common to every state: what each one takes from the stacks and
+// the registers and leaves there. An op code that cannot be traced raises a verify error naming it.
+// @0x14253d520
+void Sfr31StateTraceOp(UPInt state, Abc::Code::OpCode op, UPInt* pos)
+{
+    State& st = *reinterpret_cast<State*>(state);
+    Abc::TCodeOffset& bcp = *pos;
+    Tracer& tracer = st.GetTracer();
+    const UInt8* const code = tracer.GetCode();
+    st.SetOpcodeCP(bcp - 1);
+    tracer.PushNewOpCode(op);
+    switch (op)
+    {
+    case 0x03:
+        st.PopOp(1);
+        break;
+    case 0x04: case 0x05: case 0x45: case 0x46: case 0x4a: case 0x4c: case 0x4e: case 0x4f: case 0x61: case 0x66:
+    case 0x77: case 0x78: case 0x80: case 0x82: case 0xa0:
+        break;
+    case 0x06:
+        TrDxns(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x07:
+        TrDxnsLate(st);
+        break;
+    case 0x08:
+        TrKill(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x09:
+        FUN_1424e6aa0(&tracer, &st, bcp - 1, 0, true);
+        tracer.PopNewOpCode();
+        break;
+    case 0x0c: case 0x0d: case 0x0e: case 0x0f: case 0x13: case 0x14: case 0x15: case 0x16: case 0x17: case 0x18: case 0x19: case 0x1a:
+        Sfr27TraceIfCompare(&st, reinterpret_cast<UInt64*>(pos), op);
+        break;
+    case 0x11: case 0x12:
+        TrIfTrueFalse(st, bcp, op);
+        break;
+    case 0x10:
+        TrJump(st, bcp);
+        break;
+    case 0x1b:
+        TrLookupSwitch(st, bcp);
+        break;
+    case 0x1c:
+        st.GetScopeStack().PushBack(st.PopOpValue());
+        st.GetScopeStack().Back().SetWith();
+        break;
+    case 0x1d:
+        TrPopScope(st);
+        break;
+    case 0x1e:
+        TrNextName(st);
+        break;
+    case 0x1f:
+        st.PopOp(1);
+        st.PopOp(1);
+        TrPushType(st, st.GetTracer().GetSIntType(), Value::NotNull);
+        break;
+    case 0x20:
+        TrPush(st, Value::GetNull());
+        break;
+    case 0x21:
+        TrPush(st, Value::GetUndefined());
+        break;
+    case 0x23:
+        st.PopOp(1);
+        st.PopOp(1);
+        TrPushType(st, st.GetTracer().GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NotNull);
+        break;
+    case 0x24:
+        TrPushByte(st, code[bcp++]);
+        break;
+    case 0x25:
+        st.PushShort(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0x26:
+        st.GetOpStack().PushBack(Value(true));
+        break;
+    case 0x27:
+        st.GetOpStack().PushBack(Value(false));
+        break;
+    case 0x28:
+        st.GetOpStack().PushBack(Value(NumberUtil::NaN()));
+        break;
+    case 0x29:
+        TrPop(st);
+        break;
+    case 0x2a:
+        TrDup(st);
+        break;
+    case 0x2b:
+        Sfr31StateSwapOp(state);
+        break;
+    case 0x2c:
+        Sfr31TracePushString(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x2d:
+        st.PushInt(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0x2e:
+        st.PushUInt(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0x2f:
+        st.PushDouble(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0x30:
+        st.PushScope();
+        break;
+    case 0x31:
+        Sfr31StatePushPool(state, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x32:
+        {
+            const UInt32 object = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            const UInt32 index = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.PushBoolean2(object, index);
+        }
+        break;
+    case 0x35:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_li8");
+        break;
+    case 0x36:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_li16");
+        break;
+    case 0x37:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_li32");
+        break;
+    case 0x38:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_lf32");
+        break;
+    case 0x39:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_lf64");
+        break;
+    case 0x3a:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_si8");
+        break;
+    case 0x3b:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_si16");
+        break;
+    case 0x3c:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_si32");
+        break;
+    case 0x3d:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_sf32");
+        break;
+    case 0x3e:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_sf64");
+        break;
+    case 0x40:
+        TrNewFunction(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x41:
+        Sfr31TraceTraitsOfSecond(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x42:
+        TrConstruct(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x43: case 0x44:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            TrCallProperty(st, ind, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        }
+        break;
+    case 0x47:
+        FUN_1424e6aa0(&tracer, &st, bcp, 1, true);
+        break;
+    case 0x48:
+        st.PopOp(1);
+        FUN_1424e6aa0(&tracer, &st, bcp, 1, true);
+        break;
+    case 0x49:
+        TrConstructSuper(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x50:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_sxi1");
+        break;
+    case 0x51:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_sxi8");
+        break;
+    case 0x52:
+        TrVerifyError(st.GetTracer().GetVM(), "exec_sxi16");
+        break;
+    case 0x53:
+        Sfr31TraceArgClassTraits(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x55:
+        TrNewObject(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x56:
+        TrNewArray(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x57:
+        TrPushType(st, TrActivationType(st), Value::NotNull);
+        break;
+    case 0x58:
+        Sfr31TraceClassTraitsFromIndex(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x59:
+        Sfr31TraceGetDescendants(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x5a: case 0x60:
+        TrFindDefinition(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x5d:
+        Sfr31TraceFindPropB(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x5e:
+        Sfr31TraceFindPropA(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x63:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.GetTracer().PushNewOpCodeArg(ind);
+            TrSetLocal(st, ind);
+        }
+        break;
+    case 0x64:
+        Sfr31StatePushTyped(state);
+        break;
+    case 0x65:
+        TrGetScopeObject(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x68:
+        TrInitProperty(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x6a:
+        TrDeleteProperty(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x6c:
+        Sfr31TraceGetSlot(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x6d:
+        Sfr31TracePop2Note(&st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x6e:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.GetTracer().PushNewOpCodeArg(ind);
+        }
+        st.GetOpStack().PushBack(Value());
+        break;
+    case 0x6f:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.GetTracer().PushNewOpCodeArg(ind);
+        }
+        st.PopOp(1);
+        break;
+    case 0x71: case 0x72:
+        st.ConvertOpTo(st.GetTracer().GetStringType(), Value::NotNull);
+        break;
+    case 0x73:
+        TrConvertInt(st);
+        break;
+    case 0x97:
+        st.ConvertOpTo(st.GetTracer().GetSIntType(), Value::NotNull);
+        break;
+    case 0x74:
+        TrConvertUInt(st);
+        break;
+    case 0x75:
+        TrConvertNumber(st);
+        break;
+    case 0x76:
+        TrConvertBoolean(st);
+        break;
+    case 0x85:
+        if (st.GetOpStack().Back().GetKind() != Value::kString)
+            st.TopString();
+        break;
+    case 0x70: case 0x95:
+        st.TopString();
+        break;
+    case 0x86:
+        TrAsType(st, static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+        break;
+    case 0x87:
+        TrAsTypeLate(st);
+        break;
+    case 0x90:
+        TrRefine1(st, st.GetTracer().GetNumberType(), 0x54);
+        break;
+    case 0x92: case 0x94:
+        {
+            const AbsoluteIndex ind(static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp)));
+            st.ConvertRegisterTo(ind.Get(), st.GetTracer().GetNumberType(), Value::NotNull);
+        }
+        break;
+    case 0x91: case 0x93:
+        st.TopNumber();
+        break;
+    case 0x96:
+        TrRefine1(st, st.GetTracer().GetBooleanType(), 0x22);
+        break;
+    case 0x9b:
+        TrRefine2(st, st.GetTracer().GetNumberType(), 0x7c);
+        break;
+    case 0xa1:
+        TrRefine2(st, st.GetTracer().GetNumberType(), 0x7d);
+        break;
+    case 0xa2:
+        TrRefine2(st, st.GetTracer().GetNumberType(), 0x7e);
+        break;
+    case 0xa3:
+        TrRefine2(st, st.GetTracer().GetNumberType(), 0x7f);
+        break;
+    case 0xa4:
+        {
+            const Value right(st.PopOpValue());
+            st.ConvertOpTo(st.GetTracer().GetNumberType(), Value::NotNull);
+        }
+        break;
+    case 0xa7:
+        {
+            const Value right(st.PopOpValue());
+            st.ConvertOpTo(st.GetTracer().GetUIntType(), Value::NotNull);
+        }
+        break;
+    case 0xa5: case 0xa6: case 0xa8: case 0xa9: case 0xaa:
+        st.Pop2Int();
+        break;
+    case 0xb2:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.GetTracer().PushNewOpCodeArg(ind);
+        }
+        st.ConvertOpTo(st.GetTracer().GetBooleanType(), Value::NotNull);
+        break;
+    case 0xab: case 0xac: case 0xad: case 0xae: case 0xaf: case 0xb0: case 0xb1: case 0xb3: case 0xb4:
+        st.Pop2Boolean();
+        break;
+    case 0xc0:
+        TrRefine1(st, st.GetTracer().GetSIntType(), 0x98);
+        break;
+    case 0xc1:
+        TrRefine1(st, st.GetTracer().GetSIntType(), 0x99);
+        break;
+    case 0xc4:
+        TrRefine1(st, st.GetTracer().GetSIntType(), 0x3f);
+        break;
+    case 0xc5:
+        TrRefine2(st, st.GetTracer().GetSIntType(), 0x79);
+        break;
+    case 0xc6:
+        TrRefine2(st, st.GetTracer().GetSIntType(), 0x7a);
+        break;
+    case 0xc7:
+        TrRefine2(st, st.GetTracer().GetSIntType(), 0x7b);
+        break;
+    case 0xc2:
+        {
+            const int ind = Abc::ReadU30<UInt8>(code, bcp);
+            TrRefineReg(st, st.GetTracer().GetSIntType(), 0x0a, ind);
+        }
+        break;
+    case 0xc3:
+        {
+            const int ind = Abc::ReadU30<UInt8>(code, bcp);
+            TrRefineReg(st, st.GetTracer().GetSIntType(), 0x0b, ind);
+        }
+        break;
+    case 0x62:
+        {
+            const UInt32 ind = static_cast<UInt32>(Abc::ReadU30<UInt8>(code, bcp));
+            st.GetTracer().PushNewOpCodeArg(ind);
+            st.GetOpStack().PushBack(st.GetRegisters()[ind]);
+        }
+        break;
+    case 0xd0:
+        st.GetOpStack().PushBack(st.GetRegisters()[0]);
+        break;
+    case 0xd1:
+        st.GetOpStack().PushBack(st.GetRegisters()[1]);
+        break;
+    case 0xd2:
+        st.GetOpStack().PushBack(st.GetRegisters()[2]);
+        break;
+    case 0xd3:
+        st.GetOpStack().PushBack(st.GetRegisters()[3]);
+        break;
+    case 0xd4:
+        TrSetLocal(st, 0);
+        break;
+    case 0xd5:
+        TrSetLocal(st, 1);
+        break;
+    case 0xd6:
+        TrSetLocal(st, 2);
+        break;
+    case 0xd7:
+        TrSetLocal(st, 3);
+        break;
+    case 0xef:
+        tracer.PushNewOpCodeArg(code[bcp++]);
+        tracer.PushNewOpCodeArg(Abc::ReadU30<UInt8>(code, bcp));
+        tracer.PushNewOpCodeArg(code[bcp++]);
+        tracer.PushNewOpCodeArg(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0xf0: case 0xf1:
+        tracer.PushNewOpCodeArg(Abc::ReadU30<UInt8>(code, bcp));
+        break;
+    case 0xf2:
+        Abc::ReadU30<UInt8>(code, bcp);
+        break;
+    default:
+        switch (TrOpCodes[op].ArgNum)
+        {
+        case 0:
+            break;
+        case 2:
+            tracer.PushNewOpCodeArg(Abc::ReadU30<UInt8>(code, bcp));
+            // fall through
+        case 1:
+            tracer.PushNewOpCodeArg(Abc::ReadU30<UInt8>(code, bcp));
+            break;
+        default:
+            TrVerifyError(st.GetTracer().GetVM(), TrOpCodes[op].Name);
+            break;
+        }
+        break;
+    }
+}
+#endif  // !MS2_GMS2
 // ---- batch 80
 // Pushes a new Instance of the traits found through the owner's name onto the VM's value stack (vm + 0x50 points at the top).
 // Object(Traits&) / Instance(Traits&): the exe inlines both here (out of line in sfr_as3_15). The Instance copy
@@ -9860,11 +11647,23 @@ struct Sfr31SetPropHolder { virtual void S0()=0; virtual void S1()=0; virtual vo
 // @0x14252a700
 char Sfr31MovieRootSetVariable(UPInt root, const char* path, const void* gfxValue, int setType)
 {
+
+#ifdef MS2_GMS2
+    const char* const ppath = path;
+#endif  // MS2_GMS2
     ASString target(reinterpret_cast<ASStringNode*>(Sfr31Rd(root, 0x160)));   // builtin empty string
     ASString member(reinterpret_cast<ASStringNode*>(Sfr31Rd(root, 0x160)));
+#ifndef MS2_GMS2
     if (!Sfr31ExtractPathAndName(root, path, &target, &member))
+#else   // MS2_GMS2
+    if (!Sfr31ExtractPathAndName(root, ppath, &target, &member))
+#endif  // !MS2_GMS2
     {
+#ifndef MS2_GMS2
         member = reinterpret_cast<ASStringManager*>(Sfr31Rd(root, 0x348))->CreateString(path);
+#else   // MS2_GMS2
+        member = reinterpret_cast<ASStringManager*>(Sfr31Rd(root, 0x348))->CreateString(ppath);
+#endif  // !MS2_GMS2
         target = reinterpret_cast<ASStringManager*>(Sfr31Rd(root, 0x348))->CreateString("root");
     }
     Value targetVal;
@@ -10018,18 +11817,23 @@ void Scaleform::GFx::AS3::Class::lengthGet(Scaleform::SInt32& result)
 namespace Scaleform {
 // The exe calls the Value range destructor out of line from the ResizeNoConstruct bodies (0x1424f6d50, sfr_as3_17).
 extern template void ConstructorMov<GFx::AS3::Value>::DestructArray(GFx::AS3::Value*, UPInt);
+
+#ifdef MS2_GMS2
+// The loaded classes of a file: called as well.
+extern template void ConstructorMov<GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits> >::DestructArray(GFx::AS3::SPtr<GFx::AS3::ClassTraits::Traits>*, UPInt);
+#endif  // MS2_GMS2
 template void ArrayDataBase<GFx::AS3::Value, AllocatorGH<GFx::AS3::Value, Stat_Default_Mem>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524e20
 template void ArrayDataBase<GFx::AS3::Value, AllocatorLH<GFx::AS3::Value, GFx::AS3::StatMV_VM_VTable_Mem>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524ec0
 template void ArrayDataBase<WeakPtr<GFx::DisplayObject>, AllocatorLH<WeakPtr<GFx::DisplayObject>, Stat_Default_Mem>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524cd0
 template void ArrayDataBase<WeakPtr<GFx::DisplayObject>, AllocatorLH<WeakPtr<GFx::DisplayObject>, Stat_Default_Mem>, ArrayDefaultPolicy>::Reserve(const void* pheapAddr, UPInt newCapacity);   // 0x142523990
 template void ArrayDataBase<Ptr<GFx::InteractiveObject>, AllocatorDH<Ptr<GFx::InteractiveObject>, GFx::StatMV_Other_Mem>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524990
-template void ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, Stat_Default_Mem>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524a30
+template void ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, Stat_Default_Mem /*GMS2 GFx::AS3::StatMV_VM_VMAbcFile_Mem*/>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize);   // 0x142524a30
 template void ArrayData<ArrayLH_POD<UPInt, GFx::AS3::StatMV_VM_AbcFile_Mem>, AllocatorLH<ArrayLH_POD<UPInt, GFx::AS3::StatMV_VM_AbcFile_Mem>, GFx::AS3::StatMV_VM_VMAbcFile_Mem>, ArrayDefaultPolicy>::Resize(UPInt newSize);   // 0x1425244e0
 template void ArrayData<GFx::AS3::Abc::MethodBodyInfo::Exception, AllocatorLH<GFx::AS3::Abc::MethodBodyInfo::Exception, GFx::AS3::StatMV_VM_VMAbcFile_Mem>, ArrayDefaultPolicy>::Resize(UPInt newSize);   // 0x142524710
 template void ArrayDataBase<GFx::AS3::Abc::MethodBodyInfo::Exception, AllocatorLH<GFx::AS3::Abc::MethodBodyInfo::Exception, GFx::AS3::StatMV_VM_VMAbcFile_Mem>, ArrayDefaultPolicy>::Reserve(const void* pheapAddr, UPInt newCapacity);   // 0x142523b70
 // Out of line in the exe (ICF-folded with the SPtr<const Namespace> instance at 0x1424f6c90, sfr_as3_17).
 template <> void ConstructorMov<GFx::AS3::SPtr<GFx::AS3::NamespaceSet> >::DestructArray(GFx::AS3::SPtr<GFx::AS3::NamespaceSet>* p, UPInt count);
-template void ArrayData<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, Stat_Default_Mem>, ArrayDefaultPolicy>::Resize(UPInt newSize);   // 0x142524680
+template void ArrayData<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::NamespaceSet>, Stat_Default_Mem /*GMS2 GFx::AS3::StatMV_VM_VMAbcFile_Mem*/>, ArrayDefaultPolicy>::Resize(UPInt newSize);   // 0x142524680
 }
 // MS2-PIN: ?ResizeNoConstruct@?$ArrayDataBase@VValue@AS3@GFx@Scaleform@@U?$AllocatorGH@VValue@AS3@GFx@Scaleform@@$01@4@UArrayDefaultPolicy@4@@Scaleform@@QEAAXPEBX_K@Z 0x142524e20
 // MS2-PIN: ?ResizeNoConstruct@?$ArrayDataBase@VValue@AS3@GFx@Scaleform@@U?$AllocatorLH@VValue@AS3@GFx@Scaleform@@$0BEL@@4@UArrayDefaultPolicy@4@@Scaleform@@QEAAXPEBX_K@Z 0x142524ec0

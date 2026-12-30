@@ -237,7 +237,11 @@ U* FUN_142743900(U* self, const U* source)
         if (n < (self[2] >> 1))
             ReserveVideoPlayerArray(reinterpret_cast<void**>(self), self, n);
     }
+#ifndef MS2_GMS2
     else if (n > self[2])
+#else   // MS2_GMS2
+    else if (n >= self[2])
+#endif  // !MS2_GMS2
         ReserveVideoPlayerArray(reinterpret_cast<void**>(self), self, n + (n >> 2));
     self[1] = n;
     for (U i = 0; i < self[1]; i++)

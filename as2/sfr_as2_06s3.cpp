@@ -16,6 +16,14 @@
 
 namespace Scaleform { namespace GFx { namespace AS2 {
 
+
+#ifdef MS2_GMS2
+// ObjectInterface::SetConstMemberRaw, which the image expands here.
+static SF_INLINE bool SetConstMember(ObjectInterface& obj, ASStringContext* psc, const char* name, const Value& val)
+{
+    return obj.SetMemberRaw(psc, psc->CreateConstString(name), val, PropFlags());
+}
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: register allocation differs.
 // @0x142968610
 void TextFieldProto::MakeStyle(const FnCall& fn, const Render::Text::HighlightInfo& info)
@@ -36,19 +44,38 @@ void TextFieldProto::MakeStyle(const FnCall& fn, const Render::Text::HighlightIn
         }
         if (pstyle)
         {
+#ifndef MS2_GMS2
             ASString style = fn.Env->CreateConstString(pstyle);
             pobj->SetMemberRaw(fn.Env->GetSC(), fn.Env->CreateConstString("underlineStyle"), Value(style));
+#else   // MS2_GMS2
+            SetConstMember(*pobj, fn.Env->GetSC(), "underlineStyle", Value(fn.Env->CreateConstString(pstyle)));
+#endif  // !MS2_GMS2
         }
     }
     if (info.HasUnderlineColor())
+#ifndef MS2_GMS2
         pobj->SetMemberRaw(fn.Env->GetSC(), fn.Env->CreateConstString("underlineColor"),
                            Value(Number(info.UnderlineColor.ToColor32() & 0xFFFFFF)));
+#else   // MS2_GMS2
+        SetConstMember(*pobj, fn.Env->GetSC(), "underlineColor",
+                           Value(Number(info.GetUnderlineColor().ToColor32() & 0xFFFFFF)));
+#endif  // !MS2_GMS2
     if (info.HasBackgroundColor())
+#ifndef MS2_GMS2
         pobj->SetMemberRaw(fn.Env->GetSC(), fn.Env->CreateConstString("backgroundColor"),
                            Value(Number(info.BackgroundColor.ToColor32() & 0xFFFFFF)));
+#else   // MS2_GMS2
+        SetConstMember(*pobj, fn.Env->GetSC(), "backgroundColor",
+                           Value(Number(info.GetBackgroundColor().ToColor32() & 0xFFFFFF)));
+#endif  // !MS2_GMS2
     if (info.HasTextColor())
+#ifndef MS2_GMS2
         pobj->SetMemberRaw(fn.Env->GetSC(), fn.Env->CreateConstString("textColor"),
                            Value(Number(info.TextColor.ToColor32() & 0xFFFFFF)));
+#else   // MS2_GMS2
+        SetConstMember(*pobj, fn.Env->GetSC(), "textColor",
+                           Value(Number(info.GetTextColor().ToColor32() & 0xFFFFFF)));
+#endif  // !MS2_GMS2
 
     fn.Result->SetAsObject(pobj);
 }

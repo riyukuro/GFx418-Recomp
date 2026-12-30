@@ -634,7 +634,11 @@ void SF_STDCALL ImageBase::CopyScanlineDefault(UByte* dst, const UByte* src, UPI
 }
 
 // @0x14257b4f0
+#ifndef MS2_GMS2
 UPInt ImageBase::GetBytes(int* memRegion) const
+#else   // MS2_GMS2
+SF_NOINLINE UPInt ImageBase::GetBytes(int* memRegion) const
+#endif  // !MS2_GMS2
 {
     if (memRegion)
         *memRegion = 0;
@@ -803,7 +807,9 @@ void Image::GetUVGenMatrix(Matrix2F* mat, TextureManager* manager)
     }
 }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // @0x14257c310
 void Image::GetUVNormMatrix(Matrix2F* mat, TextureManager* manager)
 {
@@ -822,7 +828,9 @@ void Image::GetUVNormMatrix(Matrix2F* mat, TextureManager* manager)
     ImageSize s = GetRect().GetSize();
     mat->PrependScaling((float)s.Width, (float)s.Height);
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // ---------------------------------------------------------------- ImageSource
 

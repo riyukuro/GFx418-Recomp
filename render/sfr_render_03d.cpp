@@ -250,8 +250,12 @@ void ShapeMeshProvider::createMorphData()
     ShapeDataInterface* from = pShapeData;
     ShapeDataInterface* to   = pMorphData->pMorphTo;
 
+#ifndef MS2_GMS2
     unsigned i;
     for (i = 0; i < from->GetFillStyleCount(); ++i)
+#else   // MS2_GMS2
+    for (unsigned i = 0; i < from->GetFillStyleCount(); ++i)
+#endif  // !MS2_GMS2
     {
         FillStyleType fill1;
         from->GetFillStyle(i + 1, &fill1);
@@ -266,7 +270,11 @@ void ShapeMeshProvider::createMorphData()
             }
         }
     }
+#ifndef MS2_GMS2
     for (i = 0; i < from->GetStrokeStyleCount(); ++i)
+#else   // MS2_GMS2
+    for (unsigned i = 0; i < from->GetStrokeStyleCount(); ++i)
+#endif  // !MS2_GMS2
     {
         StrokeStyleType stroke1;
         from->GetStrokeStyle(i + 1, &stroke1);
@@ -371,7 +379,12 @@ void ShapeMeshProvider::createMorphData()
                 {
                     pMorphData->ShapeData1.EndShape();
                     pMorphData->ShapeData2.EndShape();
+#ifndef MS2_GMS2
                     return;
+#else   // MS2_GMS2
+                    finished = true;
+                    break;
+#endif  // !MS2_GMS2
                 }
                 pMorphData->ShapeData1.StartPath(styles1[0], styles1[1], styles1[2]);
                 pMorphData->ShapeData2.StartPath(styles1[0], styles1[1], styles1[2]);
@@ -401,7 +414,12 @@ void ShapeMeshProvider::createMorphData()
                         edge2     = Edge_QuadTo;
                     }
                 }
+#ifndef MS2_GMS2
                 if (edge1 == Edge_LineTo)
+#else   // MS2_GMS2
+                const bool isLine = edge1 == Edge_LineTo;
+                if (isLine)
+#endif  // !MS2_GMS2
                 {
                     pMorphData->ShapeData1.LineTo(coord1[0], coord1[1]);
                     pMorphData->ShapeData2.LineTo(coord2[0], coord2[1]);
@@ -1193,8 +1211,14 @@ void ShapeMeshProvider::GetFillStyle(unsigned idx, FillStyleType* style, float m
 
     FillStyleType target;
     pMorphData->pMorphTo->GetFillStyle(idx, &target);
+#ifndef MS2_GMS2
     if (!style->pFill)
         style->Color = Color::Blend(Color(style->Color), Color(target.Color), morphRatio).Raw;
+#else   // MS2_GMS2
+    if (style->pFill)
+        return;
+    style->Color = Color::Blend(Color(style->Color), Color(target.Color), morphRatio).Raw;
+#endif  // !MS2_GMS2
 }
 
 // @0x14262bf30
@@ -1877,6 +1901,15 @@ bool ShapeMeshProvider::acquireTessMeshes(TessBase* tess, const Matrix2F& mtx, V
 // One stroke style of the layer. Thin strokes without AA edges become hairlines, solid opaque strokes go through the
 // AA stroker, everything else through the stroker into the tessellator; hinted strokes snap to the pixel grid.
 // MS2-FUNCTIONAL: the view matrix scalars take other xmm registers and the frame keeps 0x10 more (rbx pushed)
+
+#ifdef MS2_GMS2
+// The nearest whole pixel.
+static inline float SnapToPixel(float v)
+{
+    return floorf(v + ((v < 0) ? -0.5f : 0.5f));
+}
+
+#endif  // MS2_GMS2
 // @0x142632ba0
 bool ShapeMeshProvider::tessellateStroke(Scale9GridInfo* s9g, unsigned strokeStyle, unsigned layer, MeshBase* mesh,
                                          VertexOutput* pout, unsigned meshGenFlags)
@@ -1895,8 +1928,13 @@ bool ShapeMeshProvider::tessellateStroke(Scale9GridInfo* s9g, unsigned strokeSty
     bool hinted = (ss.Flags & StrokeFlag_StrokeHinting) != 0;
     if (hinted)
     {
+#ifndef MS2_GMS2
         viewMtx.Tx() = floorf(((viewMtx.Tx() < 0) ? -0.5f : 0.5f) + viewMtx.Tx());
         viewMtx.Ty() = floorf(viewMtx.Ty() + ((viewMtx.Ty() < 0) ? -0.5f : 0.5f));
+#else   // MS2_GMS2
+        viewMtx.Tx() = SnapToPixel(viewMtx.Tx());
+        viewMtx.Ty() = SnapToPixel(viewMtx.Ty());
+#endif  // !MS2_GMS2
     }
 
     TransformerWrapper<Matrix2F>       mtxTr;

@@ -411,6 +411,59 @@ __forceinline SInt32& Sfr33ToTypeSInt32(Value& v, bool& success)
     return success ? *reinterpret_cast<SInt32*>(reinterpret_cast<UPInt>(&v) + 0x10) : tmp;
 }
 
+
+#ifdef MS2_GMS2
+// ifnlt / ifnle / ifngt / ifnge: compares the two values on top and pops them; the jump, or 0 (none when the comparison threw).
+__forceinline SInt32 Sfr33IfNotLess(Value*& sp, SInt32 jump)
+{
+    const Value& r = sp[0];
+    const Value& l = sp[-1];
+    SInt32 offset = 0;
+    Boolean3 res;
+    if (AbstractLessThan(res, l, r))
+        if (res != true3)
+            offset = jump;
+    Sfr33PopBack2(sp);
+    return offset;
+}
+__forceinline SInt32 Sfr33IfNotLessEqual(Value*& sp, SInt32 jump)
+{
+    const Value& r = sp[0];
+    const Value& l = sp[-1];
+    SInt32 offset = 0;
+    Boolean3 res;
+    if (AbstractLessThan(res, r, l))
+        if (res != false3)
+            offset = jump;
+    Sfr33PopBack2(sp);
+    return offset;
+}
+__forceinline SInt32 Sfr33IfNotGreater(Value*& sp, SInt32 jump)
+{
+    const Value& r = sp[0];
+    const Value& l = sp[-1];
+    SInt32 offset = 0;
+    Boolean3 res;
+    if (AbstractLessThan(res, r, l))
+        if (res != true3)
+            offset = jump;
+    Sfr33PopBack2(sp);
+    return offset;
+}
+__forceinline SInt32 Sfr33IfNotGreaterEqual(Value*& sp, SInt32 jump)
+{
+    const Value& r = sp[0];
+    const Value& l = sp[-1];
+    SInt32 offset = 0;
+    Boolean3 res;
+    if (AbstractLessThan(res, l, r))
+        if (res != false3)
+            offset = jump;
+    Sfr33PopBack2(sp);
+    return offset;
+}
+
+#endif  // MS2_GMS2
 struct Sfr33SH2ValueSInt32
 {
     __forceinline Sfr33SH2ValueSInt32(Value*& top)
@@ -639,12 +692,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x0c:  // ifnlt
             {
                 const SInt32 offset = static_cast<SInt32>(*cp++);
+#ifndef MS2_GMS2
                 Boolean3 r;
                 SInt32 jmp = 0;
                 if (AbstractLessThan(r, sp[-1], *sp))
                     if (r != true3)
                         jmp = offset;
                 Sfr33PopBack2(sp);
+#else   // MS2_GMS2
+                const SInt32 jmp = Sfr33IfNotLess(sp, offset);
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 cp += jmp;
                 break;
@@ -670,12 +727,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x0d:  // ifnle
             {
                 const SInt32 offset = static_cast<SInt32>(*cp++);
+#ifndef MS2_GMS2
                 Boolean3 r;
                 SInt32 jmp = 0;
                 if (AbstractLessThan(r, *sp, sp[-1]))
                     if (r != false3)
                         jmp = offset;
                 Sfr33PopBack2(sp);
+#else   // MS2_GMS2
+                const SInt32 jmp = Sfr33IfNotLessEqual(sp, offset);
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 cp += jmp;
                 break;
@@ -701,12 +762,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x0e:  // ifngt
             {
                 const SInt32 offset = static_cast<SInt32>(*cp++);
+#ifndef MS2_GMS2
                 Boolean3 r;
                 SInt32 jmp = 0;
                 if (AbstractLessThan(r, *sp, sp[-1]))
                     if (r != true3)
                         jmp = offset;
                 Sfr33PopBack2(sp);
+#else   // MS2_GMS2
+                const SInt32 jmp = Sfr33IfNotGreater(sp, offset);
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 cp += jmp;
                 break;
@@ -716,7 +781,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 const SInt32 offset = static_cast<SInt32>(*cp);
                 const SInt32 b = (sp--)->AsInt();
                 const SInt32 a = (sp--)->AsInt();
+#ifndef MS2_GMS2
                 cp += b < a ? 0 : offset;
+#else   // MS2_GMS2
+                cp += a > b ? 0 : offset;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -732,12 +801,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x0f:  // ifnge
             {
                 const SInt32 offset = static_cast<SInt32>(*cp++);
+#ifndef MS2_GMS2
                 Boolean3 r;
                 SInt32 jmp = 0;
                 if (AbstractLessThan(r, sp[-1], *sp))
                     if (r != false3)
                         jmp = offset;
                 Sfr33PopBack2(sp);
+#else   // MS2_GMS2
+                const SInt32 jmp = Sfr33IfNotGreaterEqual(sp, offset);
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 cp += jmp;
                 break;
@@ -747,7 +820,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 const SInt32 offset = static_cast<SInt32>(*cp);
                 const SInt32 b = (sp--)->AsInt();
                 const SInt32 a = (sp--)->AsInt();
+#ifndef MS2_GMS2
                 cp += b <= a ? 0 : offset;
+#else   // MS2_GMS2
+                cp += a >= b ? 0 : offset;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -773,7 +850,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 Sfr31ValueToBool(t);
                 const bool b = t->AsBool();
                 --sp;
+#ifndef MS2_GMS2
                 cp += b == true ? offset : 0;
+#else   // MS2_GMS2
+                cp += b != true ? 0 : offset;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -782,7 +863,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 const SInt32 offset = static_cast<SInt32>(*cp);
                 const bool b = sp->AsBool();
                 --sp;
+#ifndef MS2_GMS2
                 cp += b == true ? offset : 0;
+#else   // MS2_GMS2
+                cp += b != true ? 0 : offset;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -833,7 +918,14 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 const SInt32 offset = static_cast<SInt32>(*cp);
                 const Value::Number b = (sp--)->AsNumber();
                 const Value::Number a = (sp--)->AsNumber();
+#ifndef MS2_GMS2
                 cp += a == b ? offset : 0;
+#else   // MS2_GMS2
+                SInt32 jmp = 0;
+                if (a == b)
+                    jmp = offset;
+                cp += jmp;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -864,7 +956,14 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 const SInt32 offset = static_cast<SInt32>(*cp);
                 const Value::Number b = (sp--)->AsNumber();
                 const Value::Number a = (sp--)->AsNumber();
+#ifndef MS2_GMS2
                 cp += a == b ? 0 : offset;
+#else   // MS2_GMS2
+                SInt32 jmp = 0;
+                if (a != b)
+                    jmp = offset;
+                cp += jmp;
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
@@ -923,31 +1022,55 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0xce:  // call
             {
                 const UInt32 argc = SFR33_OP();
+#ifndef MS2_GMS2
                 Sfr33Args args(this, argc);
                 Value& fv = *sp;
                 VM* self = this;
                 Sfr33CheckObject(&self, fv);
+#else   // MS2_GMS2
+                Sfr33ArgsObject args(this, argc);
+#endif  // !MS2_GMS2
                 if (!HandleException)
+#ifndef MS2_GMS2
                     fv.GetObject()->Call(Value::GetUndefined(), fv, argc, args.Argv());
+#else   // MS2_GMS2
+                    args.ArgObject().GetObject()->Call(Value::GetUndefined(), args.ArgObject(), argc, args.Argv());
+#endif  // !MS2_GMS2
             }
                 SFR33_CALL_TAIL();
             case 0x19:  // ifstricteq
             {
                 const SInt32 offset = static_cast<SInt32>(*cp);
+#ifndef MS2_GMS2
                 const bool eq = StrictEqual(*sp, sp[-1]);
                 sp->~Value();
+#else   // MS2_GMS2
+                Value& top = *sp;
+                const bool eq = StrictEqual(top, sp[-1]);
+                top.~Value();
+#endif  // !MS2_GMS2
                 --sp;
                 sp->~Value();
                 --sp;
+#ifndef MS2_GMS2
                 cp += (eq ? offset : 0);
+#else   // MS2_GMS2
+                cp += (!eq ? 0 : offset);
+#endif  // !MS2_GMS2
                 ++cp;
                 break;
             }
             case 0x1a:  // ifstrictne
             {
                 const SInt32 offset = static_cast<SInt32>(*cp);
+#ifndef MS2_GMS2
                 const bool eq = StrictEqual(*sp, sp[-1]);
                 sp->~Value();
+#else   // MS2_GMS2
+                Value& top = *sp;
+                const bool eq = StrictEqual(top, sp[-1]);
+                top.~Value();
+#endif  // !MS2_GMS2
                 --sp;
                 sp->~Value();
                 --sp;
@@ -981,9 +1104,17 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x25: { const SInt32 i = static_cast<SInt32>(SFR33_OP()); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(i); break; }
             case 0x26: ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(true); break;
             case 0x27: ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(false); break;
+#ifndef MS2_GMS2
             case 0x28: ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(NumberUtil::NaN()); break;
+#else   // MS2_GMS2
+            case 0x28: { ++sp; *reinterpret_cast<UPInt*>(sp) = 0; Value* const top = sp; top->AssignUnsafe(NumberUtil::NaN()); break; }
+#endif  // !MS2_GMS2
             case 0x29: sp->~Value(); --sp; break;
+#ifndef MS2_GMS2
             case 0x2a: ++sp; ValueAssignCopies::CopyCalled(sp, sp[-1]); break;
+#else   // MS2_GMS2
+            case 0x2a: { const Value& v = *sp; ++sp; ValueAssignCopies::CopyCalled(sp, v); break; }
+#endif  // !MS2_GMS2
             case 0x2b:  // swap
             {
                 Sfr33OolTmp t(*sp, PickValue);
@@ -1003,7 +1134,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             }
             case 0x2d: { const UInt32 idx = SFR33_OP(); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(file.GetAbcFile().Const_Pool.ConstInt[idx]); break; }
             case 0x2e: { const UInt32 idx = SFR33_OP(); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(file.GetAbcFile().Const_Pool.ConstUInt[idx]); break; }
+#ifndef MS2_GMS2
             case 0x2f: { const UInt32 idx = SFR33_OP(); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; sp->AssignUnsafe(file.GetAbcFile().Const_Pool.GetDouble(idx)); break; }
+#else   // MS2_GMS2
+            case 0x2f: { const UInt32 idx = SFR33_OP(); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; Value* const top = sp; top->AssignUnsafe(file.GetAbcFile().Const_Pool.GetDouble(idx)); break; }
+#endif  // !MS2_GMS2
             case 0x30: Sfr33PushScope(*this, sp, false); SFR33_CHECK(); break;
             case 0x31: { const UInt32 idx = SFR33_OP(); ++sp; *reinterpret_cast<UPInt*>(sp) = 0; Value* top = sp; ValueAssignCopies::AssignUnsafeNamespace(*top, &file.GetInternedNamespace(idx)); break; }
             case 0x32:
@@ -1104,11 +1239,19 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 Sfr33ArgsObject args(this, SFR33_OP());
                 if (!HandleException)
                 {
+#ifndef MS2_GMS2
                     Value& fv = args.ArgObject();
                     if (!fv.IsClass())
+#else   // MS2_GMS2
+                    if (!args.ArgObject().IsClass())
+#endif  // !MS2_GMS2
                         Sfr33ThrowType(*this, VM::Error(static_cast<VM::ErrorID>(1127), *this));
                     else
+#ifndef MS2_GMS2
                         fv.Assign(&fv.AsClass().ApplyTypeArgs(args.ArgNum(), args.Argv()));
+#else   // MS2_GMS2
+                        args.ArgObject().Assign(&args.ArgObject().AsClass().ApplyTypeArgs(args.ArgNum(), args.Argv()));
+#endif  // !MS2_GMS2
                 }
             }
                 SFR33_CHECK();
@@ -1154,8 +1297,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                     Sfr33ThrowRange(*this, VM::Error(static_cast<VM::ErrorID>(2006), *this));
                 else
                 {
+
+#ifdef MS2_GMS2
+                    const Value& r = ScopeStack[i];
+#endif  // MS2_GMS2
                     ++sp; _ReadWriteBarrier();
+#ifndef MS2_GMS2
                     ValueAssignCopies::CopyCalled(sp, ScopeStack[i]);
+#else   // MS2_GMS2
+                    ValueAssignCopies::CopyCalled(sp, r);
+#endif  // !MS2_GMS2
                     sp->SetWith(false);
                 }
                 break;
@@ -1207,15 +1358,37 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x86: Sfr31ExecAsTypeNamed(vmAddr, fileAddr, SFR33_OP()); SFR33_CHECK(); break;
             case 0x87: Sfr27ExecAsType(this); SFR33_CHECK(); break;
             case 0x90:  // negate
+#ifndef MS2_GMS2
                 if (sp->ToNumberValueInline())
                     sp->AsNumber() = -sp->AsNumber();
+#else   // MS2_GMS2
+            {
+                Value& top = *sp;
+                if (top.ToNumberValueInline())
+                    top.AsNumber() = -top.AsNumber();
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 break;
+
+#ifdef MS2_GMS2
+            }
+#endif  // MS2_GMS2
             case 0x91:  // increment
+#ifndef MS2_GMS2
                 if (sp->ToNumberValueInline())
                     sp->AsNumber() += 1.0;
+#else   // MS2_GMS2
+            {
+                Value& top = *sp;
+                if (top.ToNumberValueInline())
+                    top.AsNumber() += 1.0;
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 break;
+
+#ifdef MS2_GMS2
+            }
+#endif  // MS2_GMS2
             case 0x92:  // inclocal
             {
                 Value::Number d;
@@ -1226,10 +1399,21 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 break;
             }
             case 0x93:  // decrement
+#ifndef MS2_GMS2
                 if (sp->ToNumberValueInline())
                     sp->AsNumber() += -1.0;
+#else   // MS2_GMS2
+            {
+                Value& top = *sp;
+                if (top.ToNumberValueInline())
+                    top.AsNumber() += -1.0;
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 break;
+
+#ifdef MS2_GMS2
+            }
+#endif  // MS2_GMS2
             case 0x94:  // declocal
             {
                 Value::Number d;
@@ -1240,12 +1424,22 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 break;
             }
             case 0x95: Sfr27ExecTypeOf(this); SFR33_CHECK(); break;
+#ifndef MS2_GMS2
             case 0x96: Sfr31ValueToBool(sp); sp->AsBool() = !sp->AsBool(); SFR33_CHECK(); break;
+#else   // MS2_GMS2
+            case 0x96: { Value& top = *sp; Sfr31ValueToBool(&top); top.AsBool() = !top.AsBool(); SFR33_CHECK(); break; }
+#endif  // !MS2_GMS2
             case 0x97:  // bitnot
             {
                 SInt32 i;
+#ifndef MS2_GMS2
                 if (sp->Convert2Int32(i))
                     sp->SetSInt32(~i);
+#else   // MS2_GMS2
+                Value& top = *sp;
+                if (top.Convert2Int32(i))
+                    top.SetSInt32(~i);
+#endif  // !MS2_GMS2
                 SFR33_CHECK();
                 break;
             }
@@ -1291,7 +1485,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 SFR33_CHECK();
                 break;
             }
+#ifndef MS2_GMS2
             case 0x7f: sp[-1].AsNumber() /= sp->AsNumber(); --sp; break;
+#else   // MS2_GMS2
+            case 0x7f: { Value* const t = sp; const Value::Number b = t->AsNumber(); sp = t - 1; t[-1].AsNumber() /= b; break; }
+#endif  // !MS2_GMS2
             case 0xa4:  // modulo
             {
                 Sfr33SH2<Value::Number, Value::Number> stack(sp);
@@ -1350,7 +1548,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             }
             case 0xab:  // equals
             {
+#ifndef MS2_GMS2
                 bool eq = false;
+#else   // MS2_GMS2
+                bool eq;
+#endif  // !MS2_GMS2
                 Sfr33Pop2 r(sp);
                 if (AbstractEqual(eq, (*r._1), r.v))
                     (*r._1).SetBool(eq);
@@ -1361,8 +1563,13 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0xac:  // strictequals
             {
                 Sfr33Pop2 r(sp);
+#ifndef MS2_GMS2
                 const bool eq = StrictEqual((*r._1), r.v);
                 (*r._1).Assign(Value(eq));
+#else   // MS2_GMS2
+                Value& l = *r._1;
+                l.Assign(Value(StrictEqual(l, r.v)));
+#endif  // !MS2_GMS2
                 FUN_1424dd460(&r);
                 break;
             }
@@ -1412,7 +1619,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             {
                 Sfr33Pop2 r(sp);
                 if (r.v.IsClass())
+#ifndef MS2_GMS2
                     (*r._1).Assign(Value(FUN_1425146d0(this, sp, &r.v.AsClass().GetTraits())));
+#else   // MS2_GMS2
+                    (*r._1).Assign(Value(FUN_1425146d0(this, r._1, &r.v.AsClass().GetTraits())));
+#endif  // !MS2_GMS2
                 else
                     Sfr33ThrowType(*this, VM::Error(static_cast<VM::ErrorID>(1041), *this));
                 FUN_1424dd460(&r);
@@ -1420,12 +1631,21 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 break;
             }
             case 0xb4: Sfr31ExecIn(vmAddr); SFR33_CHECK(); break;
+#ifndef MS2_GMS2
             case 0xb5: { Value v(GetAbsObject(*cp++)); ++sp; _ReadWriteBarrier(); ValueAssignCopies::CopyCalled(sp, v); break; }
+#else   // MS2_GMS2
+            case 0xb5: { const Value& v = GetAbsObject(*cp++); ++sp; _ReadWriteBarrier(); ValueAssignCopies::CopyCalled(sp, v); break; }
+#endif  // !MS2_GMS2
             case 0xb6: Sfr27ExecGetSlot(this, static_cast<SPInt>(static_cast<SInt32>(SFR33_OP()))); SFR33_CHECK(); break;
             case 0xb7: Sfr27ExecSetSlot(this, static_cast<SPInt>(static_cast<SInt32>(SFR33_OP()))); SFR33_CHECK(); break;
             case 0xb8: Sfr27ExecInitSlot(this, static_cast<SPInt>(static_cast<SInt32>(SFR33_OP()))); SFR33_CHECK(); break;
+#ifndef MS2_GMS2
             case 0xc0: if (sp->ToInt32Value()) ++sp->AsInt(); SFR33_CHECK(); break;   // increment_i
             case 0xc1: if (sp->ToInt32Value()) --sp->AsInt(); SFR33_CHECK(); break;   // decrement_i
+#else   // MS2_GMS2
+            case 0xc0: { Value& top = *sp; if (top.ToInt32Value()) ++top.AsInt(); SFR33_CHECK(); break; }   // increment_i
+            case 0xc1: { Value& top = *sp; if (top.ToInt32Value()) --top.AsInt(); SFR33_CHECK(); break; }   // decrement_i
+#endif  // !MS2_GMS2
             case 0xc2:
             {
                 Value& r = SFR33_REG(SFR33_OP());
@@ -1442,7 +1662,11 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 SFR33_CHECK();
                 break;
             }
+#ifndef MS2_GMS2
             case 0xc4: if (sp->ToInt32Value()) sp->AsInt() = -sp->AsInt(); SFR33_CHECK(); break;   // negate_i
+#else   // MS2_GMS2
+            case 0xc4: { Value& top = *sp; if (top.ToInt32Value()) top.AsInt() = -top.AsInt(); SFR33_CHECK(); break; }   // negate_i
+#endif  // !MS2_GMS2
             case 0x3f: sp->AsInt() = -sp->AsInt(); break;
             case 0x54: sp->AsNumber() = -sp->AsNumber(); break;
             case 0xc5:  // add_i
@@ -1453,8 +1677,13 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 SFR33_CHECK();
                 break;
             }
+#ifndef MS2_GMS2
             case 0x79: sp[-1].AsInt() += sp->AsInt(); --sp; break;
             case 0x7c: sp[-1].AsNumber() += sp->AsNumber(); --sp; break;
+#else   // MS2_GMS2
+            case 0x79: { Value* const t = sp; const SInt32 b = t->AsInt(); sp = t - 1; t[-1].AsInt() += b; break; }
+            case 0x7c: { Value* const t = sp; const Value::Number b = t->AsNumber(); sp = t - 1; t[-1].AsNumber() += b; break; }
+#endif  // !MS2_GMS2
             case 0xc6:  // subtract_i
             {
                 Sfr33SH2<SInt32, SInt32> stack(sp);
@@ -1463,8 +1692,13 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 SFR33_CHECK();
                 break;
             }
+#ifndef MS2_GMS2
             case 0x7a: sp[-1].AsInt() -= sp->AsInt(); --sp; break;
             case 0x7d: sp[-1].AsNumber() -= sp->AsNumber(); --sp; break;
+#else   // MS2_GMS2
+            case 0x7a: { Value* const t = sp; const SInt32 b = t->AsInt(); sp = t - 1; t[-1].AsInt() -= b; break; }
+            case 0x7d: { Value* const t = sp; const Value::Number b = t->AsNumber(); sp = t - 1; t[-1].AsNumber() -= b; break; }
+#endif  // !MS2_GMS2
             case 0xc7:  // multiply_i
             {
                 Sfr33SH2<SInt32, SInt32> stack(sp);
@@ -1473,8 +1707,13 @@ int VM::ExecuteCode(unsigned max_stack_depth)
                 SFR33_CHECK();
                 break;
             }
+#ifndef MS2_GMS2
             case 0x7b: sp[-1].AsInt() *= sp->AsInt(); --sp; break;
             case 0x7e: sp[-1].AsNumber() *= sp->AsNumber(); --sp; break;
+#else   // MS2_GMS2
+            case 0x7b: { Value* const t = sp; const SInt32 b = t->AsInt(); sp = t - 1; t[-1].AsInt() *= b; break; }
+            case 0x7e: { Value* const t = sp; const Value::Number b = t->AsNumber(); sp = t - 1; t[-1].AsNumber() *= b; break; }
+#endif  // !MS2_GMS2
             case 0xd0:
                 { const Value& r = SFR33_REG(0); ++sp; _ReadWriteBarrier(); ValueAssignCopies::CopyCalled(sp, r); }
                 break;
@@ -1507,8 +1746,16 @@ int VM::ExecuteCode(unsigned max_stack_depth)
             case 0x47:  // returnvoid
                 if (!Sfr33FrameAt(*this, Sfr33CallStack(*this).Size - 1).DiscardResult)
                 {
+
+#ifdef MS2_GMS2
+                    const Value& undef = Value::GetUndefined();
+#endif  // MS2_GMS2
                     ++sp; _ReadWriteBarrier();
+#ifndef MS2_GMS2
                     ValueAssignCopies::CopyCalled(sp, Value::GetUndefined());
+#else   // MS2_GMS2
+                    ValueAssignCopies::CopyCalled(sp, undef);
+#endif  // !MS2_GMS2
                 }
                 goto exit_frame;
             case 0x48:  // returnvalue

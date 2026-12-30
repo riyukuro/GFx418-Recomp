@@ -709,6 +709,7 @@ bool Thread::MSleep(unsigned msecs)
 // The exe names its threads for the debugger even in this build (the MSVC 0x406D1388 exception).
 void Thread::SetThreadName(const char* name)
 {
+#ifndef MS2_GMS2
     struct ThreadNameInfo
     {
         DWORD  dwType;
@@ -728,6 +729,7 @@ void Thread::SetThreadName(const char* name)
     __except (GetExceptionCode() == 0x406D1388 ? EXCEPTION_CONTINUE_EXECUTION : EXCEPTION_EXECUTE_HANDLER)
     {
     }
+#endif  // !MS2_GMS2
 }
 
 int Thread::GetCPUCount()

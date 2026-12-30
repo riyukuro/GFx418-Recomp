@@ -237,6 +237,11 @@
 #include "../include/gfx/as2/as2_hashaccess.h"
 #include "../include/gfx/text_stylesheet.h" // Text::StyleManager complete: StyleSheetObject's implicit destructor calls ~StyleManager
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_stringmanager_gms2.h"
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#endif  // MS2_GMS2
+
 // MsgFormat::FormatD1<int> is an out-of-line call in the exe (exe 0x1423e8500, defined in sfr_as3_01c).
 template<> void Scaleform::MsgFormat::FormatD1<int>(const int& v);
 
@@ -905,9 +910,14 @@ static SF_FORCEINLINE FunctionRef GetConstructor_ToFunction(const Value& v, cons
 SF_NOINLINE FunctionRef Environment::GetConstructor(ASBuiltinType className)
 {
     Value ctor;
+#ifndef MS2_GMS2
     // GlobalContext::GetStringManager (ToAS2Root(pMovieRoot)), inlined by the exe.
     MovieRoot* proot = (MovieRoot*)GetSC()->pContext->pMovieRoot->pASMovieRoot;
     if (GetSC()->pContext->pGlobal->GetMemberRaw(GetSC(), proot->GetStringManager()->GetBuiltin(className), &ctor) &&
+#else   // MS2_GMS2
+    if (GetSC()->pContext->pGlobal->GetMemberRaw(
+            GetSC(), GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(className), &ctor) &&
+#endif  // !MS2_GMS2
         ctor.IsFunction())
     {
         return GetConstructor_ToFunction(ctor, this);
@@ -2656,6 +2666,7 @@ static SF_FORCEINLINE void Value_SetAsFunctionInl(Value* pval, const FunctionRef
 bool GASPrototypeBase::GetMemberRawConstructor(Object* pthis, ASStringContext* psc, const ASString& name,
                                                Value* val, bool isConstructor2)
 {
+#ifndef MS2_GMS2
     Value  v(Value::UNSET);
     Member m;
     // A member set on the prototype itself wins.
@@ -2683,6 +2694,40 @@ bool GASPrototypeBase::GetMemberRawConstructor(Object* pthis, ASStringContext* p
     else
         Value_SetAsFunctionInl(val, ctor);
     return true;
+#else   // MS2_GMS2
+    Member m;
+    Value  v(Value::UNSET);
+    // A member set on the prototype itself wins.
+    if (psc->IsCaseSensitive() ? MemberHash_Get(&pthis->Members, name, &m)
+                               : MemberHash_GetNoCase(&pthis->Members, name, &m))
+    {
+        v = m.GetMemberValue();
+    }
+    if (v.IsSet())
+        *val = v;
+    else
+    {
+        FunctionRef ctor;
+        if (isConstructor2)
+        {
+            ctor = __Constructor__;
+        }
+        else
+        {
+            const FunctionRef& f = FunctionRef(Constructor, FunctionRefCopyTag());
+            ctor.Init(f);
+        }
+        if (!ctor.Function)
+        {
+            val->SetUndefined();
+            if (pthis->pProto)
+                return pthis->pProto->GetMemberRaw(psc, name, val);
+        }
+        else
+            Value_SetAsFunctionInl(val, ctor);
+    }
+    return true;
+#endif  // !MS2_GMS2
 }
 
 // Selection.getModalClip(controllerIdx): the modal clip of the controller.
@@ -3096,6 +3141,14 @@ static SF_FORCEINLINE Value CreatePointValue(Environment* penv, const GASPoint& 
     return Value(ppt.GetPtr());
 }
 
+#ifdef MS2_GMS2
+// Hands a new point over as a value.
+static SF_FORCEINLINE Value PointValue(Ptr<PointObject> ppt)
+{
+    return Value(ppt.GetPtr());
+}
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL the exe shares one SetProperties/Value tail between the three Point members; ours keeps one per member
 // @0x14294f880
 bool RectangleObject::GetMember(Environment* penv, const ASString& name, Value* val)
@@ -3129,19 +3182,37 @@ bool RectangleObject::GetMember(Environment* penv, const ASString& name, Value* 
     {
         ASRect r;
         GetProperties(penv, r);
+#ifndef MS2_GMS2
         *val = CreatePointValue(penv, r.TopLeft());
+#else   // MS2_GMS2
+        PointObject* ppt = SF_HEAP_NEW(penv->GetHeap()) PointObject(penv);
+        ppt->SetProperties(penv, r.TopLeft());
+        *val = PointValue(*ppt);
+#endif  // !MS2_GMS2
     }
     else if (strcmp(pname, "bottomRight") == 0)
     {
         ASRect r;
         GetProperties(penv, r);
+#ifndef MS2_GMS2
         *val = CreatePointValue(penv, r.BottomRight());
+#else   // MS2_GMS2
+        PointObject* ppt = SF_HEAP_NEW(penv->GetHeap()) PointObject(penv);
+        ppt->SetProperties(penv, r.BottomRight());
+        *val = PointValue(*ppt);
+#endif  // !MS2_GMS2
     }
     else if (strcmp(pname, "size") == 0)
     {
         ASRect r;
         GetProperties(penv, r);
+#ifndef MS2_GMS2
         *val = CreatePointValue(penv, GASPoint(r.Width(), r.Height()));
+#else   // MS2_GMS2
+        PointObject* ppt = SF_HEAP_NEW(penv->GetHeap()) PointObject(penv);
+        ppt->SetProperties(penv, GASPoint(r.Width(), r.Height()));
+        *val = PointValue(*ppt);
+#endif  // !MS2_GMS2
     }
     else
         return GetMemberRaw(penv->GetSC(), name, val);
@@ -4564,6 +4635,7 @@ bool GAS_Invoke(const Value& method, Value* presult, ObjectInterface* pthis, Env
         static_cast<FunctionRef&>(static_cast<FunctionRefBase&>(func)).Invoke(FnCall(presult, pthis, penv, nargs, firstArgBottomIndex), pmethodName);
         return true;
     }
+#ifndef MS2_GMS2
     if (penv && penv->IsVerboseActionErrors())
     {
         if (pthis && pthis->IsASCharacter())
@@ -4573,6 +4645,7 @@ bool GAS_Invoke(const Value& method, Value* presult, ObjectInterface* pthis, Env
         else
             penv->LogScriptError("Invoked method %s is not a function", pmethodName ? pmethodName : "<unknown>");
     }
+#endif  // !MS2_GMS2
     return false;
 }
 

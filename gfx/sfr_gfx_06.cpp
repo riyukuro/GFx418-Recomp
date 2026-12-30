@@ -1805,8 +1805,12 @@ void DisplayObjectBase::TransformPointToLocal(PointF* p, const PointF& pt, bool 
         {
             Matrix2F worldMat;
             GetWorldMatrix(&worldMat);
+#ifndef MS2_GMS2
             Matrix2F& wm = worldMat;
             wm.TransformByInverse(p, pt);
+#else   // MS2_GMS2
+            worldMat.TransformByInverse(p, pt);
+#endif  // !MS2_GMS2
         }
     }
     else

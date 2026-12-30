@@ -152,7 +152,11 @@ bool TreeShape::NodeData::PropagateUp(Entry* entry) const
         if (!Is3D())
             parentBounds = M2D().EncloseTransform(bounds);
         else
+#ifndef MS2_GMS2
             parentBounds = M3D().EncloseTransform(bounds);
+#else   // MS2_GMS2
+            M3D().EncloseTransform(&parentBounds, bounds);
+#endif  // !MS2_GMS2
     }
 
     if ((bounds != AproxLocalBounds) || (parentBounds != bounds))
@@ -682,19 +686,34 @@ static __forceinline void sfr03fSetInverse(Matrix2F* m, const Matrix2F& c)
     else
     {
         float inv = 1 / det;
+#ifndef MS2_GMS2
         m->M[0][0] =  c.M[1][1] * inv;
         m->M[1][1] =  c.M[0][0] * inv;
         m->M[0][1] = -c.M[0][1] * inv;
         m->M[1][0] = -c.M[1][0] * inv;
+#else   // MS2_GMS2
+        m->M[0][0] =  c.M[1][1] * inv;
+        m->M[0][1] = -c.M[0][1] * inv;
+        m->M[1][1] =  c.M[0][0] * inv;
+        m->M[1][0] = -c.M[1][0] * inv;
+#endif  // !MS2_GMS2
         m->M[0][3] = -(m->M[0][0] * c.M[0][3] + m->M[0][1] * c.M[1][3]);
         m->M[1][3] = -(m->M[1][0] * c.M[0][3] + m->M[1][1] * c.M[1][3]);
     }
 }
 
 // Matrix2x4::SetRectToParl as the exe expands it into getShapeMatrixFrom3D: SetParlToParl and the inverse inline
+#ifndef MS2_GMS2
 static __forceinline void sfr03fSetRectToParl(Matrix2F* m, float x1, float y1, float x2, float y2, const float* parl)
+#else   // MS2_GMS2
+static __forceinline void sfr03fSetRectToParl(Matrix2F* m, const RectF& r, const float* parl)
+#endif  // !MS2_GMS2
 {
+#ifndef MS2_GMS2
     float src[6] = { x1, y1, x2, y1, x2, y2 };
+#else   // MS2_GMS2
+    float src[6] = { r.x1, r.y1, r.x2, r.y1, r.x2, r.y2 };
+#endif  // !MS2_GMS2
     m->SetMatrix(src[2] - src[0], src[4] - src[0], src[0], src[3] - src[1], src[5] - src[1], src[1]);
     // the copy for the inverse is named before d: keeps d contiguous below Matrix4F m and xmm9 live, as in the exe
     Matrix2F c(*m);
@@ -716,7 +735,11 @@ void TreeCacheShapeLayer::getShapeMatrixFrom3D(const TreeShape::NodeData* nd, Ma
 
     float coord[8];
     m.TransformHomogeneousAndScaleCorners(bounds, (float)vp.Width, (float)vp.Height, coord);
+#ifndef MS2_GMS2
     sfr03fSetRectToParl(mat, bounds.x1, bounds.y1, bounds.x2, bounds.y2, coord);
+#else   // MS2_GMS2
+    sfr03fSetRectToParl(mat, bounds, coord);
+#endif  // !MS2_GMS2
 
     if ((float)fabs(mat->GetDeterminant()) < 0.001f)
         *mat = Matrix2F::Scaling(mat->GetScale());

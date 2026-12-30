@@ -19,6 +19,10 @@
 #include "../include/gfx/gfx_asstring.h"
 #include "../include/gfx/gfx_playertasks.h"
 #include "../include/gfx/as2/as2_loadqueueentry.h"
+
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 void FUN_142939780(void*);
@@ -86,7 +90,7 @@ void* DeleteAs2_142927640(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x20);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x20);
     }
     return p;
 }

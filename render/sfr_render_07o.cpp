@@ -172,10 +172,17 @@ unsigned TextMeshProvider::CalcVectorParams(TextMeshLayer& layer, const TextMesh
     UInt32 c = ent.mColor;
     Cxform colorCx(Cxform::NoInit);
     _mm_store_ps(colorCx.M[0], _mm_setzero_ps());
+#ifndef MS2_GMS2
     colorCx.M[1][0] = (float)(int)((c >> 16) & 0xff) / 255.0f;
     colorCx.M[1][1] = (float)(int)((c >> 8) & 0xff) / 255.0f;
     colorCx.M[1][2] = (float)(int)(c & 0xff) / 255.0f;
     colorCx.M[1][3] = (float)(int)(c >> 24) / 255.0f;
+#else   // MS2_GMS2
+    colorCx.M[1][0] = (float)(UInt8)(c >> 16) / 255.0f;
+    colorCx.M[1][1] = (float)(UInt8)(c >> 8) / 255.0f;
+    colorCx.M[1][2] = (float)(UInt8)c / 255.0f;
+    colorCx.M[1][3] = (float)(UInt8)(c >> 24) / 255.0f;
+#endif  // !MS2_GMS2
     const Cxform* matrixCxform = !(m.GetFormatBits() & MatrixPoolImpl::HMatrixConstants::Has_Cxform)
         ? &Cxform::Identity : m.pHandle->GetCxformPtr();
     colorCx.Append(*matrixCxform);
@@ -239,6 +246,32 @@ void TextMeshProvider::ClearEntries()
 static inline bool fontFlag(const Font* f, unsigned bit) { return ((f->GetFontFlags() >> bit) & 1) != 0; }
 static inline bool glyphFlag(const GlyphParam& gp, unsigned bit) { return ((gp.Flags >> bit) & 1) != 0; }
 
+
+#ifdef MS2_GMS2
+// Matrix2F::GetInverse as this function expands it: other operand order than the shared one that is called elsewhere.
+static __forceinline Matrix2F InverseOf(const Matrix2F& m)
+{
+    Matrix2F r;
+    float    det = m.Sy() * m.Sx() - m.Shx() * m.Shy();
+    if (det == 0)
+    {
+        r.SetIdentity();
+        r.M[0][3] = -m.M[0][3];
+        r.M[1][3] = -m.M[1][3];
+    }
+    else
+    {
+        float inv = 1 / det;
+        r.M[0][0] = m.M[1][1] * inv;
+        r.M[1][1] = m.M[0][0] * inv;
+        r.M[0][1] = -m.M[0][1] * inv;
+        r.M[1][0] = -m.M[1][0] * inv;
+        r.M[0][3] = -(r.M[0][0] * m.M[0][3] + r.M[0][1] * m.M[1][3]);
+        r.M[1][3] = -(r.M[1][1] * m.M[1][3] + r.M[1][0] * m.M[0][3]);
+    }
+    return r;
+}
+#endif  // MS2_GMS2
 // Walks the layout's records into entries (glyphs, backgrounds, selections, underlines, cursors, images), adds the
 // clip mask when vector glyphs or underlines may stick out, sorts the entries into layers and gives every layer
 // its mesh (vector glyph layers get theirs from createVectorGlyph).
@@ -271,7 +304,11 @@ bool TextMeshProvider::CreateMeshData(const TextLayout* layout, Renderer2DImpl* 
     data.NewLineY        = 0;
     data.GlyphBounds     = RectF(0, 0, 0, 0);
     data.DirMtx          = matrix2DDirect(m);
+#ifndef MS2_GMS2
     data.InvMtx          = data.DirMtx.GetInverse();
+#else   // MS2_GMS2
+    data.InvMtx          = InverseOf(data.DirMtx);
+#endif  // !MS2_GMS2
     data.HeightRatio     = calcHeightRatio(m, m4, vp);
     data.HintedNomHeight = 0;
     HeightRatio          = data.HeightRatio;
@@ -375,16 +412,37 @@ bool TextMeshProvider::CreateMeshData(const TextLayout* layout, Renderer2DImpl* 
             switch (ent.LayerType)
             {
             case TextLayer_RasterText:
+#ifndef MS2_GMS2
                 bounds = RectF(ent.EntryData.RasterData.Coord[0], ent.EntryData.RasterData.Coord[1],
                                ent.EntryData.RasterData.Coord[2], ent.EntryData.RasterData.Coord[3]);
+#else   // MS2_GMS2
+                bounds.x1 = ent.EntryData.RasterData.Coord[0];
+                bounds.y1 = ent.EntryData.RasterData.Coord[1];
+                bounds.x2 = ent.EntryData.RasterData.Coord[2];
+                bounds.y2 = ent.EntryData.RasterData.Coord[3];
+#endif  // !MS2_GMS2
                 break;
             case TextLayer_PackedText:
+#ifndef MS2_GMS2
                 bounds = RectF(ent.EntryData.PackedData.Coord[0], ent.EntryData.PackedData.Coord[1],
                                ent.EntryData.PackedData.Coord[2], ent.EntryData.PackedData.Coord[3]);
+#else   // MS2_GMS2
+                bounds.x1 = ent.EntryData.PackedData.Coord[0];
+                bounds.y1 = ent.EntryData.PackedData.Coord[1];
+                bounds.x2 = ent.EntryData.PackedData.Coord[2];
+                bounds.y2 = ent.EntryData.PackedData.Coord[3];
+#endif  // !MS2_GMS2
                 break;
             case TextLayer_Images:
+#ifndef MS2_GMS2
                 bounds = RectF(ent.EntryData.ImageData.Coord[0], ent.EntryData.ImageData.Coord[1],
                                ent.EntryData.ImageData.Coord[2], ent.EntryData.ImageData.Coord[3]);
+#else   // MS2_GMS2
+                bounds.x1 = ent.EntryData.ImageData.Coord[0];
+                bounds.y1 = ent.EntryData.ImageData.Coord[1];
+                bounds.x2 = ent.EntryData.ImageData.Coord[2];
+                bounds.y2 = ent.EntryData.ImageData.Coord[3];
+#endif  // !MS2_GMS2
                 break;
             case TextLayer_Shapes:
             {
@@ -1129,11 +1187,17 @@ bool TextMeshProvider::generateImageMesh(VertexOutput* verOut, const TextMeshLay
     const float& y0 = ent.Coord[1];
 
     RectF chr(0, 0, ent.Coord[2] - x0, ent.Coord[3] - y0);
+
+#ifdef MS2_GMS2
+    RectF tex(0, 0, 1, 1);
+#endif  // MS2_GMS2
     uv.Transform(&chr.x1, &chr.y1);
     uv.Transform(&chr.x2, &chr.y2);
     chr += PointF(x0, y0);
+#ifndef MS2_GMS2
 
     RectF tex(0, 0, 1, 1);
+#endif  // !MS2_GMS2
     uv.Transform(&tex.x1, &tex.y1);
     uv.Transform(&tex.x2, &tex.y2);
 
@@ -1489,10 +1553,23 @@ bool TextMeshProvider::generateSelection(Renderer2DImpl* ren, VertexOutput* verO
     {
         const TextMeshEntry& e   = Entries[i + layer.Start];
         const SelectionEnt&  sel = e.EntryData.SelectionData;
+#ifndef MS2_GMS2
         RectF r(sel.Coord[0], sel.Coord[1], sel.Coord[2], sel.Coord[3]);
+#else   // MS2_GMS2
+        RectF r;
+        r.SetRect(sel.Coord[0], sel.Coord[1], sel.Coord[2], sel.Coord[3]);
+#endif  // !MS2_GMS2
+#ifndef MS2_GMS2
         if (Flags & BF_Clip)
             r.Intersect(ClipBox);
         if (!r.IsEmpty())
+#else   // MS2_GMS2
+        const bool clip = (Flags & BF_Clip) != 0;
+        if (clip)
+            r.Intersect(ClipBox);
+        bool visible = !r.IsEmpty();
+        if (visible)
+#endif  // !MS2_GMS2
         {
             float x, y;
             x = r.x1; y = r.y1; mtx.Transform(&x, &y); gen->mTess.AddVertex(x, y);

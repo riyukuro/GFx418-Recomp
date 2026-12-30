@@ -120,13 +120,26 @@ private:
     // does not use are kept as their table pointer.
     AbcMultinameHash<SPtr<Instances::Namespace> > IntNamespaces;   // +0x30
     void*            AbsObjectsTable;   // +0x38 (HashSetLH, 0x18-byte entries)
+#ifndef MS2_GMS2
     ArrayLH<SPtr<NamespaceSet> >        IntNamespaceSets;           // +0x40
     ArrayLH<SPtr<ASStringNode> >        IntStrings;                 // +0x58 ([0] is the empty string)
+#else   // MS2_GMS2
+    ArrayLH<SPtr<NamespaceSet>, StatMV_VM_VMAbcFile_Mem> IntNamespaceSets;           // +0x40
+    ArrayLH<SPtr<ASStringNode>, StatMV_VM_VMAbcFile_Mem> IntStrings;                 // +0x58 ([0] is the empty string)
+#endif  // !MS2_GMS2
     void*            GlobalObjectsTable;    // +0x70 (HashSetLH, 0x18-byte entries)
+#ifndef MS2_GMS2
     ArrayLH<SPtr<VMAbcFile> >           Children;                   // +0x78
+#else   // MS2_GMS2
+    ArrayLH<SPtr<VMAbcFile>, StatMV_VM_VMAbcFile_Mem> Children;                 // +0x78
+#endif  // !MS2_GMS2
     void*            ActivationTraitsCacheTable;    // +0x90 (by method body)
     void*            FunctionTraitsCacheTable;      // +0x98 (by method index)
+#ifndef MS2_GMS2
     ArrayLH<SPtr<ClassTraits::Traits> > LoadedClasses;              // +0xa0
+#else   // MS2_GMS2
+    ArrayLH<SPtr<ClassTraits::Traits>, StatMV_VM_VMAbcFile_Mem> LoadedClasses;   // +0xa0
+#endif  // !MS2_GMS2
     ArrayLH<ArrayLH_POD<UPInt, StatMV_VM_AbcFile_Mem>, StatMV_VM_VMAbcFile_Mem> OpCodeArray;    // +0xb8 (per method body)
     ArrayLH<Abc::MethodBodyInfo::Exception, StatMV_VM_VMAbcFile_Mem>             Exceptions;     // +0xd0 (per method body)
 };

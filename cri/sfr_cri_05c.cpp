@@ -324,8 +324,13 @@ void FUN_140068d50(__int64, int);  // C3: the definition's signature
 void FUN_140068db0(__int64);  // C3: the definition's signature
 void FUN_140068e70(__int64);  // C3: the definition's signature
 void FUN_140068f30(__int64);  // C3: the definition's signature
+#ifndef MS2_GMS2
 unsigned __int64 criMvPly_GetFrameYUVBuffers(__int64, unsigned __int64 *, unsigned __int64);  // sfr_cri_07, 0x140069270
 unsigned __int64 criMvPly_CopyFrameYUVBuffers(__int64, unsigned __int64 *, unsigned __int64 *, unsigned __int64 *);  // sfr_cri_07, 0x140069480
+#else   // MS2_GMS2
+extern "C" long criMvPly_GetFrameYUVBuffers(struct CriMvPlyFields *, struct CriMvPlyBuffers *, void *);  // sfr_cri_03d
+extern "C" int criMvPly_CopyFrameYUVBuffers(struct CriMvPlyFields *, struct CriMvPlyBuffers *, struct CriMvPlyVideoFrame *, struct CriMvPlyAlphaInfo *);  // sfr_cri_07
+#endif  // !MS2_GMS2
 int criAdxDecCore_Decode(longlong, int, byte *, uint, int *, uint, longlong *, uint);
 int FUN_140069ac4(longlong, int, byte *, uint, int *, uint, longlong *, uint);
 void criAdxDecCore_Reset(longlong);
@@ -782,7 +787,11 @@ cri_u32 FUN_1400531e0(longlong a1,cri_u64 a2,cri_u64 a3,cri_u32 *a4)
   if (FUN_140039180((CriMvEasyPlayer *)a1,0,(unsigned long *)a4) != 1) {
     return result;
   }
+#ifndef MS2_GMS2
   result = (cri_u32)criMvPly_GetFrameYUVBuffers((*(cri_u64*)((char*)(a1) + 0x8)),(unsigned __int64 *)a2,a3);
+#else   // MS2_GMS2
+  result = criMvPly_GetFrameYUVBuffers(*(struct CriMvPlyFields **)((char *)a1 + 0x8), (struct CriMvPlyBuffers *)a2, (void *)a3);
+#endif  // !MS2_GMS2
   return result;
 }
 
@@ -791,7 +800,11 @@ cri_u32 FUN_1400531e0(longlong a1,cri_u64 a2,cri_u64 a3,cri_u32 *a4)
 long FUN_140053260(longlong a1,cri_u64 a2,cri_u64 a3,cri_u64 a4, cri_u32 *a5)
 {
   *a5 = 0;
+#ifndef MS2_GMS2
   criMvPly_CopyFrameYUVBuffers((*(cri_u64*)((char*)(a1) + 0x8)),(unsigned __int64 *)a2,(unsigned __int64 *)a3,(unsigned __int64 *)a4);
+#else   // MS2_GMS2
+  criMvPly_CopyFrameYUVBuffers(*(struct CriMvPlyFields **)((char *)a1 + 0x8), (struct CriMvPlyBuffers *)a2, (struct CriMvPlyVideoFrame *)a3, (struct CriMvPlyAlphaInfo *)a4);
+#endif  // !MS2_GMS2
   return 1;
 }
 #pragma optimize("", on)

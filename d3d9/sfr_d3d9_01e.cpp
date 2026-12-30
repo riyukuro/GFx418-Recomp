@@ -548,6 +548,7 @@ bool HAL::SetRenderTarget(RenderTarget* target, bool setState)
     entry.pRenderTarget = target;
     if (RenderTargetStack.GetSize() > 0)
     {
+#ifndef MS2_GMS2
         RenderTargetEntry& bottom = RenderTargetStack[0];
         bottom.pRenderTarget  = entry.pRenderTarget.GetPtr();
         bottom.OldMatrixState = entry.OldMatrixState;
@@ -556,6 +557,9 @@ bool HAL::SetRenderTarget(RenderTarget* target, bool setState)
         bottom.OldViewRect.x2 = entry.OldViewRect.x2;
         bottom.OldViewRect.y2 = entry.OldViewRect.y2;
         bottom.OldViewport    = entry.OldViewport;
+#else   // MS2_GMS2
+        RenderTargetStack[0] = entry;
+#endif  // !MS2_GMS2
     }
     else
         RenderTargetStack.PushBack(entry);
@@ -693,11 +697,19 @@ void HAL::DrawProcessedPrimitive(Primitive* prim, PrimitiveBatch* start, Primiti
         if (!item)
             continue;
 
+#ifndef MS2_GMS2
         // bit 3: the first mesh is 3D
         unsigned fillFlags = DeviceFlags;
         if (count)
             fillFlags |= (prim->Meshes[0].M.GetFormatBits() >> 1) & 8;
         unsigned          meshIndex = *(const unsigned*)((const UByte*)batch + 0x4c);   // PrimitiveBatch::MeshIndex
+#else   // MS2_GMS2
+        unsigned          meshIndex = *(const unsigned*)((const UByte*)batch + 0x4c);   // PrimitiveBatch::MeshIndex
+        // bit 3: the first mesh is 3D
+        unsigned fillFlags = DeviceFlags;
+        if (count)
+            fillFlags |= (prim->Meshes[0].M.GetFormatBits() >> 1) & 8;
+#endif  // !MS2_GMS2
         const ShaderPair* pso       = FUN_1427359d0(&SManager, prim->pFill, &fillFlags, batch->Type, batch->pFormat,
                                                     count, &Matrices, &prim->Meshes[meshIndex], &ShaderData);
 
@@ -2090,7 +2102,9 @@ const D3D9::ShaderPair* FUN_1427359d0(D3D9::ShaderManager* sm, PrimitiveFill* pf
     return &pso;
 }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // the SDK ShaderInterface::SetMatrix(sd, var, m, index, batch)
 static __forceinline void DfSetMatrix(D3D9::ShaderInterface* psi, const D3D9::ShaderPair& sd, unsigned var,
                                       const Matrix2F& m, unsigned index = 0, unsigned batch = 0)
@@ -2130,7 +2144,9 @@ bool FUN_142731310(D3D9::ShaderManager* sm, unsigned srcCount, Render::Texture**
     return true;
 }
 
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // StaticShaderManager::SetDrawableMergeFill
 // written from the decompile

@@ -895,11 +895,16 @@ void criSjRbf_GetChunk(void* ringBuffer, CriSint32 direction, CriUint32 requeste
         criCs_Enter(rb->Lock);
     if (direction == 0)
     {
+#ifndef MS2_GMS2
         CriUint32 contiguous = rb->Extra - rb->InputPosition + rb->Size;
         if (rb->InputFree < contiguous)
             contiguous = rb->InputFree;
         if (contiguous < requested)
             requested = contiguous;
+#else   // MS2_GMS2
+        CriUint32 contiguous = rb->InputFree < rb->Extra - rb->InputPosition + rb->Size ? rb->InputFree : rb->Extra - rb->InputPosition + rb->Size;
+        requested = contiguous < requested ? contiguous : requested;
+#endif  // !MS2_GMS2
         chunk->Size = requested;
         chunk->Data = rb->Data + rb->InputPosition;
         rb->InputPosition = (rb->InputPosition + requested) % rb->Size;
@@ -908,11 +913,16 @@ void criSjRbf_GetChunk(void* ringBuffer, CriSint32 direction, CriUint32 requeste
     }
     else if (direction == 1)
     {
+#ifndef MS2_GMS2
         CriUint32 contiguous = rb->Extra - rb->OutputPosition + rb->Size;
         if (rb->OutputFree < contiguous)
             contiguous = rb->OutputFree;
         if (contiguous < requested)
             requested = contiguous;
+#else   // MS2_GMS2
+        CriUint32 contiguous = rb->OutputFree < rb->Extra - rb->OutputPosition + rb->Size ? rb->OutputFree : rb->Extra - rb->OutputPosition + rb->Size;
+        requested = contiguous < requested ? contiguous : requested;
+#endif  // !MS2_GMS2
         chunk->Size = requested;
         chunk->Data = rb->Data + rb->OutputPosition;
         rb->OutputPosition = (rb->OutputPosition + requested) % rb->Size;
@@ -2357,6 +2367,7 @@ CriSint32 criSjUni_GetNumChainPool(void* streamJoint);
 #pragma optimize("s", on)                     // this exe CRI obj was built for size (/Os)
 // MS2-FUNCTIONAL: match demuxed USF chunks against the per-track filters and hand them to the matching track queues.
 // @0x140045474
+#ifndef MS2_GMS2
 void criusfdmx_exec_decode(void* object)
 {
     struct Chunk { CriUint8* Data; CriUint32 Size; CriUint32 Reserved; };
@@ -2520,6 +2531,7 @@ releaseFirst:
     if (demux->Flush == 1)
         demux->State = 2;
 }
+#endif  // !MS2_GMS2
 #pragma optimize("", on)
 
 // ---- MPEG video (PSFD section) macroblock reconstruction helpers ----

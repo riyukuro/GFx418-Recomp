@@ -325,7 +325,11 @@ namespace InstanceTraits { namespace fl_net {
         typedef Instances::fl_net::SharedObject InstanceType;
 
         SharedObject(VM& vm, const ClassInfo& ci);
+#ifndef MS2_GMS2
         virtual const char* GetAS3ObjectType() const { return "InstanceTraits::SharedObject"; }
+#else   // MS2_GMS2
+        virtual const char* GetAS3ObjectType() const { return "InstanceTraits::fl_net::SharedObject"; }
+#endif  // !MS2_GMS2
         Pickable<InstanceType> MakeInstance(SharedObject& t);                  // 0x142499590
         virtual void MakeObject(Value& result, Traits& t);      // 0x1424998f0
     };

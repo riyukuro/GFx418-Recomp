@@ -1436,7 +1436,9 @@ void TextField::GetInitialFormats(Render::Text::TextFormat* ptextFmt, Render::Te
 // image goes into the tag's image descriptor, sized by the tag (or the image, in twips) and moved up by its height
 // plus the vertical space, and the document is reformatted.
 // MS2-FUNCTIONAL 0x1425ba7d0: same code and frame; the exe keeps resBindData and pimgRes out of the cookie-guarded slots
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // @0x1425ba7d0
 void TextField::ProcessImageTags(Render::Text::StyledText::HTMLImageTagInfoArray& imageInfoArray)
 {
@@ -1470,8 +1472,14 @@ void TextField::ProcessImageTags(Render::Text::StyledText::HTMLImageTagInfoArray
                 Ptr<Render::Image> img;
                 if (!userImageProtocol)
                 {
+#ifndef MS2_GMS2
                     Ptr<ImageResource> pimgRes = GetMovieImpl()->GetImageResourceByLinkageId(GetResourceMovieDef(),
                                                                                              imgTagInfo.Url.ToCStr());
+#else   // MS2_GMS2
+                    MovieImpl* pmovie = GetMovieImpl();
+                    const char* purl = imgTagInfo.Url.ToCStr();
+                    Ptr<ImageResource> pimgRes = pmovie->GetImageResourceByLinkageId(GetResourceMovieDef(), purl);
+#endif  // !MS2_GMS2
                     if (!pimgRes)
                     {
                         if (GetLog())
@@ -1498,9 +1506,15 @@ void TextField::ProcessImageTags(Render::Text::StyledText::HTMLImageTagInfoArray
                 {
                     MemoryHeap* pimageHeap = md->GetWeakLib()->GetImageHeap();
                     ImageCreateInfo cinfo(ImageCreateInfo::Create_FileImage, pimageHeap, 0, Resource::Use_Bitmap);
+#ifndef MS2_GMS2
                     Ptr<State> pregistry = *md->GetStateAddRef(State::State_ImageFileHandlerRegistry);
                     Ptr<State> popener   = *md->GetStateAddRef(State::State_FileOpener);
                     cinfo.SetStates(md->GetLog(), popener, reinterpret_cast<ImageFileHandlerRegistry*>(pregistry.GetPtr()));
+#else   // MS2_GMS2
+                    cinfo.SetStates(md->GetLog(), Ptr<State>(*md->GetStateAddRef(State::State_FileOpener)),
+                                    reinterpret_cast<ImageFileHandlerRegistry*>(
+                                        Ptr<State>(*md->GetStateAddRef(State::State_ImageFileHandlerRegistry)).GetPtr()));
+#endif  // !MS2_GMS2
                     cinfo.pMovie = GetMovieImpl();
 
                     ImageCreator* pcreator =
@@ -1546,7 +1560,9 @@ void TextField::ProcessImageTags(Render::Text::StyledText::HTMLImageTagInfoArray
         }
     }
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // The state of mouse mouseIndex (the movie keeps four).
 static inline const MouseState* MouseStateOf(MovieImpl* proot, unsigned mouseIndex)

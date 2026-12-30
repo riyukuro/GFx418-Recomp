@@ -148,6 +148,48 @@ static void* ConstructFileEntry(void* self, const void** pvftable, LoadQueueEntr
     return w;
 }
 
+
+#ifdef MS2_GMS2
+static SF_FORCEINLINE InteractiveObject* EntryLevelMovie(const MovieRoot* proot, int level);
+
+// MovieRoot::GetLevel0Path, inlined in the exe.
+static SF_FORCEINLINE bool EntryLevel0Path(const MovieRoot* proot, String* ppath)
+{
+    if (EntryLevelMovie(proot, 0))
+    {
+        *ppath = proot->pMovieImpl->pMainMovieDef->GetFileURL();
+        if (URLBuilder::ExtractFilePath(ppath))
+            return true;
+    }
+    ppath->Clear();
+    return false;
+}
+
+SF_FORCEINLINE GFxAS2LoadQueueEntryMT_LoadCSS::GFxAS2LoadQueueEntryMT_LoadCSS(LoadQueueEntry* pentry, MovieRoot* proot)
+    : LoadQueueEntryMT(pentry, proot->pMovieImpl)
+{
+    GFxAS2LoadQueueEntry* pas2 = static_cast<GFxAS2LoadQueueEntry*>(pentry);
+    pLoadStates = *SF_NEW LoadStates(pMovieImpl->pMainMovieDef->pLoaderImpl, pMovieImpl->GetStateBag()->GetStateBagImpl());
+    String level0Path;
+    EntryLevel0Path(static_cast<MovieRoot*>(pMovieImpl->pASMovieRoot), &level0Path);
+    pTask = *SF_NEW GFxAS2LoadCSSTask(pLoadStates, level0Path, pas2->URL, pas2->CSSHolder);
+    Ptr<TaskManager> ptm = *static_cast<TaskManager*>(pMovieImpl->GetStateBag()->GetStateAddRef(State::State_TaskManager));
+    ptm->AddTask(pTask);
+}
+
+SF_FORCEINLINE GFxAS2LoadQueueEntryMT_LoadXML::GFxAS2LoadQueueEntryMT_LoadXML(LoadQueueEntry* pentry, MovieRoot* proot)
+    : LoadQueueEntryMT(pentry, proot->pMovieImpl), pASMovieRoot(proot)
+{
+    GFxAS2LoadQueueEntry* pas2 = static_cast<GFxAS2LoadQueueEntry*>(pentry);
+    pLoadStates = *SF_NEW LoadStates(pMovieImpl->pMainMovieDef->pLoaderImpl, pMovieImpl->GetStateBag()->GetStateBagImpl());
+    String level0Path;
+    EntryLevel0Path(pASMovieRoot, &level0Path);
+    pTask = *SF_NEW GFxAS2LoadXMLTask(pLoadStates, level0Path, pas2->URL, pas2->XMLHolder);
+    Ptr<TaskManager> ptm = *static_cast<TaskManager*>(pMovieImpl->GetStateBag()->GetStateAddRef(State::State_TaskManager));
+    ptm->AddTask(pTask);
+}
+
+#endif  // MS2_GMS2
 // The load states, the level-0 path, the task and the task start are all inlined in the exe, and each use re-reads
 // the movie from word 3.
 // MS2-FUNCTIONAL: raw words over the entry; the exe keeps the holder copy's Loader in rdi with a 0x60 frame; register
@@ -155,6 +197,7 @@ static void* ConstructFileEntry(void* self, const void** pvftable, LoadQueueEntr
 // @0x14291c400
 void* FUN_14291c400(void* self, LoadQueueEntry* pentry, MovieRoot* proot)
 {
+#ifndef MS2_GMS2
     UPInt*           w     = static_cast<UPInt*>(self);
     GFxAS2LoadQueueEntry* pas2 = static_cast<GFxAS2LoadQueueEntry*>(pentry);
     static_cast<LoadQueueEntryMT*>(self)->LoadQueueEntryMT::LoadQueueEntryMT(pentry, proot->pMovieImpl);
@@ -175,6 +218,9 @@ void* FUN_14291c400(void* self, LoadQueueEntry* pentry, MovieRoot* proot)
         FUN_14257dcb0(reinterpret_cast<void*>(w[5]));
     w[5] = reinterpret_cast<UPInt>(ptask);
     StartTask(reinterpret_cast<MovieImpl*>(w[3]), reinterpret_cast<void*>(w[5]));
+#else   // MS2_GMS2
+    static_cast<GFxAS2LoadQueueEntryMT_LoadCSS*>(self)->GFxAS2LoadQueueEntryMT_LoadCSS::GFxAS2LoadQueueEntryMT_LoadCSS(pentry, proot);
+#endif  // !MS2_GMS2
     return self;
 }
 
@@ -185,6 +231,7 @@ void* FUN_14291c400(void* self, LoadQueueEntry* pentry, MovieRoot* proot)
 // @0x14291c910
 void* FUN_14291c910(void* self, LoadQueueEntry* pentry, MovieRoot* proot)
 {
+#ifndef MS2_GMS2
     UPInt*           w     = static_cast<UPInt*>(self);
     GFxAS2LoadQueueEntry* pas2 = static_cast<GFxAS2LoadQueueEntry*>(pentry);
     static_cast<LoadQueueEntryMT*>(self)->LoadQueueEntryMT::LoadQueueEntryMT(pentry, proot->pMovieImpl);
@@ -206,6 +253,9 @@ void* FUN_14291c910(void* self, LoadQueueEntry* pentry, MovieRoot* proot)
         FUN_14257dcb0(reinterpret_cast<void*>(w[5]));
     w[5] = reinterpret_cast<UPInt>(ptask);
     StartTask(reinterpret_cast<MovieImpl*>(w[3]), reinterpret_cast<void*>(w[5]));
+#else   // MS2_GMS2
+    static_cast<GFxAS2LoadQueueEntryMT_LoadXML*>(self)->GFxAS2LoadQueueEntryMT_LoadXML::GFxAS2LoadQueueEntryMT_LoadXML(pentry, proot);
+#endif  // !MS2_GMS2
     return self;
 }
 
@@ -221,9 +271,37 @@ static SF_FORCEINLINE InteractiveObject* EntryLevelMovie(const MovieRoot* proot,
     return 0;
 }
 
+
+#ifdef MS2_GMS2
+// The constructor itself, for the function below.
+SF_FORCEINLINE GFxAS2LoadQueueEntryMT_LoadMovie::GFxAS2LoadQueueEntryMT_LoadMovie(LoadQueueEntry* pentry, MovieImpl* pmovie)
+    : LoadQueueEntryMT(pentry, pmovie), NewCharId(0x10001), CharSwitched(false), BytesLoaded(0), FirstFrameLoaded(false)
+{
+    bool stripped = false;
+    GFxAS2LoadQueueEntry* pas2 = static_cast<GFxAS2LoadQueueEntry*>(pQueueEntry);
+    if (pas2->pCharacter)
+    {
+        Ptr<DisplayObject> poldChar = pas2->pCharacter->ResolveCharacter(pMovieImpl);
+        if (poldChar)
+            stripped = (poldChar->GetResourceMovieDef()->GetSWFFlags() >> 4 & 1) != 0;
+    }
+    else if (pas2->Level != -1)
+    {
+        const MovieRoot* as2mr = static_cast<MovieRoot*>(pMovieImpl->pASMovieRoot);
+        if (EntryLevelMovie(as2mr, pas2->Level))
+            stripped = (EntryLevelMovie(as2mr, pas2->Level)->GetResourceMovieDef()->GetSWFFlags() >> 4 & 1) != 0;
+        else if (EntryLevelMovie(as2mr, 0))
+            stripped = (EntryLevelMovie(as2mr, 0)->GetResourceMovieDef()->GetSWFFlags() >> 4 & 1) != 0;
+    }
+    pPreloadTask = *SF_NEW MoviePreloadTask(pMovieImpl, pas2->URL, stripped, pentry->QuietOpen);
+    Ptr<TaskManager> ptm = *static_cast<TaskManager*>(pMovieImpl->GetStateBag()->GetStateAddRef(State::State_TaskManager));
+    ptm->AddTask(reinterpret_cast<Task*>(pPreloadTask.GetPtr()));
+}
+#endif  // MS2_GMS2
 // The movie load: a MoviePreloadTask reads the file while the movie polls LoadFinished. 0x58 bytes.
 // MS2-FUNCTIONAL: scheduling only: the exe loads the queue entry (word 4) between the NewCharId and CharSwitched stores; ours loads it after the FirstFrameLoaded store
 // @0x14291c690
+#ifndef MS2_GMS2
 void* FUN_14291c690(void* self, LoadQueueEntry* pentry, MovieImpl* pmovie)
 {
     UPInt*                w    = static_cast<UPInt*>(self);
@@ -263,6 +341,13 @@ void* FUN_14291c690(void* self, LoadQueueEntry* pentry, MovieImpl* pmovie)
     ptm->AddTask(reinterpret_cast<Task*>(w[5]));
     return self;
 }
+#else   // MS2_GMS2
+void* FUN_14291c690(void* self, LoadQueueEntry* pentry, MovieImpl* pmovie)
+{
+    static_cast<GFxAS2LoadQueueEntryMT_LoadMovie*>(self)->GFxAS2LoadQueueEntryMT_LoadMovie::GFxAS2LoadQueueEntryMT_LoadMovie(pentry, pmovie);
+    return self;
+}
+#endif  // !MS2_GMS2
 
 // Hands the load to the loader thread entry of its kind and cancels the pending entries it replaces.
 // @0x14292fc90

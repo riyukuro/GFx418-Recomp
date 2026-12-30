@@ -366,28 +366,52 @@ void DateObject::SetDate(SInt64 val)
     SInt64 days = val / 86400000;
     Time = (int)(val % 86400000);
     // whole 400 year cycles first, then the years one at a time
+#ifndef MS2_GMS2
     SInt64 cycles = days / 146097;
     Year = (int)cycles * 400 + 1970;
     days -= cycles * 146097;
+#else   // MS2_GMS2
+    SInt64 rest = days % 146097;
+    Year = (int)(days / 146097) * 400 + 1970;
+#endif  // !MS2_GMS2
     if (val >= 0)
     {
+#ifndef MS2_GMS2
         while (days >= (Date_IsLeapYear(Year) ? 366 : 365))
         {
             days -= Date_IsLeapYear(Year) ? 366 : 365;
+#else   // MS2_GMS2
+        while (rest >= (Date_IsLeapYear(Year) ? 366 : 365))
+        {
+            rest -= Date_IsLeapYear(Year) ? 366 : 365;
+#endif  // !MS2_GMS2
             Year++;
         }
     }
     else
     {
+#ifndef MS2_GMS2
         while (Alg::Abs(days) >= (Date_IsLeapYear(Year) ? 366 : 365))
         {
             Year--;
             days += Date_IsLeapYear(Year) ? 366 : 365;
+#else   // MS2_GMS2
+        while (Alg::Abs(rest) >= (Date_IsLeapYear(Year) ? 366 : 365))
+        {
+            Year--;
+            rest += Date_IsLeapYear(Year) ? 366 : 365;
+#endif  // !MS2_GMS2
         }
     }
+#ifndef MS2_GMS2
     JDate = (int)days;
     Date  = val;
     UpdateLocal();
+#else   // MS2_GMS2
+    JDate = (int)rest;
+    Date  = val;
+    UpdateLocal();
+#endif  // !MS2_GMS2
 }
 
 // @0x142992900

@@ -150,7 +150,18 @@ ViewMatrix3DEffect::~ViewMatrix3DEffect()
 
 void BlendModeEffect::ChainNext(BundleEntryRange* chain, BundleEntryRange*)
 {
+#ifndef MS2_GMS2
     ChainNextDefault(chain, StartEntry, EndEntry);
+#else   // MS2_GMS2
+    StartEntry.SetNextPattern(chain->GetFirst());
+    StartEntry.pChain      = 0;
+    StartEntry.ChainHeight = 0;
+    chain->GetLast()->SetNextPattern(&EndEntry);
+    EndEntry.pChain      = 0;
+    EndEntry.ChainHeight = 0;
+    Length = chain->GetLength() + 2;
+    chain->Init(&StartEntry, &EndEntry, Length);
+#endif  // !MS2_GMS2
 }
 
 // a set of filters that changes nothing draws its chain as is

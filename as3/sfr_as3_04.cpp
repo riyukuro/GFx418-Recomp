@@ -33,8 +33,68 @@
 // the registered class traits of a multiname (VM, 0x14250d760)
 namespace Scaleform { namespace GFx { namespace AS3 { const ClassTraits::Traits* FUN_14250d760(VM& vm, const Multiname& mn); }}}
 using Scaleform::GFx::AS3::FUN_14250d760;
+
+#ifdef MS2_GMS2
+namespace Scaleform {
+using Sfr04NsPtr = GFx::AS3::SPtr<GFx::AS3::Instances::Namespace>;
+// Out of line in every caller.
+template<> SF_NOINLINE inline void ArrayDataBase<Sfr04NsPtr, AllocatorDH<Sfr04NsPtr, 2>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize)
+{
+    const UPInt oldSize = Size;
+    if (newSize < oldSize)
+    {
+        AllocatorDH<Sfr04NsPtr, 2>::DestructArray(Data + newSize, oldSize - newSize);
+        if (newSize < (Policy.GetCapacity() >> 1))
+            Reserve(pheapAddr, newSize);
+    }
+    else if (newSize >= Policy.GetCapacity())
+        Reserve(pheapAddr, newSize + (newSize >> 2));
+    Size = newSize;
+}
+using Sfr04AttrPtr = GFx::AS3::SPtr<GFx::AS3::Instances::fl::XMLAttr>;
+template<> SF_NOINLINE inline void ArrayDataBase<Sfr04AttrPtr, AllocatorLH<Sfr04AttrPtr, 2>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize)
+{
+    const UPInt oldSize = Size;
+    if (newSize < oldSize)
+    {
+        AllocatorLH<Sfr04AttrPtr, 2>::DestructArray(Data + newSize, oldSize - newSize);
+        if (newSize < (Policy.GetCapacity() >> 1))
+            Reserve(pheapAddr, newSize);
+    }
+    else if (newSize >= Policy.GetCapacity())
+        Reserve(pheapAddr, newSize + (newSize >> 2));
+    Size = newSize;
+}
+} // namespace Scaleform
+#endif  // MS2_GMS2
 // VM: the class traits registered for name/ns (loaded ones first, then the builtin table).
 namespace Scaleform { namespace GFx { namespace AS3 {
+
+#ifdef MS2_GMS2
+namespace Instances {
+// The protected constructor, for the namespace made in place.
+struct Sfr33NsAccess19
+{
+    static SF_FORCEINLINE Pickable<Instances::Namespace> Make(InstanceTraits::fl::Namespace& itr, Abc::NamespaceKind kind, const ASString& uri, const Value& prefix)
+    {
+        return Pickable<Instances::Namespace>(new((MemAddressPtr)((void*)&itr), StatMV_VM, __FILE__, __LINE__)
+                                              Instances::Namespace(itr.GetVM(), itr.InstanceFactory, kind, uri, prefix));
+    }
+};
+}
+
+SF_FORCEINLINE Instances::Namespace::Namespace(VM& vm, NamespaceInstanceFactory* pfactory, Abc::NamespaceKind kind,
+                                               const ASString& uri, const Value& prefix)
+    : GASRefCountBase(vm.GetGCPtr())
+    , Kind(kind)
+    , IsInterface(false)
+    , VMRef(vm)
+    , Uri(uri)
+    , pFactory(pfactory)
+    , Prefix(prefix)
+{
+}
+#endif  // MS2_GMS2
 ClassTraits::Traits* Sfr27GetClassTraitsByName(VM* vm, const ASString* name, const Instances::Namespace* ns);
 }}}
 // Traits::GetConstructor, out of line in the exe (the InstanceTraits copy).
@@ -2400,15 +2460,34 @@ namespace InstanceTraits
         return Pickable<Instances::fl::XMLElement>(new(GetVM().GetMemoryHeap()) Instances::fl::XMLElement(t, ns, name, parent));
     }
 
+
+#ifdef MS2_GMS2
+    // The same, expanded in XMLElement::SetProperty and the parser's start tag.
+    static __forceinline Pickable<Instances::fl::XMLAttr> Sfr04NewXMLAttr(fl::XML& t, const Instances::Namespace& ns,
+                                                                         const ASString& name, const ASString& value,
+                                                                         Instances::fl::XML* parent)
+    {
+        return Pickable<Instances::fl::XMLAttr>(new(t.GetVM().GetMemoryHeap()) Instances::fl::XMLAttr(t, ns, name, value, parent));
+    }
+
+#endif  // MS2_GMS2
     // @0x14241b3e0
+#ifndef MS2_GMS2
     Pickable<Instances::fl::XMLAttr> fl::XML::MakeInstanceAttr(XML& t, const Instances::Namespace& ns, const ASString& name,
+#else   // MS2_GMS2
+    SF_NOINLINE Pickable<Instances::fl::XMLAttr> fl::XML::MakeInstanceAttr(XML& t, const Instances::Namespace& ns, const ASString& name,
+#endif  // !MS2_GMS2
                                                               const ASString& value, Instances::fl::XML* parent)
     {
         return Pickable<Instances::fl::XMLAttr>(new(GetVM().GetMemoryHeap()) Instances::fl::XMLAttr(t, ns, name, value, parent));
     }
 
     // @0x14241b850
+#ifndef MS2_GMS2
     Pickable<Instances::fl::XMLText> fl::XML::MakeInstanceText(XML& t, const StringDataPtr& str, Instances::fl::XML* parent)
+#else   // MS2_GMS2
+    __declspec(noinline) Pickable<Instances::fl::XMLText> fl::XML::MakeInstanceText(XML& t, const StringDataPtr& str, Instances::fl::XML* parent)
+#endif  // !MS2_GMS2
     {
         VM& vm = t.GetVM();
         const ASString text = vm.GetStringManager().CreateString(str.ToCStr(), str.GetSize());
@@ -3143,7 +3222,11 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                 InstanceTraits::fl::XML& itr = static_cast<InstanceTraits::fl::XML&>(GetInstanceTraits());
                 Instances::Namespace* ns = Sfr04IsQName(prop_name) ? &prop_name.GetNamespace() : vm.GetDefXMLNamespace();
                 if (ns == NULL) ns = &vm.GetPublicNamespace();
+#ifndef MS2_GMS2
                 a = itr.MakeInstanceAttr(itr, *ns,
+#else   // MS2_GMS2
+                a = InstanceTraits::Sfr04NewXMLAttr(itr, *ns,
+#endif  // !MS2_GMS2
                                       prop_name.Name.AsString(), c.AsString(), this);
                 // Attrs.PushBack(a) via an out-of-line ResizeNoConstruct; the exe calls the SPtr<Traits> copy 0x142420100, ours the identical XML one (Traits keeps FUN_142415520 inlined)
                 typedef SPtr<Instances::fl::XML> CtPtr; typedef Scaleform::ArrayData<CtPtr, Scaleform::AllocatorLH<CtPtr>, Scaleform::ArrayDefaultPolicy> CtData;
@@ -3265,6 +3348,64 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
         return true;
     }
 
+
+#ifdef MS2_GMS2
+    static __forceinline Pickable<XMLList> Sfr04NewXMLListLike(XMLList& self);
+    // XMLElement::HasAttr, expanded: an attribute of that name is there.
+    static __forceinline bool Sfr04HasAttr(const XMLElement& e, const Multiname& mn)
+    {
+        if (mn.Name.IsString())
+        {
+            const ASString name = mn.Name.AsString();
+            const UPInt size = e.Attrs.GetSize();
+            for (UPInt k = 0; k < size; ++k)
+            {
+                if (e.Attrs[k]->Matches(mn))
+                    return true;
+            }
+        }
+        return false;
+    }
+    // SPtr::Pick, expanded.
+    static __forceinline void Sfr04PickInto(SPtr<XML>& dest, XML* p)
+    {
+        XML* const old = dest.GetPtr();
+        if (p != old)
+        {
+            if (old)
+            {
+                if (reinterpret_cast<UPInt>(old) & 1)
+                    dest.GetRawRef() = reinterpret_cast<XML*>(reinterpret_cast<UPInt>(old) - 1);
+                else
+                    old->Release();
+            }
+            dest.GetRawRef() = p;
+        }
+    }
+    // A name whose release is expanded.
+    struct Sfr04StarName
+    {
+        union { Multiname Name; };
+        __forceinline Sfr04StarName(Instances::Namespace& ns, const Value& name) : Name(ns, name) {}
+        __forceinline ~Sfr04StarName() { Name.Name.~Value(); Name.Obj.~SPtr(); }
+    };
+    // The value of a name node.
+    struct Sfr04NodeValue : public Value
+    {
+        __forceinline explicit Sfr04NodeValue(ASStringNode* n) : Value(ASString(n)) {}
+        __forceinline explicit Sfr04NodeValue(const ASString& n) : Value(n) {}
+    };
+    // XMLList::ShallowCopy, expanded.
+    static __forceinline Pickable<XMLList> Sfr04CopyOf(XMLList& self)
+    {
+        Pickable<XMLList> result = Sfr04NewXMLListLike(self);
+        const UPInt n = self.List.GetSize();
+        for (UPInt i = 0; i < n; ++i)
+            result->List.PushBack(self.List[i]);
+        return result;
+    }
+
+#endif  // MS2_GMS2
     // E4X [[Put]] on a list. An index at or past the end appends a new node to the target (an attribute, a text
     // or an element of the target name) after the last item; the indexed item then takes the value: an attribute
     // is set on its parent, a list is spliced in its place, a node or string replaces it in its parent, anything
@@ -3274,7 +3415,11 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
     CheckResult XMLList::SetProperty(const Multiname& prop_name, const Value& value)
     {
         VM& vm = GetVM();
+#ifndef MS2_GMS2
         UInt32 i = 0;
+#else   // MS2_GMS2
+        UInt32 i;
+#endif  // !MS2_GMS2
 
         if (GetVectorInd(prop_name, i))
         {
@@ -3319,9 +3464,14 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                 InstanceTraits::fl::XML& itr_xml = static_cast<InstanceTraits::fl::XML&>(*vm.GetXMLSupport().GetITraitsXML());
 
                 const bool isAttribute = TargetNamespace && TargetProperty &&
+#ifndef MS2_GMS2
                                          Multiname(*TargetNamespace, Value(ASString(TargetProperty))).IsAttr();
+#else   // MS2_GMS2
+                                         Multiname(*TargetNamespace, Sfr04NodeValue(ASString(TargetProperty))).IsAttr();
+#endif  // !MS2_GMS2
                 if (isAttribute)
                 {
+#ifndef MS2_GMS2
                     Multiname target_mn(*TargetNamespace, Value(ASString(TargetProperty)));
                     if (target_mn.Name.IsString())
                     {
@@ -3332,10 +3482,19 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                                 return false;
                         }
                     }
+#else   // MS2_GMS2
+                    Multiname target_mn(*TargetNamespace, Sfr04NodeValue(ASString(TargetProperty)));
+                    if (Sfr04HasAttr(*rElement, target_mn))
+                        return false;
+#endif  // !MS2_GMS2
                     y = itr_xml.MakeInstanceAttr(itr_xml, *TargetNamespace, ASString(TargetProperty),
                                                  vm.GetStringManager().CreateEmptyString(), r);
                 }
+#ifndef MS2_GMS2
                 else if (TargetProperty == NULL || strcmp(TargetProperty->pData, "*") == 0)
+#else   // MS2_GMS2
+                else if (TargetProperty == NULL || ASString(TargetProperty) == "*")
+#endif  // !MS2_GMS2
                     y = itr_xml.MakeInstanceText(itr_xml, StringDataPtr("", 0), r);
                 else
                     y = itr_xml.MakeInstanceElement(itr_xml, *TargetNamespace, ASString(TargetProperty), r);
@@ -3363,9 +3522,20 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                     }
 
                     if (IsXMLObject(value))
+#ifndef MS2_GMS2
                         y->AS3setName(Value::GetUndefined(), Value(static_cast<XML*>(value.GetObject())->GetName()));
+#else   // MS2_GMS2
+                        y->AS3setName(Value::GetUndefined(), Sfr04NodeValue(static_cast<XML*>(value.GetObject())->GetName()));
+#endif  // !MS2_GMS2
                     else if (IsXMLListObject(value))
+#ifndef MS2_GMS2
                         y->AS3setName(Value::GetUndefined(), Value(static_cast<XMLList*>(value.GetObject())->TargetProperty));
+#else   // MS2_GMS2
+                        {
+                            const Value name(static_cast<XMLList*>(value.GetObject())->TargetProperty);
+                            y->AS3setName(Value::GetUndefined(), name);
+                        }
+#endif  // !MS2_GMS2
                 }
 
                 List.PushBack(y);
@@ -3385,9 +3555,17 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                 if (isTextValue)
                 {
                     ASString strValue = vm.GetStringManager().CreateEmptyString();
+#ifndef MS2_GMS2
                     if (!value.Convert2String(strValue))
+#else   // MS2_GMS2
+                    if (value.Convert2String(strValue))
+                        V.Assign(strValue);
+                    else
+#endif  // !MS2_GMS2
                         return false;
+#ifndef MS2_GMS2
                     V.Assign(strValue);
+#endif  // !MS2_GMS2
                 }
             }
 
@@ -3404,7 +3582,11 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
             }
             else if (IsXMLListObject(V))
             {
+#ifndef MS2_GMS2
                 SPtr<XMLList> c = static_cast<XMLList*>(V.GetObject())->ShallowCopy();
+#else   // MS2_GMS2
+                SPtr<XMLList> c = Sfr04CopyOf(*static_cast<XMLList*>(V.GetObject()));
+#endif  // !MS2_GMS2
                 XML* parent = xml->Parent;
                 const UPInt csize = c->List.GetSize();
 
@@ -3417,7 +3599,11 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                         if (!eparent->Replace(q, Value(c)))
                             return false;
                         for (UPInt j = 0; j < csize; ++j)
+#ifndef MS2_GMS2
                             c->List[j] = eparent->Children[q + j];
+#else   // MS2_GMS2
+                            c->List[j] = eparent->Children[q + j].GetPtr();
+#endif  // !MS2_GMS2
                     }
                 }
 
@@ -3444,10 +3630,19 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                         XML* r_value = c->List[j];
                         if (l_value && r_value->GetKind() != XML::kElement)
                         {
+#ifndef MS2_GMS2
                             const Multiname mn(l_value->GetCurrNamespace(), Value(vm.GetStringManager().CreateConstString("*")));
+#else   // MS2_GMS2
+                            const Sfr04StarName mn(l_value->GetCurrNamespace(), Value(l_value->GetVM().GetStringManager().CreateConstString("*")));
+#endif  // !MS2_GMS2
                             Pickable<XML> new_xml = l_value->DeepCopy(l_value->Parent);
+#ifndef MS2_GMS2
                             List[i + j] = new_xml;
                             if (!new_xml->SetProperty(mn, Value(r_value)))
+#else   // MS2_GMS2
+                            Sfr04PickInto(List[i + j], new_xml.GetPtr());
+                            if (!new_xml->SetProperty(mn.Name, Value(r_value)))
+#endif  // !MS2_GMS2
                                 return false;
                         }
                         else
@@ -3464,7 +3659,13 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                     if (xml->GetChildIndex(q))
                     {
                         XMLElement* eparent = static_cast<XMLElement*>(parent);
+#ifndef MS2_GMS2
                         if (!eparent->Replace(q, V) || eparent->Children.GetSize() <= q)
+#else   // MS2_GMS2
+                        if (!eparent->Replace(q, V))
+                            return false;
+                        if (eparent->Children.GetSize() <= q)
+#endif  // !MS2_GMS2
                             return false;
                         V.Assign(eparent->Children[q]);
                     }
@@ -3473,7 +3674,12 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                 if (V.IsString())
                 {
                     InstanceTraits::fl::XML& itr_xml = static_cast<InstanceTraits::fl::XML&>(*vm.GetXMLSupport().GetITraitsXML());
+#ifndef MS2_GMS2
                     List[i] = Pickable<XML>(new(itr_xml.GetVM().GetMemoryHeap()) XMLText(itr_xml, V.AsString(), parent));
+#else   // MS2_GMS2
+                    const ASString text = V.AsString();
+                    List[i] = Pickable<XML>(new(itr_xml.GetVM().GetMemoryHeap()) XMLText(itr_xml, text, parent));
+#endif  // !MS2_GMS2
                 }
                 else
                     List[i] = static_cast<XML*>(V.GetObject());
@@ -3919,12 +4125,22 @@ namespace Scaleform { namespace GFx { namespace AS3 { namespace Instances { name
                 nr.Add(prefix);
         }
 
+#ifndef MS2_GMS2
         UPInt n = Attrs.GetSize();
         for (UPInt i = 0; i < n; ++i)
+#else   // MS2_GMS2
+        UPInt i;
+        UPInt n = Attrs.GetSize();
+        for (i = 0; i < n; ++i)
+#endif  // !MS2_GMS2
             Attrs[i]->ResolveNamespaces(nr, lp);
 
         n = Children.GetSize();
+#ifndef MS2_GMS2
         for (UPInt i = 0; i < n; ++i)
+#else   // MS2_GMS2
+        for (i = 0; i < n; ++i)
+#endif  // !MS2_GMS2
             Children[i]->ResolveNamespaces(nr, lp);
     }
 
@@ -5118,7 +5334,11 @@ static UPInt FUN_CurrScopeBase(const VM* vm)
 // The exe inlines the Classes::UserDefined constructor. The SDK's placement new is null-checked, so the class
 // pointer comes from a ?: on Alloc(); the ctor's StoreScopeStack goes through the new class's own traits.
 // @0x142419e50
+#ifndef MS2_GMS2
 SPtr<Class> ClassTraits::Traits::FUN_142419e50()
+#else   // MS2_GMS2
+Pickable<Class> ClassTraits::Traits::FUN_142419e50()
+#endif  // !MS2_GMS2
 {
     ClassTraits::Traits* self = this;
     void* mem = self->Alloc();
@@ -5130,8 +5350,13 @@ SPtr<Class> ClassTraits::Traits::FUN_142419e50()
            (Class*)mem)
         : NULL;
     InstanceTraits::Traits& itr = self->GetInstanceTraits();
+#ifndef MS2_GMS2
     SPtr<Class> result(cls);
     itr.SetConstructor(Pickable<Class>(cls));
+#else   // MS2_GMS2
+    const Pickable<Class> result(cls, PickValue);
+    itr.SetConstructor(Pickable<Class>(cls));
+#endif  // !MS2_GMS2
     AS3::Sfr31StoreScopeStack(reinterpret_cast<UPInt>(static_cast<AS3::Traits*>(&itr)), FUN_CurrScopeBase(self->pVM), reinterpret_cast<UPInt*>(&self->pVM->ScopeStack));
     itr.Add2StoredScopeStack(AS3::Value(result.GetPtr()));
     static_cast<Scaleform::GFx::AS3::Classes::UserDefined*>(result.GetPtr())->CallStaticConstructor();
@@ -5889,15 +6114,45 @@ namespace Scaleform { namespace GFx { namespace AS3
     static const VM::ErrorID kXMLPrefixNotBound = (VM::ErrorID)1083;
     static const VM::ErrorID kXMLBadQName       = (VM::ErrorID)1084;
 
+
+#ifdef MS2_GMS2
+    // The namespace object of a prefix declared in an element, made in place.
+    static SF_FORCEINLINE Pickable<Instances::Namespace> MakeNamespaceInline(VM& vm, Abc::NamespaceKind kind, const ASString& uri, const ASString& prefix_name)
+    {
+        InstanceTraits::fl::Namespace& itr = static_cast<InstanceTraits::fl::Namespace&>(vm.GetClassTraitsNamespace().GetInstanceTraits());
+        const Value prefix(prefix_name);
+        return Instances::Sfr33NsAccess19::Make(itr, kind, uri, prefix);
+    }
+    // A string value made in place in the caller.
+    struct Sfr04PrefixValue : public Value
+    {
+        SF_FORCEINLINE explicit Sfr04PrefixValue(const ASString& n) : Value(n) {}
+    };
+#endif  // MS2_GMS2
     // an "xmlns" or "xmlns:prefix" attribute
     static inline bool IsNsDeclAttr(UPInt len, const char* an)
     {
+#ifndef MS2_GMS2
         return len >= 5 && an[0] == 'x' && an[1] == 'm' && an[2] == 'l' && an[3] == 'n' && an[4] == 's';
+#else   // MS2_GMS2
+        return len > 4 && an[0] == 'x' && an[1] == 'm' && an[2] == 'l' && an[3] == 'n' && an[4] == 's';
+#endif  // !MS2_GMS2
     }
 
+
+#ifdef MS2_GMS2
+    // XMLElement::AddAttr, expanded in the parser's start tag
+    static __forceinline void Sfr04AddAttr(Instances::fl::XMLElement& el, const Instances::Namespace& ns, const ASString& name,
+                                           const ASString& value)
+    {
+        InstanceTraits::fl::XML& itr = static_cast<InstanceTraits::fl::XML&>(el.GetInstanceTraits());
+        el.Attrs.PushBack(SPtr<Instances::fl::XMLAttr>(InstanceTraits::Sfr04NewXMLAttr(itr, ns, name, value, &el)));
+    }
+#endif  // MS2_GMS2
     // MS2-FUNCTIONAL: the exe inlines MakeInstance (the Namespace / XMLAttr constructors) and the XML/XMLAttr
     // array growth
     // @0x142424100
+#ifndef MS2_GMS2
     void XMLParser::StartElementExpatCallback(void* userData, const char* name, const char** atts)
     {
         XMLParser* p = static_cast<XMLParser*>(userData);
@@ -6043,6 +6298,166 @@ namespace Scaleform { namespace GFx { namespace AS3
 
         p->CurrElement = ptr_el;
     }
+#else   // MS2_GMS2
+    void XMLParser::StartElementExpatCallback(void* userData, const char* name, const char** atts)
+    {
+        XMLParser* p = static_cast<XMLParser*>(userData);
+        p->SetNodeKind(kElement);
+        p->KindStack.PushBack(kElement);
+        InstanceTraits::fl::XML& itr = p->ITr;
+        VM& vm = itr.GetVM();
+        StringManager& sm = vm.GetStringManager();
+
+        // the namespaces declared on this element
+        ArrayDH<SPtr<Instances::Namespace> > namespaces(vm.GetMemoryHeap());
+        for (unsigned i = 0; atts[i]; ++i)
+        {
+            const char* an = atts[i];
+            const UPInt len = SFstrlen(an);
+            if (len != 0 && an[0] == p->NsSeparator)
+            {
+                vm.ThrowTypeError(VM::Error(kXMLBadQName, vm, an));
+                XML_StopParser(p->Parser, 0);
+                return;
+            }
+            if (len > 4 && an[0] == 'x' && an[1] == 'm' && an[2] == 'l' && an[3] == 'n' && an[4] == 's')
+            {
+                ASString ns_prefix = sm.CreateEmptyString();
+                if (len > 5 && an[5] == p->NsSeparator)
+                    ns_prefix = sm.CreateString(an + 6);
+                const ASString ns_uri = sm.CreateString(atts[++i]);
+                SPtr<Instances::Namespace> ns(MakeNamespaceInline(vm, Abc::NS_Public, ns_uri, ns_prefix));
+                typedef SPtr<Instances::Namespace> NsPtr;
+                typedef Scaleform::ArrayDataDH<NsPtr, Scaleform::AllocatorDH<NsPtr>, Scaleform::ArrayDefaultPolicy>
+                    NsPtrData;
+                NsPtrData* d = reinterpret_cast<NsPtrData*>(&namespaces);
+                d->ResizeNoConstruct(d->pHeap, d->Size + 1);
+                NsPtrData::AllocatorType::Construct(d->Data + d->Size - 1, ns);
+            }
+            else
+                ++i;
+        }
+
+        const char* delim = SFstrchr(name, p->NsSeparator);
+        if (delim == name)
+        {
+            vm.ThrowTypeError(VM::Error(kXMLBadQName, vm, name));
+            XML_StopParser(p->Parser, 0);
+            return;
+        }
+        ASString ns_prefix = sm.CreateEmptyString();
+        ASString el_name = sm.CreateEmptyString();
+        if (delim)
+        {
+            ns_prefix = sm.CreateString(name, delim - name);
+            el_name = sm.CreateString(delim + 1);
+        }
+        else
+            el_name = sm.CreateString(name);
+
+        // the element's namespace: by prefix here, then in the parent; an unprefixed name takes the default xml
+        // namespace (a local declaration of its uri first), else the public one
+        Instances::Namespace* ns = NULL;
+        bool found = false;
+        for (UPInt i = 0; i < namespaces.GetSize(); ++i)
+        {
+            Instances::Namespace* cand = namespaces[i];
+            const Value& pr = cand->GetPrefix();
+            if (pr.IsString() && pr.AsString() == ns_prefix)
+            {
+                ns = cand;
+                found = true;
+                break;
+            }
+        }
+        if (!found)
+        {
+            if (p->CurrElement)
+                ns = p->CurrElement->FindNamespaceByPrefix(ns_prefix, NULL);
+            if (ns == NULL)
+            {
+                if (ns_prefix.GetSize() == 0)
+                {
+                    ns = vm.GetDefXMLNamespace();
+                    if (ns)
+                    {
+                        bool found_local = false;
+                        for (UPInt i = 0; i < namespaces.GetSize(); ++i)
+                        {
+                            Instances::Namespace* cand = namespaces[i];
+                            if (cand->GetUri() == ns->GetUri())
+                            {
+                                ns = cand;
+                                found_local = true;
+                                break;
+                            }
+                        }
+                        if (!found_local && p->CurrElement)
+                        {
+                            Instances::Namespace* local_ns = p->CurrElement->FindNamespaceByURI(ns->GetUri(), NULL);
+                            if (local_ns)
+                                ns = local_ns;
+                        }
+                    }
+                    else
+                    {
+                        ns = &vm.GetPublicNamespace();
+                    }
+                }
+                else
+                {
+                    vm.ThrowTypeError(VM::Error(kXMLPrefixNotBound, vm, Sfr04PrefixValue(ns_prefix), name));
+                    XML_StopParser(p->Parser, 0);
+                    return;
+                }
+            }
+        }
+
+        Pickable<Instances::fl::XMLElement> el = itr.MakeInstanceElement(itr, *ns, el_name, p->CurrElement.GetPtr());
+        SPtr<Instances::fl::XML> ptr_el(el);
+        if (p->CurrElement && p->CurrElement->GetKind() == Instances::fl::XML::kElement)
+            p->CurrElement->AppendChild(ptr_el);
+        else
+            p->RootElements.PushBack(ptr_el);
+
+        for (UPInt i = 0; i < namespaces.GetSize(); ++i)
+        {
+            if (namespaces[i]->GetPrefix().IsString())
+                el->Namespaces.Namespaces.PushBack(namespaces[i]);
+        }
+
+        // the attributes (unprefixed ones are in the public namespace)
+        ASString aname = sm.CreateEmptyString();
+        for (unsigned i = 0; atts[i]; ++i)
+        {
+            const char* an = atts[i];
+            if (IsNsDeclAttr(SFstrlen(an), an))
+            {
+                ++i;
+                continue;
+            }
+            const char* adelim = SFstrchr(an, p->NsSeparator);
+            const ASString value = sm.CreateString(atts[++i]);
+            const Instances::Namespace* ans;
+            if (adelim == NULL)
+            {
+                aname = sm.CreateString(an);
+                ans = &vm.GetPublicNamespace();
+            }
+            else
+            {
+                const ASString apre = sm.CreateString(an, adelim - an);
+                aname = sm.CreateString(adelim + 1);
+                ans = ptr_el->FindNamespaceByPrefix(apre, NULL);
+                if (ans == NULL)
+                    ans = &vm.GetPublicNamespace();
+            }
+            Sfr04AddAttr(*el.GetPtr(), *ans, aname, value);
+        }
+
+        p->CurrElement = ptr_el;
+    }
+#endif  // !MS2_GMS2
 }}} // namespace Scaleform::GFx::AS3
 
 // The builtin ClassInfo registry of GlobalObjectCPP (+0x38): a GH hash keyed by the borrowed class name, as declared
@@ -6279,7 +6694,9 @@ template void Scaleform::ArrayDataBase<Scaleform::GFx::AS3::XMLParser::Kind, Sca
 
 
 // The out-of-line array resize and insert/remove instances of this range.
+#ifndef MS2_GMS2
 template void Scaleform::ArrayDataBase<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::Namespace>, Scaleform::AllocatorDH<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::Namespace>, 2>, Scaleform::ArrayDefaultPolicy>::ResizeNoConstruct(const void*, Scaleform::UPInt);
+#endif  // !MS2_GMS2
 template void Scaleform::ArrayDataBase<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::Namespace>, Scaleform::AllocatorLH<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::Namespace>, 2>, Scaleform::ArrayDefaultPolicy>::ResizeNoConstruct(const void*, Scaleform::UPInt);
 template void Scaleform::ArrayDataBase<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::fl::XML>, Scaleform::AllocatorLH<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::Instances::fl::XML>, 2>, Scaleform::ArrayDefaultPolicy>::ResizeNoConstruct(const void*, Scaleform::UPInt);
 template void Scaleform::ArrayDataBase<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::ClassTraits::Traits>, Scaleform::AllocatorLH<Scaleform::GFx::AS3::SPtr<Scaleform::GFx::AS3::ClassTraits::Traits>, 2>, Scaleform::ArrayDefaultPolicy>::ResizeNoConstruct(const void*, Scaleform::UPInt);

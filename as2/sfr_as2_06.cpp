@@ -225,6 +225,11 @@
 #include "../include/render/text_core.h"
 #include "../include/gfx/as2/as2_hashaccess.h"
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#include "../include/gfx/as2/as2_stringmanager_gms2.h"
+#endif  // MS2_GMS2
+
 // Stores *value under key in the hash at owner+0x10 and releases the passed reference (a folded hash set; the
 // prototype table of GlobalContext here). Defined in sfr_video_01.
 void FUN_14000c280(void* owner, unsigned key, void** value);
@@ -239,6 +244,13 @@ class FunctionHandler;
 template <> inline void LogBase<AS2::Environment>::LogError(const char* pfmt, ...) const;
 
 namespace AS2 {
+
+#ifdef MS2_GMS2
+}}
+// The member table's exact lookup is a call in every function of this unit.
+template<> template<> SPInt GFx::ASStringHash_GC<GFx::AS2::Member>::SetType::findIndexAlt<GFx::ASString>(const GFx::ASString&) const;
+namespace GFx { namespace AS2 {
+#endif  // MS2_GMS2
 
 // The member table's findIndexAlt (exact / ignoring case), COMDATs the exe calls out of line.
 MS2_AS2_HASH_FINDINDEX(Member)
@@ -1003,7 +1015,7 @@ Environment::TryDescr Environment::PopTryBlock()
 
 // MS2-FUNCTIONAL register choice: the exe keeps the builtin offset in edx and adds the table base to it.
 // @0x14296f770
-Value Environment::PrimitiveToTempObject(int index)
+Value /*GMS2 SF_NOINLINE Value*/ Environment::PrimitiveToTempObject(int index)
 {
     ASBuiltinType ctorName;
 
@@ -1023,7 +1035,12 @@ Value Environment::PrimitiveToTempObject(int index)
             return Value();
     }
 
+#ifndef MS2_GMS2
     Ptr<Object> obj = *OperatorNew(GetBuiltin(ctorName), 1, GetTopIndex() - index);
+#else   // MS2_GMS2
+    Ptr<Object> obj = *OperatorNew(
+        GlobalContext_GetStringManager(StringContext.pContext)->GetBuiltin(ctorName), 1, GetTopIndex() - index);
+#endif  // !MS2_GMS2
     return Value(obj);
 }
 
@@ -3443,6 +3460,7 @@ bool Environment::IsAvailable(const ASString& name, const WithStackArray* withSt
 // test, a non-function member gives 0).
 // MS2-FUNCTIONAL: LTCG codegen: the exe inlines Value::ToFunction (AS2_Value.cpp) and keeps the FunctionRef fields in
 // registers across the OperatorNew call
+#ifndef MS2_GMS2
 // @0x14296e520
 Object* Environment::OperatorNew(Object* package, const ASString& className, int nargs, int argsTopOff)
 {
@@ -3456,12 +3474,22 @@ Object* Environment::OperatorNew(Object* package, const ASString& className, int
     }
     return 0;
 }
+#endif  // !MS2_GMS2
 
+
+#ifdef MS2_GMS2
+// FunctionRefBase::operator==: the same function object.
+static SF_FORCEINLINE bool FunctionRefEqual(const FunctionRefBase& a, const FunctionRefBase& b)
+{
+    return a.Function == b.Function;
+}
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL: new Object(x) wraps x; otherwise creates the instance through the prototype's __constructor__,
 // always runs the constructor (its return value is ignored) and returns the new object with an added reference.
 // @0x14296dde0
 Object* Environment::OperatorNew(const FunctionRef& constructor, int nargs, int argsTopOff)
 {
+#ifndef MS2_GMS2
     if (argsTopOff < 0)
         argsTopOff = GetTopIndex();
 
@@ -3510,7 +3538,84 @@ Object* Environment::OperatorNew(const FunctionRef& constructor, int nargs, int 
     ctor.Invoke(FnCall(&result, pnew, this, nargs, argsTopOff));
     pnew->AddRef();
     return pnew;
+#else   // MS2_GMS2
+    if (argsTopOff < 0)
+        argsTopOff = GetTopIndex();
+
+    if (nargs == 1 && FunctionRefEqual(constructor, GetConstructor(ASBuiltin_Object)))
+    {
+        // new Object(x): a primitive becomes its wrapper object, an object is returned as is.
+        Value objVal;
+        const Value& arg = *Stack.pCurrent;
+        if (arg.GetType() == Value::BOOLEAN || arg.GetType() == Value::NUMBER || arg.GetType() == Value::INTEGER ||
+            arg.GetType() == Value::STRING)
+            objVal = PrimitiveToTempObject(0);
+        else if (arg.GetType() == Value::OBJECT || arg.GetType() == Value::CHARACTER)
+            objVal = arg;
+        if (!objVal.IsUndefined())
+        {
+            Object* pobj = objVal.ToObject(this);
+            if (pobj)
+                pobj->AddRef();
+            return pobj;
+        }
+    }
+
+    Ptr<Object> pnew;
+    Value prototypeVal;
+    if (!constructor->GetMemberRaw(GetSC(), GetBuiltin(ASBuiltin_prototype), &prototypeVal))
+        prototypeVal.SetAsObject(GetPrototype(ASBuiltin_Object));
+
+    // The prototype's __constructor__ (set by extends) creates the instance.
+    Object* proto = prototypeVal.ToObject(this);
+    FunctionRef ctor(constructor, FunctionRefCopyTag());
+    Value ctorVal;
+    // The image looks "constructor" up here (index 79), not "__constructor__".
+    if (proto && proto->GetMemberRaw(GetSC(), GetBuiltin(ASBuiltin_constructor), &ctorVal) && ctorVal.IsFunction()
+        && !ValueToFunctionInline(ctorVal, this).IsNull())
+        ctor = ValueToFunctionInline(ctorVal, this);
+
+    pnew = *ctor->CreateNewObject(this);
+    if (pnew)
+    {
+        pnew->Set__proto__(GetSC(), prototypeVal.ToObject(this));
+        pnew->Set__constructor__(GetSC(), constructor);
+
+        Value result;
+        // The given constructor runs, not the one that made the instance.
+        constructor.Invoke(FnCall(&result, pnew, this, nargs, argsTopOff));
+        Object* pret = pnew;
+        pret->AddRef();
+        return pret;
+    }
+    else
+    {
+        ASStringContext* psc = GetSC();
+        ASString className = psc->pContext->FindClassName(this, constructor.GetObjectPtr());
+        ASString ctorName  = psc->pContext->FindClassName(this, ctor.GetObjectPtr());
+        LogScriptError("%s::CreateNewObject returned NULL during creation of %s class instance.",
+                       ctorName.ToCStr(), className.ToCStr());
+    }
+    return 0;
+#endif  // !MS2_GMS2
 }
+
+#ifdef MS2_GMS2
+// After the other overload: the image's compiler already knows that function's body here.
+// @0x14296e520
+Object* Environment::OperatorNew(Object* package, const ASString& className, int nargs, int argsTopOff)
+{
+    Value ctor;
+    if (package->GetMember(this, className, &ctor))
+    {
+        if (ctor.IsFunction())
+        {
+            return OperatorNew(ValueToFunctionInline(ctor, this), nargs, argsTopOff);
+        }
+    }
+    return 0;
+}
+#endif  // MS2_GMS2
 
 // MovieRoot::GetLevelMovie (sfr_as2_05), which the exe inlines here.
 static SF_INLINE Sprite* IsAvailable_GetLevelMovie(const MovieImpl* pmovie, int level)

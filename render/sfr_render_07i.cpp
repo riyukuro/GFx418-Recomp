@@ -297,7 +297,12 @@ void RenderTarget::SetInUse(bool inUse)
 
 void RenderTarget::Release()
 {
+#ifndef MS2_GMS2
     if (--RefCount > 0)
+#else   // MS2_GMS2
+    RefCount--;
+    if (RefCount > 0)
+#endif  // !MS2_GMS2
         return;
     if (pBuffer->GetType() != RBuffer_Temporary || RTStatus == RTS_Lost)
     {
@@ -305,7 +310,12 @@ void RenderTarget::Release()
         return;
     }
     // no longer referenced: reusable for anything
+#ifndef MS2_GMS2
     getManager()->moveToFront(ListType > RBCL_ThisFrame ? RBCL_Reuse_LRU : RBCL_Reuse_ThisFrame, this);
+#else   // MS2_GMS2
+    RBCacheListType eList = ListType > RBCL_ThisFrame ? RBCL_Reuse_LRU : RBCL_Reuse_ThisFrame;
+    getManager()->moveToFront(eList, this);
+#endif  // !MS2_GMS2
     RTStatus = RTS_Available;
 }
 
@@ -323,9 +333,19 @@ void RenderTarget::onEvict()
 
 void DepthStencilBuffer::Release()
 {
+#ifndef MS2_GMS2
     if (--RefCount > 0)
+#else   // MS2_GMS2
+    RefCount--;
+    if (RefCount > 0)
+#endif  // !MS2_GMS2
         return;
+#ifndef MS2_GMS2
     getManager()->moveToFront(ListType > RBCL_ThisFrame ? RBCL_Reuse_LRU : RBCL_Reuse_ThisFrame, this);
+#else   // MS2_GMS2
+    RBCacheListType eList = ListType > RBCL_ThisFrame ? RBCL_Reuse_LRU : RBCL_Reuse_ThisFrame;
+    getManager()->moveToFront(eList, this);
+#endif  // !MS2_GMS2
 }
 
 void DepthStencilBuffer::onEvict()

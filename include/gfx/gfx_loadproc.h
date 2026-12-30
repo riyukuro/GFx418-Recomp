@@ -80,6 +80,21 @@ public:
     virtual bool IsInitImportActionsTag() const;
 };
 
+#ifdef MS2_GMS2
+// What the loader knows about the file being read: its stream, where the data starts and ends, the file header.
+struct __declspec(align(16)) LoadProcessInfo
+{
+    Stream          ProcessStream;
+    UInt32          FileStartPos;      // +0x270 offset of the SWF data in the file
+    UInt32          FileEndPos;        // +0x274 end of the SWF data
+    UInt32          NextActionBlock;   // +0x278
+    MovieHeaderData Header;            // +0x280 the file header
+    UInt16          SWFFileAttributes; // +0x300 FileAttributes tag flags
+
+    LoadProcessInfo(MemoryHeap* heap) : ProcessStream(0, heap, 0, 0), SWFFileAttributes(0) {}
+};
+#endif  // MS2_GMS2
+
 class LoadProcess : public LoaderTask, public LogBase<LoadProcess>
 {
 public:
@@ -90,7 +105,11 @@ public:
     };
 
     // The stream of the tag being read: the SWF stream, or another one while a nested block is parsed.
+#ifndef MS2_GMS2
     Stream* GetStream() { return !pAltStream ? &ProcessStream : pAltStream; }
+#else   // MS2_GMS2
+    Stream* GetStream() { return !pAltStream ? &Info.ProcessStream : pAltStream; }
+#endif  // !MS2_GMS2
 
     unsigned GetLoadingFrame() const { return pLoadData->GetLoadingFrame(); }
     // A streaming sound block belongs to the frame of the timeline being loaded.
@@ -169,7 +188,11 @@ public:
     void  SetPosition(int pos) { GetStream()->SetPosition(pos); }
 
     // Bytes of the SWF data read so far.
+#ifndef MS2_GMS2
     unsigned GetBytesLoaded() { return GetStream()->Tell() - FileStartPos; }
+#else   // MS2_GMS2
+    unsigned GetBytesLoaded() { return GetStream()->Tell() - Info.FileStartPos; }
+#endif  // !MS2_GMS2
 
     // Hands the tags of the finished frame to the timeline being loaded (exe 0x1426385d0).
     void           CommitFrameTags();
@@ -185,7 +208,11 @@ public:
     }
 
     // End of the SWF data in the file.
+#ifndef MS2_GMS2
     UInt32 GetFileEndPos() const { return FileEndPos; }
+#else   // MS2_GMS2
+    UInt32 GetFileEndPos() const { return Info.FileEndPos; }
+#endif  // !MS2_GMS2
 
     // Tells the progress handler about the tag just opened.
     void ReportProgress(const String& fileURL, const TagInfo& tagInfo, bool calledFromDefSprite)
@@ -207,6 +234,7 @@ private:
     Ptr<MovieDataDef::LoadTaskData> pLoadData;       // +0x38
     MovieDataDef*                   pDataDef_Unsafe; // +0x40
     UByte                           Unknown48[8];    // +0x48
+#ifndef MS2_GMS2
     Stream                          ProcessStream;   // +0x50 first member of the SWF process info
     UInt32                          FileStartPos;    // +0x2c0 process info: offset of the SWF data in the file
     UInt32                          FileEndPos;      // +0x2c4 process info: end of the SWF data
@@ -214,6 +242,9 @@ private:
     MovieHeaderData                 Header;          // +0x2d0 process info: the file header
     UInt16                          SWFFileAttributes; // +0x350 process info: FileAttributes tag flags
     UByte                           Unknown352[0xe];   // +0x352 (the process info is 16-byte aligned)
+#else   // MS2_GMS2
+    LoadProcessInfo                 Info;            // +0x50
+#endif  // !MS2_GMS2
     Ptr<RefCountImpl>               pJpegTables;     // +0x360 Ptr<Render::JPEG::TablesHeader>
     unsigned                        LoadFlags;       // +0x368 Loader::LoadConstants
     unsigned                        ImportIndex;     // +0x36c imports so far

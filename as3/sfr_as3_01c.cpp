@@ -2187,6 +2187,45 @@ namespace InstanceTraits { namespace fl
 }}
 
 
+#ifdef MS2_GMS2
+// The converters of the number classes, expanded in the prototype functions below (the bodies of sfr_as3_03).
+namespace ClassTraits { namespace fl
+{
+    __forceinline bool Number::CoerceValue(const Value& value, Value& result) const
+    {
+        Value::Number r;
+        if (value.Convert2Number(r))
+        {
+            result.SetNumber(r);
+            return true;
+        }
+        return false;
+    }
+
+    __forceinline bool int_::CoerceValue(const Value& value, Value& result) const
+    {
+        SInt32 r;
+        if (value.Convert2Int32(r))
+        {
+            result.SetSInt32(r);
+            return true;
+        }
+        return false;
+    }
+
+    __forceinline bool uint::CoerceValue(const Value& value, Value& result) const
+    {
+        UInt32 r;
+        if (value.Convert2UInt32(r))
+        {
+            result.SetUInt32(r);
+            return true;
+        }
+        return false;
+    }
+}}
+#endif  // MS2_GMS2
+
 namespace InstanceTraits { namespace fl
 {
     // Prototype methods of the primitive wrapper classes: on the class's own prototype object they return the
@@ -2396,12 +2435,21 @@ namespace InstanceTraits { namespace fl
     static bool MS2_AS3_CoerceUInt(const Value& v, Value& result);
 
     // The *Proto forms of toFixed/toPrecision: coerce this to the class's primitive type, then call the AS3 method.
+#ifndef MS2_GMS2
     #define MS2_AS3_COERCED_PROTO(cls, method, coerce, traits) \
         Value coerced_this; \
         if (!coerce(_this, coerced_this)) \
             return vm.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, vm, vm.GetValueTraits(_this).GetName().ToCStr(), \
                 vm.traits().GetName().ToCStr())); \
         cls::method(ti, vm, coerced_this, result, argc, argv)
+#else   // MS2_GMS2
+    #define MS2_AS3_COERCED_PROTO(cls, method, coerce, traits) \
+        Value coerced_this; \
+        if (!static_cast<const ClassTraits::fl::cls&>(vm.traits()).CoerceValue(_this, coerced_this)) \
+            return vm.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, vm, vm.GetValueTraits(_this).GetName().ToCStr(), \
+                vm.traits().GetName().ToCStr())); \
+        cls::method(ti, vm, coerced_this, result, argc, argv)
+#endif  // !MS2_GMS2
 
     // MS2-FUNCTIONAL: stack frame differs (exe keeps the CheckResult/ASString temps in home slots)
     // @0x1423e2ff0

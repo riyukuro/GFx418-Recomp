@@ -28,6 +28,10 @@
 #include "../include/gfx/gfx_imemanager.h"
 #include "../include/gfx/gfx_imemanagerwin32.h"
 #include "../kernel/sf_log.h"
+
+#ifdef MS2_GMS2
+#include "../include/kernel/sf_file.h"
+#endif  // MS2_GMS2
 #include "../include/video/video_video.h"
 #define XML_STATIC  // the exe links expat statically (libgfxexpat)
 #include "../third_party/src/expat-2.0.1/lib/expat.h"
@@ -140,7 +144,11 @@ void FUN_1423c93f0(void* self, const char* name)
 {
     if (strcmp(name, "Language") == 0)
         At<unsigned char>(self, 0xa9) = 0;
+#ifndef MS2_GMS2
     if (memcmp(name, "imeName", 8) == 0)
+#else   // MS2_GMS2
+    if (strcmp(name, "imeName") == 0)
+#endif  // !MS2_GMS2
     {
         At<unsigned char>(self, 0xaa) = 0;
         At<int>(self, 0xb0) = 3;
@@ -150,7 +158,11 @@ void FUN_1423c93f0(void* self, const char* name)
         At<unsigned char>(self, 0xab) = 0;
         At<int>(self, 0xb0) = 3;
     }
+#ifndef MS2_GMS2
     if (memcmp(name, "Tag", 4) == 0)
+#else   // MS2_GMS2
+    if (strcmp(name, "Tag") == 0)
+#endif  // !MS2_GMS2
     {
         At<unsigned char>(self, 0xac) = 0;
         At<int>(self, 0xb0) = 3;
@@ -415,11 +427,23 @@ unsigned GFxIMEManagerWin32::HandleIMEEvent(Movie* pmovie, const IMEEvent& imeEv
     return 1;
 }
 
+#ifdef MS2_GMS2
+// The Vista language bar: the base bar, then its own vftable.
+static SF_FORCEINLINE unsigned long long* ConstructVistaBar(void* mem, void* owner)
+{
+    unsigned long long* bar = static_cast<unsigned long long*>(mem);
+    FUN_1423cabb0(bar, reinterpret_cast<unsigned long long>(owner));
+    bar[0] = reinterpret_cast<unsigned long long>(DAT_143138530);
+    return bar;
+}
+#endif  // MS2_GMS2
+
 // MS2-FUNCTIONAL: Init: picks the XP or Vista candidate/language-bar objects, loads the IME list XML (relative
 // paths under %GFXSDK%\Bin\Data\), falls back to the built-in list, and reports whether the list is usable.
 // @0x1423c9ba0
 UInt32 GFxIMEManagerWin32::Init(Log* log, FileOpener* fileOpener, const char* xmlPath, bool flag)
 {
+#ifndef MS2_GMS2
     void* self = this;
     void* opener = fileOpener;
     unsigned long long* w = static_cast<unsigned long long*>(self);
@@ -527,6 +551,95 @@ UInt32 GFxIMEManagerWin32::Init(Log* log, FileOpener* fileOpener, const char* xm
         At<unsigned char>(self, 0xb9) = ok;
     }
     return ok;
+#else   // MS2_GMS2
+    pLog = log;
+    GetOSVersion(&At<int>(this, 0xbc));
+    At<bool>(this, 0x58) = flag;
+    p78 = 0;
+    p70 = 0;
+    CoInitialize(0);
+
+    int os = At<int>(this, 0xbc);
+    if (os == 1)
+    {
+        void* mem = Memory::pGlobalHeap->Alloc(0xe8);
+        p70 = mem ? FUN_1423cdbb0(static_cast<unsigned long long*>(mem), this, hwnd) : 0;
+        mem = Memory::pGlobalHeap->Alloc(0x1d8);
+        p78 = mem ? FUN_1423d54d0(static_cast<unsigned long long*>(mem), reinterpret_cast<unsigned long long>(this)) : 0;
+    }
+    else if (os == 0)
+    {
+        void* mem = Memory::pGlobalHeap->Alloc(0x5c0);
+        p70 = mem ? FUN_1423d18b0(mem, this, hwnd) : 0;
+        mem = Memory::pGlobalHeap->Alloc(0x1a0);
+        p78 = mem ? ConstructVistaBar(mem, this) : 0;
+    }
+
+    if (fileOpener && xmlPath)
+    {
+        XML_Parser parser = XML_ParserCreate(0);
+        Ptr<File> file;
+        if (URLBuilder::IsPathAbsolute(xmlPath))
+            file = *reinterpret_cast<FileOpenerBase*>(fileOpener)->OpenFile(xmlPath, 0x21, 0x1b6);
+        else
+        {
+            char sdk[0x104];
+            size_t len;
+            getenv_s(&len, sdk, 0x104, "GFXSDK");
+            String path = String(sdk) + "\\Bin\\Data\\" + xmlPath;
+            file = *reinterpret_cast<FileOpenerBase*>(fileOpener)->OpenFile(path.ToCStr(), 0x21, 0x1b6);
+        }
+        if (file && file->IsValid())
+        {
+            int size = file->GetLength();
+            if (size)
+            {
+                char* data = static_cast<char*>(Memory::pGlobalHeap->Alloc((UPInt)(SPInt)size));
+                file->Read(reinterpret_cast<UByte*>(data), size);
+                XML_SetStartElementHandler(parser, reinterpret_cast<XML_StartElementHandler>(&FUN_1423ca6b0));
+                XML_SetEndElementHandler(parser, reinterpret_cast<XML_EndElementHandler>(&FUN_1423c93f0));
+                XML_SetCharacterDataHandler(parser, reinterpret_cast<XML_CharacterDataHandler>(&FUN_1423c9140));
+                XML_SetUserData(parser, p78);
+                if (p78)
+                    At<unsigned char>(p78, 0xa9) = 0;
+                if (XML_Parse(parser, reinterpret_cast<const char*>(data), size, 1) != 1)
+                {
+                    XML_Error code = XML_GetErrorCode(parser);
+                    int col = (int)XML_GetCurrentColumnNumber(parser) + 1;
+                    int line = (int)XML_GetCurrentLineNumber(parser);
+                    if (pLog)
+                        pLog->LogWarning(
+                            "IME Error: Error reading xml file: %s \t\t\t\t\t\t\t\t\t\t @ line:%d col:%d - %.64s\n",
+                            xmlPath, line, col, XML_ErrorString(code));
+                }
+                Memory::pGlobalHeap->Free(data);
+            }
+            file->Close();
+        }
+        // (the exe falls through to this warning and the internal list after reading the file as well)
+        if (pLog)
+            pLog->LogWarning(
+                "IME Warning:error in opening xml file, check path. Defaulting to internal list\n");
+        if (p78)
+            FUN_1423cc3d0(p78);
+        XML_ParserFree(parser);
+    }
+    else
+    {
+        if (pLog)
+            pLog->LogWarning(
+                "IME Warning: No fileopener and/or xml file specified. Defaulting to internal list\n");
+        if (p78)
+            FUN_1423cc3d0(p78);
+    }
+
+    if (p78)
+        FUN_1423cad60(p78);
+    At<bool>(this, 0xb9) = false;
+    if (p78)
+        At<bool>(this, 0xb9) = !VCall<bool>(p78, 8);
+    return At<bool>(this, 0xb9);
+#endif  // !MS2_GMS2
 }
 
 }}} // namespace Scaleform::GFx::IME

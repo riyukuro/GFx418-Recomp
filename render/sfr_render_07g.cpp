@@ -218,7 +218,7 @@ bool MeshStagingBuffer::AllocateBufferSpace(UPInt* offset, UPInt size)
 }
 
 // @0x1426dac30
-bool MeshStagingBuffer::AllocateMesh(Mesh* mesh, UPInt vertexCount, UPInt vertexSize, UPInt indexCount)
+bool /*GMS2 inline bool*/ MeshStagingBuffer::AllocateMesh(Mesh* mesh, UPInt vertexCount, UPInt vertexSize, UPInt indexCount)
 {
     UPInt vbSize = vertexCount * vertexSize;
     UPInt size   = (vbSize + indexCount * sizeof(IndexType) + 15) & ~UPInt(15);
@@ -227,11 +227,18 @@ bool MeshStagingBuffer::AllocateMesh(Mesh* mesh, UPInt vertexCount, UPInt vertex
     if (!AllocateBufferSpace(&offset, size))
         return false;
 
+
+#ifdef MS2_GMS2
+    mesh->StagingBufferOffset      = offset;
+    mesh->StagingBufferSize        = size;
+#endif  // MS2_GMS2
     mesh->StagingBufferIndexOffset = offset + vbSize;
     mesh->VertexCount              = (unsigned)vertexCount;
     mesh->IndexCount               = (unsigned)indexCount;
+#ifndef MS2_GMS2
     mesh->StagingBufferOffset      = offset;
     mesh->StagingBufferSize        = size;
+#endif  // !MS2_GMS2
     MeshList.PushFront(mesh);
     return true;
 }
@@ -292,7 +299,12 @@ bool MeshVertexOutput::BeginOutput(const Fill* fills, unsigned fillCount, const 
     }
     else
     {
+#ifndef MS2_GMS2
         if (pCache->StagingBuffer.AllocateMesh(pMesh, fills->VertexCount, pSourceFormat->Size, fills->IndexCount))
+#else   // MS2_GMS2
+        MeshStagingBuffer& staging = pCache->StagingBuffer;
+        if (staging.AllocateMesh(pMesh, fills->VertexCount, pSourceFormat->Size, fills->IndexCount))
+#endif  // !MS2_GMS2
             Result = MeshCache::MeshResult::Success_Staging;
         else
             Result = MeshCache::MeshResult::Fail_Staging_NoBuffer;
@@ -505,6 +517,11 @@ MeshUseStatus MeshCache::GetItemUseStatus(const MeshCacheItem* item)
     case MCL_ThisFrame: return MUS_ThisFrame;
     case MCL_PrevFrame: return MUS_PrevFrame;
     case MCL_LRUTail:   return MUS_LRUTail;
+
+#ifdef MS2_GMS2
+    case MCL_PendingFree:
+        return MUS_Uncached;
+#endif  // MS2_GMS2
     default:            return MUS_Uncached;
     }
 }

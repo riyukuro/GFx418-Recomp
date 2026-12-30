@@ -152,10 +152,20 @@ bool ExternalFontWinAPI::decomposeGlyphOutline(const UByte* data, unsigned size,
     while (cur < end)
     {
         const TTPOLYGONHEADER* header  = (const TTPOLYGONHEADER*)cur;
+#ifndef MS2_GMS2
         const UByte*           polyEnd = cur + header->cb;
+#else   // MS2_GMS2
+        const DWORD            bytes   = header->cb;
+        const UByte*           polyEnd = cur + bytes;
+#endif  // !MS2_GMS2
         const UByte*           poly    = cur + sizeof(TTPOLYGONHEADER);
 
+#ifndef MS2_GMS2
         if (hinted)
+#else   // MS2_GMS2
+        const bool startHinted = hinted != 0;
+        if (startHinted)
+#endif  // !MS2_GMS2
             shape->StartPath(&pos, Shape_NewPath, 1, 0, 0, FxToTwips(header->pfxStart.x),
                              -FxToTwips(header->pfxStart.y));
         else
@@ -164,32 +174,60 @@ bool ExternalFontWinAPI::decomposeGlyphOutline(const UByte* data, unsigned size,
 
         while (poly < polyEnd)
         {
+#ifndef MS2_GMS2
             const TTPOLYCURVE* curve = (const TTPOLYCURVE*)poly;
 
             if (curve->wType == TT_PRIM_LINE)
+#else   // MS2_GMS2
+            const TTPOLYCURVE* record = (const TTPOLYCURVE*)poly;
+            const TTPOLYCURVE* curve  = record;
+
+            const bool isLine = curve->wType == TT_PRIM_LINE;
+            if (isLine)
+#endif  // !MS2_GMS2
             {
                 for (int i = 0; i < curve->cpfx; i++)
                 {
+#ifndef MS2_GMS2
                     if (hinted)
+#else   // MS2_GMS2
+                    const bool lineHinted = hinted != 0;
+                    if (lineHinted)
+#endif  // !MS2_GMS2
                         shape->LineTo(&pos, FxToTwips(curve->apfx[i].x), -FxToTwips(curve->apfx[i].y));
                     else
                         shape->LineTo(&pos, FxToS1024(curve->apfx[i].x), -FxToS1024(curve->apfx[i].y));
                 }
             }
 
+#ifndef MS2_GMS2
             if (curve->wType == TT_PRIM_QSPLINE)
+#else   // MS2_GMS2
+            const bool isSpline = curve->wType == TT_PRIM_QSPLINE;
+            if (isSpline)
+#endif  // !MS2_GMS2
             {
                 // every point is a control point; the anchors between two of them are their midpoints
                 for (int i = 0; i < curve->cpfx - 1; i++)
                 {
                     POINTFX ctrl   = curve->apfx[i];
                     POINTFX anchor = curve->apfx[i + 1];
+#ifndef MS2_GMS2
                     if (i < curve->cpfx - 2)
+#else   // MS2_GMS2
+                    const bool hasNext = (i < curve->cpfx - 2) != 0;
+                    if (hasNext)
+#endif  // !MS2_GMS2
                     {
                         *(int*)&anchor.x = (*(int*)&ctrl.x + *(int*)&anchor.x) / 2;
                         *(int*)&anchor.y = (*(int*)&ctrl.y + *(int*)&anchor.y) / 2;
                     }
+#ifndef MS2_GMS2
                     if (hinted)
+#else   // MS2_GMS2
+                    const bool splineHinted = hinted != 0;
+                    if (splineHinted)
+#endif  // !MS2_GMS2
                         shape->QuadTo(&pos, FxToTwips(ctrl.x), -FxToTwips(ctrl.y), FxToTwips(anchor.x),
                                       -FxToTwips(anchor.y));
                     else
@@ -460,8 +498,14 @@ float ExternalFontWinAPI::GetKerningAdjustment(unsigned lastCode, unsigned thisC
     KerningPairType pair;
     pair.Char0          = UInt16(lastCode);
     pair.Char1          = UInt16(thisCode);
+#ifndef MS2_GMS2
     const float* adjust = KerningPairs.Get(pair);
     return adjust ? *adjust : 0;
+#else   // MS2_GMS2
+    float adjust = 0;
+    KerningPairs.Get(pair, &adjust);
+    return adjust;
+#endif  // !MS2_GMS2
 }
 
 // @0x142648c50

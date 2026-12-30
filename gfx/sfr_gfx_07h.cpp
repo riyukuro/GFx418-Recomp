@@ -102,6 +102,7 @@ U FUN_14261e2f0(void*) { return 0; }
 // @0x14261e300
 U FUN_14261e300(void*) { return 0; }
 
+#ifndef MS2_GMS2
 struct Sfr31StaticState
 {
     void* VTable;
@@ -110,6 +111,19 @@ struct Sfr31StaticState
     __declspec(noinline) Sfr31StaticState() { VTable = &::DAT_14318ee08; }
     ~Sfr31StaticState() { VTable = &::DAT_14318ec30; }
 };
+#else   // MS2_GMS2
+struct Sfr31StaticBase
+{
+    void* VTable;
+    Sfr31StaticBase() { VTable = &::DAT_14318ec30; }
+    ~Sfr31StaticBase() { VTable = &::DAT_14318ec30; }
+};
+
+struct Sfr31StaticState : Sfr31StaticBase
+{
+    Sfr31StaticState() { VTable = &::DAT_14318ee08; }
+};
+#endif  // !MS2_GMS2
 
 // The shared empty state, made on first use; returned (rax in the exe: the movie loader calls through it).
 // MS2-FUNCTIONAL 0x14261e310: same lazy static init; cl duplicates the tail after _Init_thread_footer and the exe stores the vtable at run time (117 bytes against 148)

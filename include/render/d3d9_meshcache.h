@@ -186,7 +186,11 @@ public:
     bool Alloc(UPInt size, MeshBuffer** buffer, UPInt* offset);   // 0x1427397c0
     UPInt Free(UPInt size, MeshBuffer* buffer, UPInt offset)
     {
+#ifndef MS2_GMS2
         return Allocator.Free((buffer->Index << 24) | (offset >> 4), (size + 15) >> 4) << 4;
+#else   // MS2_GMS2
+        return Allocator.Free((offset >> 4) | (buffer->Index << 24), (size + 15) >> 4) << 4;
+#endif  // !MS2_GMS2
     }
 };
 

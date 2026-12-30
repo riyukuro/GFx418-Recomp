@@ -8,6 +8,11 @@
 // header defines it inline, so a declared-only member specialization (ahead of the headers that use it) keeps the
 // call external here.
 #include "../include/kernel/sf_refcount.h"
+
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#include "../include/gfx/as2/as2_movieroot.h"
+#endif  // MS2_GMS2
 namespace Scaleform { namespace GFx { class InteractiveObject; } }
 namespace Scaleform { template<> WeakPtr<GFx::InteractiveObject>::operator Ptr<GFx::InteractiveObject>() const; }
 #include "../include/gfx/as2/as2_action.h"
@@ -18,6 +23,16 @@ namespace Scaleform { template<> WeakPtr<GFx::InteractiveObject>::operator Ptr<G
 #include "../include/gfx/gfx_interactiveobject.h"
 #include "../include/gfx/gfx_movieimpl.h"
 #include "../include/gfx/gfx_sprite.h"
+
+#ifdef MS2_GMS2
+// The conversion is a call here as well, but its body is known.
+namespace Scaleform {
+template<> inline SF_NOINLINE WeakPtr<GFx::InteractiveObject>::operator Ptr<GFx::InteractiveObject>() const
+{
+    return Ptr<GFx::InteractiveObject>(GetObjectThroughProxy());
+}
+}
+#endif  // MS2_GMS2
 
 namespace Scaleform { namespace GFx { namespace AS2 {
 
@@ -34,6 +49,14 @@ static SF_FORCEINLINE UInt64 ItGetNextInterval(const IntervalTimer* pt, UInt64 c
     return (((currentTime - pt->InvokeTime) + interval) / interval) * interval;
 }
 
+
+#ifdef MS2_GMS2
+// DisplayObjectBase::CharToInteractiveObject.
+static SF_FORCEINLINE InteractiveObject* ItToInteractiveObject(DisplayObjectBase* pch)
+{
+    return pch->IsInteractiveObject() ? static_cast<InteractiveObject*>(pch) : 0;
+}
+#endif  // MS2_GMS2
 
 // Not yet due: false. Otherwise the callback runs with the timer's arguments, in the environment of its clip (or
 // _level0), and the next call is put a whole number of intervals after the last one, never sooner than a tenth of
@@ -70,7 +93,11 @@ bool IntervalTimer::Invoke(MovieImpl* proot, float frameTime)
             {
                 thisPtr = thisHolder;
             }
+#ifndef MS2_GMS2
             else if ((targetHolder = Ptr<InteractiveObject>(pTarget.operator Ptr<InteractiveObject>().GetPtr())))
+#else   // MS2_GMS2
+            else if ((targetHolder = Ptr<InteractiveObject>(pTarget)))
+#endif  // !MS2_GMS2
             {
                 thisPtr = ToAvmCharacter(targetHolder);
                 penv    = ToAvmCharacter(targetHolder)->GetASEnvironment();
@@ -81,7 +108,11 @@ bool IntervalTimer::Invoke(MovieImpl* proot, float frameTime)
                 ASStringContext* psc = ToAvmCharacter(asroot->GetLevelMovie(0))->GetASEnvironment()->GetSC();
                 if (thisPtr->GetMemberRaw(psc, MethodName, &methodVal))
                 {
+#ifndef MS2_GMS2
                     function = methodVal.ToFunction(penv);
+#else   // MS2_GMS2
+                    function = ValueToFunctionInline(methodVal, penv);
+#endif  // !MS2_GMS2
                 }
             }
             else // the object or clip is gone
@@ -97,9 +128,13 @@ bool IntervalTimer::Invoke(MovieImpl* proot, float frameTime)
                 {
                     Ptr<DisplayObject> levelCh = Character->ResolveCharacter(proot);
                     if (levelCh)
+#ifndef MS2_GMS2
                         penv = ToAvmCharacter(levelCh->IsInteractiveObject()
                                                   ? static_cast<InteractiveObject*>(levelCh.GetPtr())
                                                   : 0)->GetASEnvironment();
+#else   // MS2_GMS2
+                        penv = ToAvmCharacter(ItToInteractiveObject(levelCh))->GetASEnvironment();
+#endif  // !MS2_GMS2
                 }
                 if (!penv)
                 {

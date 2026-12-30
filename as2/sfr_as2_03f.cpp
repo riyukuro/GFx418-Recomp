@@ -50,6 +50,10 @@ namespace Scaleform { class Range; } // gfx_textfield.h (WIP header) names Range
 #include "../include/render/text_fontmanager.h"
 #include "../include/render/render_font.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 namespace Scaleform { namespace GFx { namespace AS2 {
 
 // The Prototype<TextFieldObject> dtor, called out of line (the real dtor inlines here: 9 -> 8 matched).
@@ -71,7 +75,7 @@ void* DeleteAs2_142928370(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xa8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xa8);
     }
     return p;
 }
@@ -85,7 +89,7 @@ void* DeleteAs2_142928770(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xd8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xd8);
     }
     return p;
 }
@@ -99,7 +103,7 @@ void* DeleteAs2_142928800(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0xb8);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0xb8);
     }
     return p;
 }
@@ -113,7 +117,7 @@ void* DeleteAs2_142928aa0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }
@@ -127,7 +131,7 @@ void* DeleteAs2_142928b00(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }
@@ -141,7 +145,7 @@ void* DeleteAs2_142928bb0(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }
@@ -155,7 +159,7 @@ void* DeleteAs2_142928c10(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }
@@ -169,7 +173,7 @@ void* DeleteAs2_142928d00(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }
@@ -183,7 +187,7 @@ void* DeleteAs2_142928d50(void* p, unsigned flags)
         if (!(flags & 4))
             Memory::Free(p);
         else
-            ::operator delete(p, 0x10);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(p, 0x10);
     }
     return p;
 }

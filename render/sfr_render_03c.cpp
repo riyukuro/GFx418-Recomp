@@ -706,6 +706,7 @@ bool TreeContainer::NodeData::PropagateUp(Entry* entry) const
     }
 
     TreeContainer* container = (TreeContainer*)entry;
+#ifndef MS2_GMS2
     if (!boundsDiffer(bounds, AproxLocalBounds) && !boundsDiffer(parentBounds, AproxParentBounds))
     {
         if (entry->GetChange())
@@ -719,6 +720,21 @@ bool TreeContainer::NodeData::PropagateUp(Entry* entry) const
     if (entry->GetChange())
         data->Children.SignalFrameCapture();
     return IsVisible();
+#else   // MS2_GMS2
+    if (boundsDiffer(bounds, AproxLocalBounds) || boundsDiffer(parentBounds, AproxParentBounds))
+    {
+        NodeData* data          = container->GetWritableData(Change_AproxBounds | Change_Matrix);
+        data->AproxLocalBounds  = bounds;
+        data->AproxParentBounds = parentBounds;
+        if (entry->GetChange())
+            data->Children.SignalFrameCapture();
+        return IsVisible();
+    }
+
+    if (entry->GetChange())
+        container->GetWritableData(0)->Children.SignalFrameCapture();
+    return false;
+#endif  // !MS2_GMS2
 }
 
 // @0x14261e030

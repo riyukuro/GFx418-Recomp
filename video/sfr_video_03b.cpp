@@ -53,7 +53,11 @@ static inline void Video03bAppend(Video03bData* output, const Video03bElement ot
         if (newSize < oldSize) {
             if (newSize < (output->Policy.GetCapacity() >> 1)) Scaleform::ReserveVideoPlayerArray(reinterpret_cast<void**>(output), output, newSize);
         }
+#ifndef MS2_GMS2
         else if (newSize > output->Policy.GetCapacity()) Scaleform::ReserveVideoPlayerArray(reinterpret_cast<void**>(output), output, newSize + (newSize >> 2));
+#else   // MS2_GMS2
+        else if (newSize >= output->Policy.GetCapacity()) Scaleform::ReserveVideoPlayerArray(reinterpret_cast<void**>(output), output, newSize + (newSize >> 2));
+#endif  // !MS2_GMS2
         output->Size = newSize;
         // AllocatorBaseGH ConstructArray(p, count, psource)
         Scaleform::UByte* pdata = reinterpret_cast<Scaleform::UByte*>(output->Data + oldSize);

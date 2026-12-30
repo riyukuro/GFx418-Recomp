@@ -867,6 +867,68 @@ void M2VSL_DecPicture(longlong arg1, cri_u8 arg2);
 
 void m2vsl_DecTaskOne(longlong arg1, cri_u8 arg2, int *arg3);
 
+#ifdef MS2_GMS2
+// The result of one slice, and the sum of a task's slices.
+struct cri07_slice_result { int Errors; int Skipped; int LateErrors; int First; int Last; int Stop; };
+struct cri07_slice_ctx {
+  cri_u1 Reserved0000[0x1a44];
+  int Errors;                 // 0x1a44
+  int Concealed;              // 0x1a48
+  cri_u1 Reserved1a4c[8];
+  int Conceal;                // 0x1a54: go on after an error
+  cri_u1 Reserved1a58[0x1b98 - 0x1a58];
+  short Slices;               // 0x1b98
+  cri_u1 Reserved1b9a[0x1bc0 - 0x1b9a];
+  int Abort;                  // 0x1bc0
+};
+// This function stands in another object file than m2vsl_DecSliceOne (sfr_cri_07): its registers are not known here.
+// @0x14006faa0
+void m2vsl_DecTaskOne(longlong arg1, cri_u8 arg2, cri07_slice_result *sum)
+{
+  cri07_slice_ctx *M = (cri07_slice_ctx *)arg1;
+  cri07_slice_result slice;
+  uint first;
+  uint code;
+  int n;
+
+  sum->Errors = 0;
+  sum->Skipped = 0;
+  sum->LateErrors = 0;
+  sum->First = -1;
+  sum->Last = -1;
+  sum->Stop = 0;
+  slice.First = -1;
+  slice.Last = -1;
+  slice.Stop = 0;
+  if ((FUN_140051ec0((longlong *)arg2, &first) & 1) != 0) {
+    M2VCONCEAL_StartTask(arg1);
+    FUN_140051ec0((longlong *)arg2, &code);
+    while (first == code) {
+      M->Slices++;
+      m2vsl_DecSliceOne(arg1, arg2, (cri_u4 *)&slice);
+      sum->Errors += slice.Errors;
+      sum->Skipped += slice.Skipped;
+      sum->LateErrors += slice.LateErrors;
+      n = slice.Errors + slice.LateErrors;
+      if (n != 0) {
+        M->Errors += n;
+        if (M->Conceal == 0) {
+          break;
+        }
+        M->Concealed += n;
+      }
+      if (slice.Stop != 0 || M->Abort != 0) {
+        break;
+      }
+      FUN_140051ec0((longlong *)arg2, &code);
+    }
+    sum->First = slice.First;
+    sum->Last = slice.Last;
+    sum->Stop = slice.Stop;
+  }
+}
+#endif  // MS2_GMS2
+
 void m2vmc_SetFrameBuffer(longlong arg1);
 
 void M2VMC_MacroBlock(longlong arg1);
@@ -1100,3 +1162,14 @@ void FUN_140089fa0(cri07_decfields* self);
 void FUN_140089fc0(cri07_decfields* self, int a, int b);
 
 void FUN_14008c880(void*);
+
+#ifdef MS2_GMS2
+// Stands here and not beside its caller M2VSL_DecPicture, which does not know the registers it keeps.
+void M2VCONCEAL_StartFrame(longlong arg1)
+{
+  *(cri_u1 **)((char *)arg1 + 0x1be0) = PTR_LAB_1431bc450[*(int *)((char *)arg1 + 0x1a80)];
+  *(cri_u4 *)((char *)arg1 + 0xc98) = 0xffffffff;
+  *(cri_u4 *)((char *)arg1 + 0xc9c) = 0xffffffff;
+  return;
+}
+#endif  // MS2_GMS2

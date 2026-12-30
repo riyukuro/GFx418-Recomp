@@ -93,8 +93,13 @@ void AvmSprite::SpriteCreateGradient(const FnCall& fn, Render::ComplexFill* comp
                                 if (GetConstMemberRawInline(*arg, psc, "h", &v)) h = (float)v.ToNumber(fn.Env);
                                 if (GetConstMemberRawInline(*arg, psc, "r", &v)) r = (float)v.ToNumber(fn.Env);
 
+#ifndef MS2_GMS2
                                 x += w / 2;
                                 y += h / 2;
+#else   // MS2_GMS2
+                                const float hw = w / 2;
+                                const float hh = h / 2;
+#endif  // !MS2_GMS2
                                 w *= GradientBoxScale;
                                 h *= GradientBoxScale;
 
@@ -103,7 +108,11 @@ void AvmSprite::SpriteCreateGradient(const FnCall& fn, Render::ComplexFill* comp
                                     &Render::Matrix2F::AppendRotation;
                                 (matrix.*appendRotation)(r);
                                 matrix.AppendScaling(w, h);
+#ifndef MS2_GMS2
                                 matrix.AppendTranslation(x, y);
+#else   // MS2_GMS2
+                                matrix.AppendTranslation(x + hw, y + hh);
+#endif  // !MS2_GMS2
                             }
                             else
                             {
@@ -186,7 +195,12 @@ void AvmSprite::SpriteCreateGradient(const FnCall& fn, Render::ComplexFill* comp
                             // The exe calls Prepend (0x142445bc0) out of line.
                             Render::Matrix2F& (Render::Matrix2F::*const prepend)(const Render::Matrix2F&) =
                                 &Render::Matrix2F::Prepend;
+#ifndef MS2_GMS2
                             (complexFill->ImageMatrix.*prepend)(matrix.GetInverse());
+#else   // MS2_GMS2
+                            matrix.Invert();
+                            (complexFill->ImageMatrix.*prepend)(matrix);
+#endif  // !MS2_GMS2
                         }
                     }
                 }

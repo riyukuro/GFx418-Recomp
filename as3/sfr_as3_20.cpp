@@ -10,6 +10,14 @@
 // MS2-RANGE: 0x1425601a0-0x1425601d0 .text$mn
 // MS2-RANGE: 0x1425601e0-0x142560210 .text$mn
 #define MS2_SF_HASH_CLEAR_NOINLINE           // HashSet Clear out of line, as the exe calls it
+
+#ifdef MS2_GMS2
+#define MS2_AS3_MULTINAME_DTOR_INLINE
+#endif  // MS2_GMS2
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA 1
+#endif  // MS2_GMS2
 #include "ms2/scaleform/include/kernel/sf_string.h"
 #include "ms2/scaleform/include/kernel/sf_std.h"
 #include "ms2/scaleform/include/gfx/as3/obj/as3_obj_natives.h"
@@ -93,6 +101,16 @@ static inline bool IsTextField(DisplayObjectBase* pch)
     return pch->GetType() == CharacterDef::TextField;
 }
 
+#ifdef MS2_GMS2
+// The object when it is a sprite.
+static inline InteractiveObject* AsSprite(InteractiveObject* pch)
+{
+    if (!pch->IsSprite())
+        return NULL;
+    return pch;
+}
+#endif  // MS2_GMS2
+
 static inline TextField* ToTextField(DisplayObjectBase* pch)
 {
     return reinterpret_cast<TextField*>(pch);
@@ -130,8 +148,10 @@ static inline AvmDisplayObjContainer* ToAvmDisplayObjContainer(GFx::DisplayObjec
 // @0x1425445d0
 void NotifyLoadInitCandidateList::InitEventCallback()
 {
+#ifndef MS2_GMS2
     if (!pMovieRoot)
         return;
+#endif  // !MS2_GMS2
     GFx::Value result;
     GFx::Value args;
     Value val;
@@ -186,8 +206,10 @@ void IMEManager::ShutDown()
 // @0x1425431d0
 void IMEManager::ASRootMovieCreated(Ptr<Sprite> spr)
 {
+#ifndef MS2_GMS2
     if (!pMovie)
         return;
+#endif  // !MS2_GMS2
     GFx::Value func;
     Value asFunc;
     MovieRoot* proot = GetAS3Root(pMovie);
@@ -266,8 +288,10 @@ void IMEManager::BroadcastDisplayStatusWindow(const char* pstr)
 // @0x142543b80
 void IMEManager::DispatchEvent(const char* message, const char* messageType, const char* type)
 {
+#ifndef MS2_GMS2
     if (!pMovie)
         return;
+#endif  // !MS2_GMS2
     ArrayLH<Value> unusedArgs;
     MovieRoot* proot = GetAS3Root(pMovie);
     {
@@ -298,7 +322,11 @@ void IMEManager::DispatchEvent(const char* message, const char* messageType, con
 // @0x142543e70
 DisplayObject* IMEManager::GetCandidateListSprite() const
 {
+#ifndef MS2_GMS2
     if (CandListVal.IsNull() || !pMovie)
+#else   // MS2_GMS2
+    if (CandListVal.IsNull())
+#endif  // !MS2_GMS2
         return NULL;
 
     MovieRoot* pmovieRoot = GetAS3Root(pMovie);
@@ -393,6 +421,7 @@ bool IMEManager::Invoke(const char* pmethodName, GFx::Value* presult, const GFx:
 // MS2-FUNCTIONAL: register allocation (the exe re-zeroes rdx per iteration and saves r14/r15 in the prolog), and cl
 // calls ~Multiname out of line where the exe inlines it
 // @0x142543f90
+#ifndef MS2_GMS2
 InteractiveObject* IMEManager::HandleFocus(Movie* pmovie, InteractiveObject* poldFocus, InteractiveObject* pnewFocus,
                                            InteractiveObject* ptopMostItem)
 {
@@ -444,6 +473,76 @@ InteractiveObject* IMEManager::HandleFocus(Movie* pmovie, InteractiveObject* pol
     pime->EnableIME(pnewFocus && IsTextField(pnewFocus) && ToTextField(pnewFocus)->IsIMEEnabled());
     return pnewFocus;
 }
+#else   // MS2_GMS2
+InteractiveObject* IMEManager::HandleFocus(Movie* pmovie, InteractiveObject* poldFocus, InteractiveObject* pnewFocus,
+                                           InteractiveObject* ptopMostItem)
+{
+    IMEManagerBase* pime = pimeManager;
+    if (pime && pime->IsMovieActive(pmovie))
+    {
+        if (ptopMostItem)
+        {
+            String path;
+            ptopMostItem->GetAbsolutePath(&path);
+            if (IsCandidateList(path.ToCStr()))
+                return poldFocus;
+            Value unused;
+            for (InteractiveObject* pch = ptopMostItem; pch; pch = pch->GetParent())
+            {
+                InteractiveObject* psprite = AsSprite(pch);
+                if (!psprite)
+                    continue;
+                AvmDisplayObj* pavm = ToAvmDisplayObj(psprite);
+                Instances::fl_display::DisplayObject* pobj = pavm->GetAS3Obj();
+                Value result;
+                if (pobj)
+                {
+                    if (pobj->GetProperty(Multiname(pavm->GetAVM()->GetPublicNamespace(),
+                                                    pavm->GetAS3Root()->BuiltinsMgr.CreateString("IsCandidateList")),
+                                          result) ||
+                        pobj->GetProperty(Multiname(pavm->GetAVM()->GetPublicNamespace(),
+                                                    pavm->GetAS3Root()->BuiltinsMgr.CreateString("IsStatusWindow")),
+                                          result) ||
+                        pobj->GetProperty(Multiname(pavm->GetAVM()->GetPublicNamespace(),
+                                                    pavm->GetAS3Root()->BuiltinsMgr.CreateString("IsLangBar")),
+                                          result))
+                        return poldFocus;
+                }
+            }
+        }
+        if (pnewFocus && IsTextField(pnewFocus))
+        {
+            if (DisplayObject* plist = GetCandidateListSprite())
+                ToTextField(pnewFocus)->SetCandidateListFont(plist);
+        }
+        if (poldFocus && IsTextField(poldFocus))
+        {
+            // The exe tests the new focus here and finalizes either way (its GetType call stays).
+            if (!pnewFocus)
+                pime->DoFinalize();
+            else
+            {
+                pnewFocus->GetType();
+                pime->DoFinalize();
+            }
+        }
+        bool enable = false;
+        if (pnewFocus)
+        {
+            const bool isText = IsTextField(pnewFocus);
+            bool enabled = false;
+            if (isText)
+                enabled = ToTextField(pnewFocus)->IsIMEEnabled();
+            enable = enabled && isText;
+        }
+        if (enable)
+            pime->EnableIME(true);
+        else
+            pime->EnableIME(false);
+    }
+    return pnewFocus;
+}
+#endif  // !MS2_GMS2
 
 // @0x142545060
 void IMEManager::OnOpenCandidateList()
@@ -474,11 +573,18 @@ void IMEManager::OnOpenCandidateList()
 // @0x142543440
 bool IMEManager::AcquireCandidateList()
 {
+#ifndef MS2_GMS2
     if (!pMovie)
         return false;
+#endif  // !MS2_GMS2
     MovieRoot* proot = GetAS3Root(pMovie);
+#ifndef MS2_GMS2
     Value requestVal, loaderVal, unused;
     if (CandidateListState == 0)
+#else   // MS2_GMS2
+    Value loaderVal, requestVal, unused;
+    if (CandidateListState == 0)
+#endif  // !MS2_GMS2
     {
         if (pimeManager && pimeManager->bCheckIMEExists)
         {
@@ -509,21 +615,46 @@ bool IMEManager::AcquireCandidateList()
         CandidateListState = 1;
         ASVM* pvm = proot->pAVM;
         pvm->Construct("flash.display.Loader", loaderVal, 0, NULL, true);
+#ifndef MS2_GMS2
         if (pvm->IsException() || loaderVal.IsUndefined() || (loaderVal.IsObject() && !loaderVal.GetObject()))
+#else   // MS2_GMS2
+        if (pvm->IsException() || loaderVal.IsNullOrUndefined())
+#endif  // !MS2_GMS2
             return false;
         pvm->Construct("flash.net.URLRequest", requestVal, 0, NULL, true);
+#ifndef MS2_GMS2
         if (pvm->IsException() || requestVal.IsUndefined() || (requestVal.IsObject() && !requestVal.GetObject()))
+#else   // MS2_GMS2
+        if (pvm->IsException() || requestVal.IsNullOrUndefined())
+#endif  // !MS2_GMS2
             return false;
         Instances::fl_display::Loader* ploader = static_cast<Instances::fl_display::Loader*>(loaderVal.GetObject());
+#ifndef MS2_GMS2
         Instances::fl_net::URLRequest* prequest = static_cast<Instances::fl_net::URLRequest*>(requestVal.GetObject());
         ploader->InitInstance(false);
         prequest->urlSet(unused, proot->BuiltinsMgr.CreateString(CandidateSwfPath));
+#else   // MS2_GMS2
+        ploader->InitInstance(false);
+        Instances::fl_net::URLRequest* prequest = static_cast<Instances::fl_net::URLRequest*>(requestVal.GetObject());
+        const ASString url(proot->BuiltinsMgr.CreateString(CandidateSwfPath));
+        prequest->urlSet(unused, url);
+#endif  // !MS2_GMS2
         LoadQueueEntry* pentry = SF_HEAP_NEW(proot->GetMovieImpl()->GetMovieHeap())
             LoadQueueEntry(prequest, ploader, GFx::LoadQueueEntry::LM_None);
+#ifndef MS2_GMS2
         Ptr<NotifyLoadInitC> pnotify = *SF_NEW NotifyLoadInitCandidateList(proot, ploader, this);
         pentry->NotifyLoadInitCInterface = pnotify;
+#else   // MS2_GMS2
+        Ptr<NotifyLoadInitCandidateList> pnotify = *SF_NEW NotifyLoadInitCandidateList(proot, ploader, this);
+        pentry->NotifyLoadInitCInterface = Ptr<NotifyLoadInitC>(pnotify);
+#endif  // !MS2_GMS2
         proot->GetMovieImpl()->AddLoadQueueEntry(pentry);
+#ifndef MS2_GMS2
     }
+#else   // MS2_GMS2
+        return true;
+    }
+#endif  // !MS2_GMS2
     return true;
 }
 
@@ -1667,6 +1798,21 @@ static __forceinline void VectorFilter(VectorBase<T>& self, SPtr<I>& result, con
     }
 }
 
+
+#ifdef MS2_GMS2
+// ArrayBase::CheckCoerce
+template <typename T>
+static __forceinline bool MapCoerce(VectorBase<T>& self, const ClassTraits::Traits& tr, const Value& res, Value& coerced)
+{
+    if (tr.Coerce(res, coerced))
+        return true;
+    VM& vm = self.VMRef;
+    const Traits& vtr = vm.GetValueTraits(res);
+    vm.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, vm, vtr.GetName().ToCStr(), tr.GetName().ToCStr()));
+    return false;
+}
+
+#endif  // MS2_GMS2
 template <class I, class TR, typename T>
 static __forceinline void VectorMap(VectorBase<T>& self, SPtr<I>& result, const Value& callback, const Value& thisObject, I& owner)
 {
@@ -1688,14 +1834,20 @@ static __forceinline void VectorMap(VectorBase<T>& self, SPtr<I>& result, const 
         if (self.VMRef.IsException())
             break;
         Value coerced;
+#ifndef MS2_GMS2
         // ArrayBase::CheckCoerce, inlined here in the exe
         if (!tr.Coerce(res, coerced))
         {
             VM& vm = self.VMRef;
             const Traits& vtr = vm.GetValueTraits(res);
             vm.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, vm, vtr.GetName().ToCStr(), tr.GetName().ToCStr()));
+#else   // MS2_GMS2
+        if (!MapCoerce(self, tr, res, coerced))
+#endif  // !MS2_GMS2
             break;
+#ifndef MS2_GMS2
         }
+#endif  // !MS2_GMS2
         PushCoerced(r, coerced);
     }
 }
@@ -1766,9 +1918,26 @@ static SF_INLINE void InsertElements(VectorBase<T>& self, UPInt pos, unsigned ar
     for (UPInt i = 0; i < argc; ++i)
         InsertElement(self, pos + i, argv[i]);
 }
+
+#ifdef MS2_GMS2
+static SF_INLINE void InsertElements(VectorBase<Ptr<ASStringNode> >& self, UPInt pos, unsigned argc, const Value* argv)
+{
+    for (UPInt i = 0; i < argc; ++i, ++pos)
+        InsertElement(self, pos, argv[i]);
+}
+#endif  // MS2_GMS2
 static SF_INLINE void InsertElements(VectorBase<Value>& self, UPInt pos, unsigned argc, const Value* argv)
 {
     self.Insert(pos, argc, argv);
+
+#ifdef MS2_GMS2
+}
+
+// Raises the range error of a vector call: its two texts are made before the vector's VM is read.
+static SF_INLINE void ThrowInvalidRange(VM& vm, const char* arg1, const char* arg2)
+{
+    vm.ThrowRangeError(VM::Error(VM::eInvalidRangeError, vm, arg1, arg2));
+#endif  // MS2_GMS2
 }
 
 template <class I, class TR, bool NamedPickable, typename T>
@@ -1793,8 +1962,12 @@ static __forceinline void VectorSplice(VectorBase<T>& self, Value& result, unsig
         if (startIndex < 0 || startIndex + deleteCount > size)
         {
             // RangeError 1125 (index out of range) naming the size twice.
+#ifndef MS2_GMS2
             VM& vm = self.VMRef;
             vm.ThrowRangeError(VM::Error(VM::eInvalidRangeError, vm, AsString(size).ToCStr(), AsString(size).ToCStr()));
+#else   // MS2_GMS2
+            ThrowInvalidRange(self.VMRef, AsString(size).ToCStr(), AsString(size).ToCStr());
+#endif  // !MS2_GMS2
             return;
         }
     }
@@ -1806,10 +1979,16 @@ static __forceinline void VectorSplice(VectorBase<T>& self, Value& result, unsig
     if (NamedPickable)
     {
         // A named Pickable keeps the result in its stack slot; r is re-read from it.
+#ifndef MS2_GMS2
         Pickable<I> pr = itr.MakeInstanceS(itr);
         r = pr.GetPtr();
         SPtr<I> sr = pr;
         result.Pick(sr);
+#else   // MS2_GMS2
+        const Pickable<I>& pr = itr.MakeInstanceS(itr);
+        r = pr.GetPtr();
+        result.Pick(Pickable<I>(pr));
+#endif  // !MS2_GMS2
     }
     else
     {
@@ -1969,6 +2148,24 @@ static SF_INLINE SInt32 CompareElements(VM& vm, const Value& f, const Value& a, 
 template <typename T>
 static SF_INLINE SInt32 CompareElements(VM& vm, const Value& f, const T& a, const T& b)          { return Impl::CompareFunct(vm, f, ElementValue(a), ElementValue(b)); }
 
+
+#ifdef MS2_GMS2
+template <typename T>
+static SF_INLINE bool CompareEqual(VM& vm, const Value& f, const T& a, const T& b)
+{
+    return Impl::CompareFunct(vm, f, ElementValue(a), ElementValue(b)) == 0;
+}
+static SF_INLINE bool CompareEqual(VM& vm, const Value& f, const Ptr<ASStringNode>& a, const Ptr<ASStringNode>& b)
+{
+    ASStringNode* const pb = b.GetPtr();
+    ASStringNode* const pa = a.GetPtr();
+    return Impl::CompareFunct(vm, f, Value(pa), Value(pb)) == 0;
+}
+static SF_INLINE bool CompareEqual(VM& vm, const Value& f, const Value& a, const Value& b)
+{
+    return Impl::CompareFunct(vm, f, a, b) == 0;
+}
+#endif  // MS2_GMS2
 template <typename T>
 struct CompareValuePtr
 {
@@ -2013,13 +2210,23 @@ static __forceinline void VectorSort(VectorBase<T>& self, Value& result, unsigne
     }
     if (argc > 1 && !argv[1].Convert2Int32(flags))
     {
+#ifndef MS2_GMS2
         self.VMRef.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, self.VMRef,
             self.VMRef.GetValueTraits(argv[1]).GetName().ToCStr(), MapClassTraits(owner).GetName().ToCStr()));
+#else   // MS2_GMS2
+        VM& vm = self.VMRef;
+        vm.ThrowTypeError(VM::Error(VM::eCheckTypeFailedError, vm,
+            vm.GetValueTraits(argv[1]).GetName().ToCStr(), MapClassTraits(owner).GetName().ToCStr()));
+#endif  // !MS2_GMS2
         return;
     }
 
+#ifndef MS2_GMS2
     VM& vm = self.VMRef;
     MemoryHeap* heap = vm.GetMemoryHeap();
+#else   // MS2_GMS2
+    MemoryHeap* heap = self.VMRef.GetMemoryHeap();
+#endif  // !MS2_GMS2
     ArrayDH<T> newSA(heap);
     if (compareFunction.IsNullOrUndefined())
     {
@@ -2049,10 +2256,18 @@ static __forceinline void VectorSort(VectorBase<T>& self, Value& result, unsigne
         else
         {
             ArrayDH<StringPair> pairs(heap);
+#ifndef MS2_GMS2
             Value2StrCollector<T> vc(vm, pairs);
+#else   // MS2_GMS2
+            Value2StrCollector<T> vc(self.VMRef, pairs);
+#endif  // !MS2_GMS2
             ForEachElement(self, vc);
 
+#ifndef MS2_GMS2
             CompareAsStringInd cmp((flags & Descending) != 0, (flags & CaseInsensitive) != 0, ((flags >> 10) & 1) != 0);
+#else   // MS2_GMS2
+            CompareAsStringInd cmp((flags & Descending) != 0, (flags & CaseInsensitive) != 0, (flags & 1024) != 0);   // 1024: in the order of the locale
+#endif  // !MS2_GMS2
             Alg::QuickSortSafe(pairs, cmp);
             if (flags & UniqueSort)
             {
@@ -2075,12 +2290,21 @@ static __forceinline void VectorSort(VectorBase<T>& self, Value& result, unsigne
         ValuePtrCollector<T> vc(ptrs);
         ForEachElement(self, vc);
 
+#ifndef MS2_GMS2
         Alg::QuickSortSafe(ptrs, CompareValuePtr<T>(vm, compareFunction));
+#else   // MS2_GMS2
+        VM& cvm = self.VMRef;
+        Alg::QuickSortSafe(ptrs, CompareValuePtr<T>(cvm, compareFunction));
+#endif  // !MS2_GMS2
         if (flags & UniqueSort)
         {
             for (UInt32 i = 1; i < ptrs.GetSize(); ++i)
             {
+#ifndef MS2_GMS2
                 if (CompareElements(vm, compareFunction, *ptrs[i - 1], *ptrs[i]) == 0)
+#else   // MS2_GMS2
+                if (CompareEqual(cvm, compareFunction, *ptrs[i - 1], *ptrs[i]))
+#endif  // !MS2_GMS2
                 {
                     result.SetNull();
                     return;
@@ -2088,7 +2312,11 @@ static __forceinline void VectorSort(VectorBase<T>& self, Value& result, unsigne
             }
         }
         for (UPInt i = 0; i < ptrs.GetSize(); ++i)
+#ifndef MS2_GMS2
             newSA.PushBack(*ptrs[i]);
+#else   // MS2_GMS2
+            newSA.PushBack(T(*ptrs[i]));
+#endif  // !MS2_GMS2
     }
 
     if (flags & ReturnIndexedArray)
@@ -2101,14 +2329,26 @@ static __forceinline void VectorSort(VectorBase<T>& self, Value& result, unsigne
                 r.V.V.PushBack(newSA[i]);
         }
         result.Pick(pr);
+#ifndef MS2_GMS2
         return;
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
 
     // the exe inlines the array assignment
     self.V.Resize(newSA.GetSize());
     for (UPInt i = 0; i < self.V.GetSize(); i++)
         *(self.V.GetDataPtr() + i) = newSA[i];
     result.Assign(&owner);
+#else   // MS2_GMS2
+    else
+    {
+        self.V.Resize(newSA.GetSize());
+        for (UPInt i = 0; i < self.V.GetSize(); i++)
+            *(self.V.GetDataPtr() + i) = newSA[i];
+        result.Assign(&owner);
+    }
+#endif  // !MS2_GMS2
 }
 
 }}}}} // namespace Scaleform::GFx::AS3::Instances::fl_vec
@@ -2222,7 +2462,11 @@ void FUN_142553170(VectorBase<UInt32>& v, Value& result, unsigned argc, const Va
 // MS2-FUNCTIONAL: splice: the RangeError's AsString temporaries get other stack slots and ToCStr is scheduled differently; register allocation
 // @0x142553bb0
 void FUN_142553bb0(VectorBase<Ptr<GFx::ASStringNode> >& v, Value& result, unsigned argc, const Value* argv, VI::Vector_String& owner)
+#ifndef MS2_GMS2
 { VI::VectorSplice<VI::Vector_String, VT::Vector_String, false>(v, result, argc, argv, owner); }
+#else   // MS2_GMS2
+{ VI::VectorSplice<VI::Vector_String, VT::Vector_String, true>(v, result, argc, argv, owner); }
+#endif  // !MS2_GMS2
 // MS2-FUNCTIONAL: splice: the VM load is hoisted above the RangeError's AsString calls, and the AsString temporary and the named Pickable swap stack slots
 // @0x142553e90
 void FUN_142553e90(VectorBase<Value::Number>& v, Value& result, unsigned argc, const Value* argv, VI::Vector_double& owner)
@@ -2234,7 +2478,11 @@ void FUN_142554280(VectorBase<SInt32>& v, Value& result, unsigned argc, const Va
 // MS2-FUNCTIONAL: splice: the RangeError's AsString temporaries get other stack slots and ToCStr is scheduled differently; register allocation
 // @0x142554660
 void FUN_142554660(VectorBase<Value>& v, Value& result, unsigned argc, const Value* argv, VI::Vector_object& owner)
+#ifndef MS2_GMS2
 { VI::VectorSplice<VI::Vector_object, VT::Vector_object, false>(v, result, argc, argv, owner); }
+#else   // MS2_GMS2
+{ VI::VectorSplice<VI::Vector_object, VT::Vector_object, true>(v, result, argc, argv, owner); }
+#endif  // !MS2_GMS2
 // MS2-FUNCTIONAL: splice: the VM load is hoisted above the RangeError's AsString calls, and the AsString temporary and the named Pickable swap stack slots
 // @0x142554880
 void FUN_142554880(VectorBase<UInt32>& v, Value& result, unsigned argc, const Value* argv, VI::Vector_uint& owner)

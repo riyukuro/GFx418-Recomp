@@ -64,10 +64,17 @@ public:
     }
 
     // (appended for sfr_render_04g) a view rectangle inside a buffer of the given size, no scissor
+#ifndef MS2_GMS2
     Viewport(const Size<UInt32>& bufferSize, const Rect<int>& view, unsigned flags = 0)
     {
         BufferWidth  = (int)bufferSize.Width;
         BufferHeight = (int)bufferSize.Height;
+#else   // MS2_GMS2
+    Viewport(Size<int> bufferSize, const Rect<int>& view, unsigned flags = 0)
+    {
+        BufferWidth  = bufferSize.Width;
+        BufferHeight = bufferSize.Height;
+#endif  // !MS2_GMS2
         Left         = view.x1;
         Top          = view.y1;
         Width        = view.x2 - view.x1;

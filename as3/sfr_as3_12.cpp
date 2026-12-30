@@ -28,6 +28,10 @@
 #include "ms2/scaleform/include/gfx/gfx_moviedef.h"
 #include "ms2/scaleform/include/gfx/gfx_textsnapshot.h"
 
+#ifdef MS2_GMS2
+#include "ms2/placeholder/global_delete_gms2.h"
+#endif  // MS2_GMS2
+
 // The exe calls this HashSetBase destructor out of line (0x142497340, e.g. for setRawCapacity's emptied
 // fresh table); a unit-local noinline specialization with the header body keeps that call.
 using SOSharedObjectNode = Scaleform::HashNode<Scaleform::GFx::ASString,
@@ -156,7 +160,7 @@ void* FUN_1424aa770(void* self, unsigned flags)
         if (!(flags & 4))
             Scaleform::Memory::GetGlobalHeap()->Free(self);
         else
-            ::operator delete(self, 0x48);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(self, 0x48);
     }
     return self;
 }
@@ -172,7 +176,7 @@ void* FUN_1424aa810(void* self, unsigned flags)
         if (!(flags & 4))
             Scaleform::Memory::GetGlobalHeap()->Free(self);
         else
-            ::operator delete(self, 0x40);
+            ::operator /*GMS2 */ delete /*GMS2 __global_delete*/(self, 0x40);
     }
     return self;
 }

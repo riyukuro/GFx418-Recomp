@@ -6,6 +6,12 @@
 // MS2-FLAGS: scaleform
 // MS2-RANGE: 0x142746480-0x142747bc0 .text$mn
 #include "../gfx/sfr_gfx_07raw.h"
+
+#ifdef MS2_GMS2
+#define MS2_SF_HASH_RAW_PUBLIC   // setRawCapacity of the two sound tables is specialised below
+#include "ms2/scaleform/include/kernel/sf_hash.h"
+#include "ms2/scaleform/include/kernel/sf_array.h"
+#endif  // MS2_GMS2
 #include <windows.h>
 #include <intrin.h>
 #include <cstdint>
@@ -32,6 +38,10 @@ namespace Scaleform {
 void* FindAudioRequestEntry(void** set, const unsigned char* key);  // sync-point set: the value at key
 unsigned FUN_142745f50(void* streamer);   // AuxStreamer ReadAndFill: bytes queued
 void CheckExpandAS3PointerSet(void** set, void* owner);  // CheckExpand of the sync-point set (sfr_as3_22)
+
+#ifdef MS2_GMS2
+void RemoveAudioRequest(void* manager, void* request);   // the detach as a call (sfr_as3_22)
+#endif  // MS2_GMS2
 
 namespace GFx {
 
@@ -457,7 +467,11 @@ static __forceinline void DetachAuxStreamer(char* player, void* pchan)
 void FUN_142746da0(void* self)
 {
     if (RawField<char*>(self, 0x28))
+#ifndef MS2_GMS2
         DetachAuxStreamer(RawField<char*>(self, 0x28), self);
+#else   // MS2_GMS2
+        RemoveAudioRequest(RawField<char*>(self, 0x28), self);
+#endif  // !MS2_GMS2
     RawField<U>(self, 0x50) = FUN_1425e3480();
 }
 
@@ -680,12 +694,181 @@ struct Sfr22bNewTable
     Sfr22bNewTable() : pTable(0) {}
 };
 
+
+#ifdef MS2_GMS2
+namespace Scaleform {
+
+// The heap of the two tables: the client tests for null before each free.
+struct Sfr22bAllocator : AllocatorLH<UPInt, 2>
+{
+    static void Free(void* p)
+    {
+        if (p)
+            Memory::Free(p);
+    }
+};
+
+// The channel list of a streamer.
+struct Sfr22bChannels
+{
+    void* pData;
+    UPInt Size;
+    UPInt Capacity;
+    ~Sfr22bChannels() { Sfr22bAllocator::Free(pData); }
+};
+
+typedef HashNode<UPInt, ::Sfr22bWord12, FixedSizeHash<UPInt> > Sfr22bSyncNode;
+typedef HashsetCachedNodeEntry<Sfr22bSyncNode, Sfr22bSyncNode::NodeHashF> Sfr22bSyncEntry;
+typedef HashSetBase<Sfr22bSyncNode, Sfr22bSyncNode::NodeHashF, Sfr22bSyncNode::NodeAltHashF, Sfr22bAllocator, Sfr22bSyncEntry> Sfr22bSyncSet;
+
+template<> __forceinline void Sfr22bSyncSet::CheckExpand(void* heap)
+{
+    CheckExpandAS3PointerSet(reinterpret_cast<void**>(this), heap);
+}
+
+template<> __forceinline void Sfr22bSyncSet::Clear()
+{
+    if (pTable)
+    {
+        for (UPInt i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr22bSyncEntry* e = &E(i);
+            if (!e->IsEmpty())
+                e->Clear();
+        }
+        Sfr22bAllocator::Free(pTable);
+        pTable = 0;
+    }
+}
+
+template<> __forceinline void Sfr22bSyncSet::setRawCapacity(void* pheapAddr, UPInt n)
+{
+    if (n == 0)
+    {
+        Clear();
+        return;
+    }
+
+    if (n < HashMinSize)
+        n = HashMinSize;
+    else
+    {
+        int bits = Alg::UpperBit(n - 1) + 1;
+        n        = UPInt(1) << bits;
+    }
+
+    SelfType fresh;
+    fresh.pTable = (TableType*)Memory::Alloc(sizeof(TableType) + sizeof(Sfr22bSyncEntry) * n, AllocInfo(2, 0, 0));
+    fresh.pTable->EntryCount = 0;
+    fresh.pTable->SizeMask   = n - 1;
+
+    for (SPInt k = 0; k != (SPInt)n; k++)
+        fresh.E(k).NextInChain = -2;
+
+    if (pTable)
+    {
+        UPInt i, last;
+        for (i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr22bSyncEntry* e = &E(i);
+            if (e->IsEmpty() == false)
+            {
+                fresh.Add(pheapAddr, e->Value);
+                e->Clear();
+            }
+        }
+        Sfr22bAllocator::Free(pTable);
+    }
+
+    pTable       = fresh.pTable;
+    fresh.pTable = 0;
+}
+
+struct Sfr22bSyncTable : Sfr22bSyncSet
+{
+    using Sfr22bSyncSet::setRawCapacity;
+};
+
+typedef HashNode<UPInt, Sfr22bChannels, FixedSizeHash<UPInt> > Sfr22bListNode;
+typedef HashsetCachedNodeEntry<Sfr22bListNode, Sfr22bListNode::NodeHashF> Sfr22bListEntry;
+typedef HashSetBase<Sfr22bListNode, Sfr22bListNode::NodeHashF, Sfr22bListNode::NodeAltHashF, Sfr22bAllocator, Sfr22bListEntry> Sfr22bListSet;
+
+template<> template<> __forceinline void Sfr22bListSet::add<Sfr22bListNode>(void* heap, const Sfr22bListNode& key, UPInt h)
+{
+    GFx::FUN_1427429d0(reinterpret_cast<UPInt**>(this), heap, reinterpret_cast<const UPInt*>(&key), h);
+}
+
+template<> __forceinline void Sfr22bListSet::Clear()
+{
+    if (pTable)
+    {
+        for (UPInt i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr22bListEntry* e = &E(i);
+            if (!e->IsEmpty())
+                e->Clear();
+        }
+        Sfr22bAllocator::Free(pTable);
+        pTable = 0;
+    }
+}
+
+template<> __forceinline void Sfr22bListSet::setRawCapacity(void* pheapAddr, UPInt n)
+{
+    if (n == 0)
+    {
+        Clear();
+        return;
+    }
+
+    if (n < HashMinSize)
+        n = HashMinSize;
+    else
+    {
+        int bits = Alg::UpperBit(n - 1) + 1;
+        n        = UPInt(1) << bits;
+    }
+
+    SelfType fresh;
+    fresh.pTable = (TableType*)Memory::Alloc(sizeof(TableType) + sizeof(Sfr22bListEntry) * n, AllocInfo(2, 0, 0));
+    fresh.pTable->EntryCount = 0;
+    fresh.pTable->SizeMask   = n - 1;
+
+    for (SPInt k = 0; k != (SPInt)n; k++)
+        fresh.E(k).NextInChain = -2;
+
+    if (pTable)
+    {
+        UPInt i, last;
+        for (i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            Sfr22bListEntry* e = &E(i);
+            if (e->IsEmpty() == false)
+            {
+                fresh.Add(pheapAddr, e->Value);
+                e->Clear();
+            }
+        }
+        Sfr22bAllocator::Free(pTable);
+    }
+
+    pTable       = fresh.pTable;
+    fresh.pTable = 0;
+}
+
+struct Sfr22bListTable : Sfr22bListSet
+{
+    using Sfr22bListSet::setRawCapacity;
+};
+} // namespace Scaleform
+#endif  // MS2_GMS2
 // HashSet<SyncPoint*, Transform> (stride 0x28): setRawCapacity.
 // MS2-FUNCTIONAL: the exe stores the new table slot as null before the alloc and guards the -2 fill loop with a
 // size test; ours drops the store and the test, which swaps rbx/rdi and r10/r11 in the rehash loop.
 // @0x142747530
 extern "C" void FUN_142747530(U** self, void* heap, U n)
 {
+#ifndef MS2_GMS2
     if (n == 0)
     {
         if (!*self)
@@ -731,6 +914,9 @@ extern "C" void FUN_142747530(U** self, void* heap, U n)
     }
     *self = newHash.pTable;
     newHash.pTable = 0;
+#else   // MS2_GMS2
+    reinterpret_cast<Sfr22bSyncTable*>(self)->setRawCapacity(heap, n);
+#endif  // !MS2_GMS2
 }
 
 // HashSet<Streamer*, ArrayPOD<Channel*>> (stride 0x30): setRawCapacity.
@@ -739,6 +925,7 @@ extern "C" void FUN_142747530(U** self, void* heap, U n)
 // @0x1427478c0
 extern "C" void FUN_1427478c0(U** self, void* heap, U n)
 {
+#ifndef MS2_GMS2
     if (n == 0)
     {
         if (!*self)
@@ -781,6 +968,9 @@ extern "C" void FUN_1427478c0(U** self, void* heap, U n)
             Memory::Free(*self);
     }
     *self = table;
+#else   // MS2_GMS2
+    reinterpret_cast<Sfr22bListTable*>(self)->setRawCapacity(heap, n);
+#endif  // !MS2_GMS2
 }
 
 // SoundRenderer: finalize. Stops the update thread, then lets every live channel unlink itself from the list.

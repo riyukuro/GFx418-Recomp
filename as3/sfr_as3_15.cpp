@@ -30,6 +30,10 @@
 #define MS2_AS3_SCU_ADDREF_ONLY
 #define SF_GFX_FOCUSKEY_MEMBERS   // MovieImpl::InitFocusKeyInfo/ProcessFocusKey/FinalizeProcessFocusKey (gfx_movieimpl.h)
 #define MS2_SF_TEXT_ALLOCATOR_CTOR_INLINE __forceinline   // the exe builds the Text::Allocator at 0x1424d61c0 inline (text_core.h)
+
+#ifdef MS2_GMS2
+#define MS2_SF_STRING_SDK_GETDATA
+#endif  // MS2_GMS2
 #include "ms2/scaleform/include/gfx/gfx_input.h"
 #include "ms2/scaleform/include/gfx/as3/obj/as3_obj_natives.h"
 #include "ms2/scaleform/include/gfx/as3/obj/as3_obj_xml.h"
@@ -78,7 +82,7 @@ void FUN_142423d00(Class* cl);                         // Class::InitPrototype-l
 }}}
 // Array members that stay out of line in the exe: declared specialized so they are called, not inlined here.
 namespace Scaleform {
-typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2>, ArrayDefaultPolicy> Sfr34NodeArray;
+typedef ArrayDataBase<GFx::AS3::SPtr<GFx::ASStringNode>, AllocatorLH<GFx::AS3::SPtr<GFx::ASStringNode>, 2 /*GMS2 340*/>, ArrayDefaultPolicy> Sfr34NodeArray;
 typedef ArrayDataBase<GFx::AS3::SPtr<GFx::AS3::Instances::fl::Namespace>, AllocatorLH<GFx::AS3::SPtr<GFx::AS3::Instances::fl::Namespace>, 2>, ArrayDefaultPolicy> Sfr34NsArray;
 typedef ArrayData<GFx::AS3::Abc::MethodBodyInfo::Exception, AllocatorLH<GFx::AS3::Abc::MethodBodyInfo::Exception, 340>, ArrayDefaultPolicy> Sfr34ExcArray;
 typedef ArrayData<ArrayLH_POD<UPInt, 338, ArrayDefaultPolicy>, AllocatorLH<ArrayLH_POD<UPInt, 338, ArrayDefaultPolicy>, 340>, ArrayDefaultPolicy> Sfr34WordsArray;
@@ -1037,16 +1041,41 @@ namespace Classes { namespace fl_gfx
         WeakPtr<GFx::InteractiveObject>           LastFocused;      // +0x28
         Ptr<CharacterHandle>                      ModalClip;        // +0x30
         UInt32                                    LastFocusKeyCode; // +0x38
+#ifndef MS2_GMS2
         UInt64                                    LastFocusedRect[2]; // +0x40
         UInt16                                    FocusRectShown;   // +0x50
+#else   // MS2_GMS2
+        Render::RectF                             LastFocusedRect;  // +0x40
+        bool                                      TabableArrayStatus; // +0x50
+        bool                                      FocusRectShown;   // +0x51
+#endif  // !MS2_GMS2
 
         MS2_FindFocusGroup(MemoryHeap* pheap)
+#ifndef MS2_GMS2
             : TabableArray(pheap ? pheap : Memory::GetHeapByAddress(this)), LastFocusKeyCode(0), FocusRectShown(0)
+#else   // MS2_GMS2
+            : TabableArray(pheap ? pheap : Memory::GetHeapByAddress(this)), LastFocusKeyCode(0),
+              TabableArrayStatus(false), FocusRectShown(false)
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             LastFocusedRect[0] = LastFocusedRect[1] = 0;
+#endif  // !MS2_GMS2
         }
     };
 
+
+#ifdef MS2_GMS2
+    // The AS object of a tab stop, none for an empty slot.
+    __forceinline Object* MS2_TabStopObj(GFx::InteractiveObject* p)
+    {
+        AvmInteractiveObj15* pavm = NULL;
+        if (p)
+            pavm = static_cast<AvmInteractiveObj15*>(p->GetAvmIntObj());
+        return pavm->GetAS3Obj();
+    }
+
+#endif  // MS2_GMS2
     // Finds the object the key named keyToSimulate would move the focus to, without moving it, within
     // parentMovie (or the modal clip); with loop, wraps around to the tabable object furthest the other way.
     // MS2-FUNCTIONAL: the focus group and key info are local structs; the exe frame is 8 bytes larger and its registers differ
@@ -1067,7 +1096,11 @@ namespace Classes { namespace fl_gfx
             startCh = proot->GetFocusedCharacter(controllerIdx);
 
         const char* keystr = keyToSimulate.ToCStr();
+#ifndef MS2_GMS2
         UInt32 keycode;
+#else   // MS2_GMS2
+        UInt16 keycode;
+#endif  // !MS2_GMS2
         bool shift = false;
         if (!strcmp(keystr, "up"))
             keycode = Key::Up;
@@ -1094,13 +1127,25 @@ namespace Classes { namespace fl_gfx
             modal = proot->GetModalClip(controllerIdx);
 
         InputEventsQueueEntry::KeyEntry ke;
+#ifndef MS2_GMS2
         ke.Code = keycode;
         ke.KeysState = shift ? 1 : 0;
         ke.KeyboardIndex = (UInt8)controllerIdx;
         MS2_FocusKeyInfo info;
+#else   // MS2_GMS2
+        ke.KeyboardIndex = (UInt8)controllerIdx;
+        ke.Code = keycode;
+        MS2_FocusKeyInfo info;
+        ke.KeysState = shift ? 1 : 0;
+#endif  // !MS2_GMS2
         MS2_FindFocusGroup group(asvm.GetMovieImpl()->GetMovieHeap());
         if (modal)
             group.ModalClip = modal->GetCharacterHandle();
+
+#ifdef MS2_GMS2
+        else
+            group.ModalClip = NULL;
+#endif  // MS2_GMS2
         group.LastFocused = startCh;
         proot->InitFocusKeyInfo(MS2_FOCUSINFO(&info), ke, includeFocusEnabledChars,
                                 reinterpret_cast<FocusGroupDescr*>(&group));
@@ -1110,6 +1155,7 @@ namespace Classes { namespace fl_gfx
         if (info.CurFocused && info.CurFocused != startCh)
             result = static_cast<Instances::fl_display::InteractiveObject*>(
                 ToAvmInteractiveObj15(info.CurFocused)->GetAS3Obj());
+#ifndef MS2_GMS2
         else if (loop && group.TabableArray.GetSize() > 0)
         {
             UPInt n = group.TabableArray.GetSize();
@@ -1166,6 +1212,71 @@ namespace Classes { namespace fl_gfx
             result = static_cast<Instances::fl_display::InteractiveObject*>(
                 ToAvmInteractiveObj15(group.TabableArray[bestIdx])->GetAS3Obj());
         }
+#else   // MS2_GMS2
+        else if (loop && group.TabableArray.GetSize())
+        {
+            if (keycode == Key::Tab)
+            {
+                if (!shift)
+                    result = static_cast<Instances::fl_display::InteractiveObject*>(MS2_TabStopObj(group.TabableArray[0]));
+                else
+                    result = static_cast<Instances::fl_display::InteractiveObject*>(
+                        MS2_TabStopObj(group.TabableArray[group.TabableArray.GetSize() - 1]));
+                return;
+            }
+            const UByte* pinfo = reinterpret_cast<const UByte*>(&info);
+            const float sentinel = 1.17549435e-38f;
+            float best = sentinel;
+            UPInt bestIdx = 0;
+            const UPInt n = group.TabableArray.GetSize();
+            for (UPInt i = 0; i < n; ++i)
+            {
+                Ptr<GFx::InteractiveObject> ch = group.TabableArray[i];
+                if (!pinfo[0x3b] && !ch->IsTabable())
+                    continue;
+                if (!ch->IsFocusAllowed(proot, pinfo[0x38]))
+                    continue;
+                Render::Matrix2F m;
+                ch->GetLevelMatrix(&m);
+                const RectF r = m.EncloseTransform(ch->GetFocusRect());
+                switch (keycode)
+                {
+                case Key::Left:
+                    if (best == sentinel || r.x2 > best)
+                    {
+                        best = r.x2;
+                        bestIdx = i;
+                    }
+                    break;
+                case Key::Up:
+                    if (best == sentinel || r.y2 > best)
+                    {
+                        best = r.y2;
+                        bestIdx = i;
+                    }
+                    break;
+                case Key::Right:
+                    if (best == sentinel || best > r.x1)
+                    {
+                        best = r.x1;
+                        bestIdx = i;
+                    }
+                    break;
+                case Key::Down:
+                    if (best == sentinel || best > r.y1)
+                    {
+                        best = r.y1;
+                        bestIdx = i;
+                    }
+                    break;
+                default:
+                    continue;
+                }
+            }
+            result = static_cast<Instances::fl_display::InteractiveObject*>(
+                MS2_TabStopObj(group.TabableArray[bestIdx]));
+        }
+#endif  // !MS2_GMS2
         else
             result = NULL;
     }
@@ -3302,9 +3413,14 @@ VMAbcFile::VMAbcFile(VM& vm, const Ptr<Abc::File>& file)
     RefCount |= Flag_HasFinalize;
     {
         // PushBack, with the exe's out-of-line ResizeNoConstruct
+#ifndef MS2_GMS2
         SPtr<ASStringNode> empty(vm.GetStringManager().GetEmptyStringNode());
         reinterpret_cast<Sfr34NodeArray*>(&IntStrings)->ResizeNoConstruct(&IntStrings, IntStrings.GetSize() + 1);
         new (&IntStrings[IntStrings.GetSize() - 1]) SPtr<ASStringNode>(empty);
+#else   // MS2_GMS2
+        typedef ArrayData<SPtr<ASStringNode>, AllocatorLH<SPtr<ASStringNode>, StatMV_VM_VMAbcFile_Mem>, ArrayDefaultPolicy> NodeArray;
+        reinterpret_cast<NodeArray*>(&IntStrings)->PushBack(vm.GetStringManager().GetEmptyStringNode());
+#endif  // !MS2_GMS2
     }
     const UPInt n = file->MethodBodies.Info.GetSize();
     // OpCodeArray.Resize(n) and Exceptions.Resize(n), out of line in the exe
@@ -3389,6 +3505,7 @@ SF_FORCEINLINE Value::Value(const SPtr<Instances::fl::GlobalObjectCPP>& v) : Fla
         o->AddRef();
 }
 
+#ifndef MS2_GMS2
 // the default frame of the call stack: CallFrame(MemoryHeap*) (SDK 4.2), which the exe inlines field by field;
 // a view of CallFrame's layout with the SDK constructor's initializers (Name and Invoker default-constructed)
 struct MS2_VMDefCallFrame
@@ -3445,6 +3562,25 @@ static SF_FORCEINLINE void MS2_VMCallStack(U& Unk070, C& CallStack, MemoryHeap* 
     // the paged call stack: no pages yet, and a default frame on the VM's heap
     MS2_VMCallStackDefault(Unk070, CallStack, MS2_VMDefCallFrame(heap));
 }
+#else   // MS2_GMS2
+// The VM's paged call stack: no pages yet, and an empty frame on the VM's heap as the default value.
+struct MS2_VMFrameStack
+{
+    UPInt       Size;
+    UPInt       NumPages;
+    UPInt       MaxPages;
+    CallFrame** Pages;
+    CallFrame   DefaultValue;
+    SF_FORCEINLINE MS2_VMFrameStack(const CallFrame& def) : Size(0), NumPages(0), MaxPages(0), Pages(NULL), DefaultValue(def) {}
+};
+
+// It stands ahead of ScopeStack (the words from Unk070[1] on, then CallStack).
+template <class U, class C>
+static SF_FORCEINLINE void MS2_VMCallStack(U& Unk070, C&, MemoryHeap* heap)
+{
+    new (&Unk070[1]) MS2_VMFrameStack(CallFrame(heap));
+}
+#endif  // !MS2_GMS2
 
 // The members are built in declaration order, in the initializer list: the exe stores each namespace and traits
 // pointer straight into its member, with no default construction and no release of an old value before the store.
@@ -3536,8 +3672,14 @@ VM::VM(FlashUI& ui, FileLoader& loader, StringManager& string_manager, ASRefCoun
         // The exe fetches the loader's file (slot 3) before allocating the VMAbcFile.
         const Ptr<Abc::File>& abc = Loader.GetFile(i);
         SPtr<VMAbcFile> file = Pickable<VMAbcFile>(SF_HEAP_NEW(MHeap) VMAbcFile(*this, abc));
+#ifndef MS2_GMS2
         if (file->RegisterUserDefinedClassTraits() && file->RegisterScrips(i == n - 1))
             SPtr<VMAbcFile> loaded = file;
+#else   // MS2_GMS2
+        if (!file->RegisterUserDefinedClassTraits() || !file->RegisterScrips(i == n - 1))
+            continue;
+        SPtr<VMAbcFile> loaded = file;
+#endif  // !MS2_GMS2
     }
 
     TraitsClassClass->pParent = TraitsObject.GetPtr();
@@ -4227,6 +4369,160 @@ SF_FORCEINLINE Value::Value(const ASString& v, InlineStrType)
     else
         value.VS._1.VStr->AddRef();
 }
+
+#ifdef MS2_GMS2
+struct Sfr15RegisterBits
+{
+    UInt8* Bits;
+    UInt32 BitCount;
+
+    Sfr15RegisterBits(MemoryHeap* heap, UInt32 count) : BitCount(count)
+    {
+        const AllocInfo info(StatMV_VM_Tracer_Mem, 0, 0);
+        const UInt32 bytes = (count + 7) >> 3;
+        Bits = static_cast<UInt8*>(heap->Alloc(bytes, &info));
+        memset(Bits, 0, bytes);
+    }
+};
+// The entry state of a method body: its arrays on the tracer's heap, one changed bit per register.
+struct Sfr15TracerState : NewOverrideBase<StatMV_VM_Tracer_Mem>
+{
+    Tracer*             pTracer;
+    Abc::TCodeOffset    BCP;
+    Abc::TCodeOffset    OpcodeCP;
+    ArrayDH<Value>      Registers;
+    ArrayDH<Value>      OpStack;
+    ArrayDH<Value>      ScopeStack;
+    Sfr15RegisterBits   Changed;
+
+    Sfr15TracerState(Tracer& tr, MemoryHeap*& heap)
+        : pTracer(&tr), BCP(0), OpcodeCP(0), Registers(heap), OpStack(heap), ScopeStack(heap)
+        , Changed(heap, tr.GetCallFrame().pFile->GetAbcFile().MethodBodies.Info[tr.GetCallFrame().MBIIndex]->local_reg_count) {}
+    void SetChanged(UInt32 ind) { Changed.Bits[ind >> 3] |= 1 << (ind & 7); }
+};
+static_assert(sizeof(Sfr15TracerState) == sizeof(TR::State), "TR::State size");
+// A value whose destructor does not run: traits are not counted.
+struct Sfr15TraitsHeld
+{
+    union { Value v; };
+    template <class T> __forceinline explicit Sfr15TraitsHeld(T& x) : v(x, Value::NotNull) {}
+    __forceinline ~Sfr15TraitsHeld() {}
+};
+static __forceinline VMAbcFile& Sfr15FileOf(const CallFrame& cf) { return *cf.pFile; }
+struct Sfr15TracerBlock : NewOverrideBase<StatMV_VM_Tracer_Mem>
+{
+    Sfr15TracerBlock(TR::State* st) : Type(0), pState(st), Unk20(0) { Flags |= 1; }
+    TR::Block* pPrev; TR::Block* pNext; UInt32 Flags; UInt32 Type; TR::State* pState; UPInt Unk20;
+};
+// VM::ThrowVerifyError of an error made in place.
+static __forceinline void Sfr15RaiseVerifyError(VM& vm, const VM::Error& err)
+{
+    Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&err), reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+}
+static __forceinline StringDataPtr Sfr15GetCode(const CallFrame& cf)
+{
+    return Abc::StringView(cf.pFile->GetAbcFile().MethodBodies.Info[cf.MBIIndex]->code.code.Data).ToStringDataPtr();
+}
+// A value that ends here: Value's destructor with the bodies of its release functions in place.
+struct Sfr17ValueInline
+{
+    static __forceinline void ReleaseCopy(Object*& p)
+    {
+        Object* const o = p;
+        if (reinterpret_cast<UPInt>(o) & 1)
+            p = reinterpret_cast<Object*>(reinterpret_cast<UPInt>(o) - 1);
+        else if (o)
+            o->Release();
+    }
+    static __forceinline void ReleaseObject(Object*& p)
+    {
+        if (reinterpret_cast<UPInt>(p) & 1)
+            p = reinterpret_cast<Object*>(reinterpret_cast<UPInt>(p) - 1);
+        else if (p)
+            p->Release();
+    }
+    static __forceinline void Release(Value& v)
+    {
+        if (!v.IsRefCounted())
+            return;
+        if (v.IsWeakRef())
+        {
+            v.ReleaseWeakRefSCU();
+            return;
+        }
+        switch (v.GetKind())
+        {
+        case Value::kString:
+            v.value.VS._1.VStr->Release();
+            break;
+        case Value::kNamespace:
+            ReleaseObject(reinterpret_cast<Object*&>(v.value.VS._1.VNs));
+            break;
+        case Value::kClass:
+        case Value::kFunction:
+        case Value::kThunkFunction:
+        case Value::kObject:
+            ReleaseObject(v.value.VS._1.VObj);
+            break;
+        case Value::kThunkClosure:
+        case Value::kVTableIndClosure:
+            ReleaseObject(v.value.VS._2.VObj);
+            break;
+        default:
+            break;
+        }
+    }
+    static __forceinline void ReleaseByCopy(Value& v)
+    {
+        if (!v.IsRefCounted())
+            return;
+        if (v.IsWeakRef())
+        {
+            v.ReleaseWeakRefSCU();
+            return;
+        }
+        switch (v.GetKind())
+        {
+        case Value::kString:
+            v.value.VS._1.VStr->Release();
+            break;
+        case Value::kNamespace:
+            ReleaseCopy(reinterpret_cast<Object*&>(v.value.VS._1.VNs));
+            break;
+        case Value::kClass:
+        case Value::kFunction:
+        case Value::kThunkFunction:
+        case Value::kObject:
+            ReleaseCopy(v.value.VS._1.VObj);
+            break;
+        case Value::kThunkClosure:
+        case Value::kVTableIndClosure:
+            ReleaseCopy(v.value.VS._2.VObj);
+            break;
+        default:
+            break;
+        }
+    }
+};
+struct Sfr15EndingValue
+{
+    union { Value v; };
+    template <class T, class A>
+    __forceinline Sfr15EndingValue(const T& x, A a) : v(x, a) {}
+    template <class T, class A>
+    __forceinline Sfr15EndingValue(T& x, A a) : v(x, a) {}
+    __forceinline ~Sfr15EndingValue() { Sfr17ValueInline::Release(v); }
+};
+struct Sfr15EndingName
+{
+    union { Value v; };
+    template <class T, class A>
+    __forceinline Sfr15EndingName(const T& x, A a) : v(x, a) {}
+    template <class T, class A>
+    __forceinline Sfr15EndingName(T& x, A a) : v(x, a) {}
+    __forceinline ~Sfr15EndingName() { Sfr17ValueInline::ReleaseByCopy(v); }
+};
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL Tracer::Tracer, rewritten from the SDK with real types. What remains: this/heap/States sit in other registers,
 // the exe keeps AllocInfo and the MethodInfo pointer in the 5th parameter's home, and the RegChanged bit sets are or-byte here, bts there.
 // @0x1424d9f30
@@ -4238,7 +4534,11 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
     , WCode(wc)
     , WException(we)
     , CurrOffset(0)
+#ifndef MS2_GMS2
     , BCode(Abc::StringView(cf.pFile->GetAbcFile().MethodBodies.Info[cf.MBIIndex]->code.code.Data).ToStringDataPtr())
+#else   // MS2_GMS2
+    , BCode(Abc::StringView(cf.pFile->GetAbcFile().MethodBodies.Info[cf.MBIIndex]->code.code.Data))
+#endif  // !MS2_GMS2
     , pCode(reinterpret_cast<const UInt8*>(BCode.ToCStr()))
     , CodeEnd(BCode.GetSize())
     , PrintOffset(0)
@@ -4263,6 +4563,7 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
         reinterpret_cast<Sfr34OpBase&>(WCode).Reserve(&WCode, BCode.GetSize());
     reinterpret_cast<Sfr34OpArrayDH&>(Orig2newPosMap).Resize(BCode.GetSize());
 
+#ifndef MS2_GMS2
     TR::State* st = static_cast<TR::State*>(Heap->Alloc(0x88, static_cast<const AllocInfo*>(NULL)));
     if (st)
     {
@@ -4294,11 +4595,21 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
         a.Data[n - 1] = st;
     }
 
+#else   // MS2_GMS2
+    Sfr15TracerState* const state = SF_HEAP_NEW(Heap) Sfr15TracerState(*this, Heap);
+    TR::State* st = reinterpret_cast<TR::State*>(state);
+    States.PushBack(st);
+#endif  // !MS2_GMS2
     ArrayDH<Value>& reg_file = st->GetRegisters();
+#ifndef MS2_GMS2
     UInt8*& bits = reinterpret_cast<Sfr30StView&>(*st).Bits;
     unsigned reg = 1;
+#else   // MS2_GMS2
+    UInt32 reg = 0;
+#endif  // !MS2_GMS2
     {
         const Traits* ot = CF.OriginationTraits;
+#ifndef MS2_GMS2
         union { UPInt w[3]; UByte b[sizeof(Value)]; } hold;
         Value* hv = reinterpret_cast<Value*>(&hold);
         if (ot)
@@ -4314,19 +4625,45 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
             ::new (static_cast<void*>(hv)) Value(GetVM().GetClassTraitsObject().GetInstanceTraits(), Value::NotNull);
         reg_file.PushBack(*hv);
         bits[0] = static_cast<UInt8>(bits[0] | 1);
+#else   // MS2_GMS2
+        if (ot)
+        {
+            if (ot->IsClassTraits())
+                reg_file.PushBack(Sfr15TraitsHeld(const_cast<ClassTraits::Traits&>(static_cast<const ClassTraits::Traits&>(*ot))).v);
+            else if (CF.Invoker.GetKind() == Value::kFunction)
+                reg_file.PushBack(Sfr15TraitsHeld(GetVM().GetClassTraitsObject().GetInstanceTraits()).v);
+            else
+                reg_file.PushBack(Sfr15TraitsHeld(const_cast<InstanceTraits::Traits&>(static_cast<const InstanceTraits::Traits&>(*ot))).v);
+        }
+        else
+            reg_file.PushBack(Sfr15TraitsHeld(GetVM().GetClassTraitsObject().GetInstanceTraits()).v);
+        state->SetChanged(reg++);
+#endif  // !MS2_GMS2
     }
     const Abc::File& file = CF.pFile->GetAbcFile();
     const Abc::MethodBodyInfo& mbi = *file.MethodBodies.Info[CF.MBIIndex];
     const Abc::MethodInfo& mi = *file.Methods.Info[mbi.method_info_ind];
     const SInt32 maxInd = mbi.local_reg_count;
     for (SInt32 i = 1; i < maxInd; ++i)
+#ifndef MS2_GMS2
         Sfr30PushUndefined(reinterpret_cast<Sfr30ValueArr&>(reg_file));
+#else   // MS2_GMS2
+        reg_file.PushBack(Sfr30Undefined());
+#endif  // !MS2_GMS2
     const UPInt param_count = mi.ParamTypes.GetSize();
     for (UPInt i = 0; i < param_count; ++i)
     {
+
+#ifdef MS2_GMS2
+        const Abc::ConstPool& cp = CF.pFile->GetAbcFile().Const_Pool;
+#endif  // MS2_GMS2
         const UInt32 id = mi.ParamTypes[i];
+#ifndef MS2_GMS2
         const Abc::File& pf = CF.pFile->GetAbcFile();
         const Abc::Multiname& amn = pf.Const_Pool.GetMultiname(id);
+#else   // MS2_GMS2
+        const Abc::Multiname& amn = id == 0 ? cp.GetMultiname(0) : cp.GetMultiname(id);
+#endif  // !MS2_GMS2
         const ClassTraits::Traits* tr = reinterpret_cast<const ClassTraits::Traits*>(
             Sfr31ResolveClassTraits(reinterpret_cast<UPInt>(&vm), reinterpret_cast<UPInt>(CF.pFile), reinterpret_cast<UPInt>(&amn)));
         if (tr)
@@ -4337,41 +4674,73 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
                                              &itr == &v2.GetClassTraitsNumber().GetInstanceTraits() || &itr == &v2.GetClassTraitsBoolean().GetInstanceTraits())
                                                 ? Value::NotNull : Value::NullOrNot;
             {
+#ifndef MS2_GMS2
                 Sfr30InlineReleaseValue t;
                 ::new (t.Buf) Value(itr, nn);
                 reg_file[reg] = t.Get();
+#else   // MS2_GMS2
+                Sfr15EndingValue t(itr, nn);
+                reg_file[reg] = t.v;
+#endif  // !MS2_GMS2
             }
+#ifndef MS2_GMS2
             bits[reg >> 3] = static_cast<UInt8>(bits[reg >> 3] | (1u << (reg & 7)));
+#else   // MS2_GMS2
+            state->SetChanged(reg);
+#endif  // !MS2_GMS2
             ++reg;
         }
         else
         {
+#ifndef MS2_GMS2
             ASString name = CF.pFile->GetInternedString(amn.NameIndex);
             Sfr30InlineReleaseValue arg;
             ::new (arg.Buf) Value(name, Value::InlineStr);
             VM::Error err(static_cast<VM::ErrorID>(0x3f6), vm, arg.Get());
             Sfr31VMRaiseError(reinterpret_cast<UPInt>(&vm), reinterpret_cast<const unsigned long*>(&err), reinterpret_cast<UPInt>(&fl::VerifyErrorCI));
+#else   // MS2_GMS2
+            Sfr15RaiseVerifyError(vm, VM::Error(static_cast<VM::ErrorID>(0x3f6), vm, Sfr15EndingName(Sfr15FileOf(CF).GetInternedString(amn.NameIndex), Value::InlineStr).v));
+#endif  // !MS2_GMS2
             return;
         }
     }
     if ((mi.Flags & Abc::MethodInfo::fNEED_REST))
     {
         {
+#ifndef MS2_GMS2
             Sfr30InlineReleaseValue t;
             ::new (t.Buf) Value(vm.GetClassTraitsArray().GetInstanceTraits(), Value::NotNull);
             reg_file[reg] = t.Get();
+#else   // MS2_GMS2
+            Sfr15EndingValue t(vm.GetClassTraitsArray().GetInstanceTraits(), Value::NotNull);
+            reg_file[reg] = t.v;
+#endif  // !MS2_GMS2
         }
+#ifndef MS2_GMS2
         bits[reg >> 3] = static_cast<UInt8>(bits[reg >> 3] | (1u << (reg & 7)));
+#else   // MS2_GMS2
+        state->SetChanged(reg);
+#endif  // !MS2_GMS2
     }
     else if ((mi.Flags & Abc::MethodInfo::fNEED_ARGUMENTS))
     {
         {
+#ifndef MS2_GMS2
             Sfr30InlineReleaseValue t;
             ::new (t.Buf) Value(vm.GetClassTraitsArray().GetInstanceTraits(), Value::NotNull);
             reg_file[reg] = t.Get();
+#else   // MS2_GMS2
+            Sfr15EndingValue t(vm.GetClassTraitsArray().GetInstanceTraits(), Value::NotNull);
+            reg_file[reg] = t.v;
+#endif  // !MS2_GMS2
         }
+#ifndef MS2_GMS2
         bits[reg >> 3] = static_cast<UInt8>(bits[reg >> 3] | (1u << (reg & 7)));
+#else   // MS2_GMS2
+        state->SetChanged(reg);
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
     UPInt* node = static_cast<UPInt*>(Heap->Alloc(0x28, static_cast<const AllocInfo*>(NULL)));
     if (node)
     {
@@ -4381,6 +4750,9 @@ Tracer::Tracer(MemoryHeap* heap, const CallFrame& cf, ArrayLH_POD<UPInt, StatMV_
         node[4] = 0;
     }
     TR::Block* b = reinterpret_cast<TR::Block*>(node);
+#else   // MS2_GMS2
+    TR::Block* b = reinterpret_cast<TR::Block*>(SF_HEAP_NEW(Heap) Sfr15TracerBlock(st));
+#endif  // !MS2_GMS2
     b->pPrev = Blocks.pPrev;
     b->pNext = reinterpret_cast<TR::Block*>(&Blocks);
     Blocks.pPrev->pNext = b;

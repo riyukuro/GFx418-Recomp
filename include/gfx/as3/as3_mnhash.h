@@ -43,6 +43,10 @@ public:
     TContainer Entries;
 
     MultinameHash() {}
+
+#ifdef MS2_GMS2
+    ~MultinameHash() { Entries.Clear(); }
+#endif  // MS2_GMS2
 };
 
 typedef MultinameHash<ClassTraits::Traits*, StatMV_VM_VM_Mem> TClassTraitsCache;

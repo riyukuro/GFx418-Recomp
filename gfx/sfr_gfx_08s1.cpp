@@ -125,7 +125,11 @@ ImageShapeCharacterDef::ImageShapeCharacterDef(ImageResource* pimage, ImageCreat
 
         Ptr<Render::ShapeMeshProvider> provider = *SF_HEAP_AUTO_NEW(this) Render::ShapeMeshProvider(shapeData);
         pShape             = shapeData.GetPtr();
+#ifndef MS2_GMS2
         pShapeMeshProvider = *SF_HEAP_AUTO_NEW(this) Render::ShapeMeshProvider(pShape);
+#else   // MS2_GMS2
+        pShapeMeshProvider.SetPtr(*SF_HEAP_AUTO_NEW(this) Render::ShapeMeshProvider(pShape));
+#endif  // !MS2_GMS2
     }
     else
         LogDebugMessage(Log_Warning, "Image is null in ImageShapeCharacterDef ctor.");

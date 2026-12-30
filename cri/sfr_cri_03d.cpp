@@ -504,3 +504,75 @@ CRI_C_LINKAGE CriSint32 criMvPlyAmng_CreateAudioDecoder(void* manager, void* own
     return 1;
 }
 #pragma optimize("", on)
+
+#ifdef MS2_GMS2
+#pragma optimize("", off)                    // this exe CRI obj was built without optimization (/Od)
+struct CriMvPlyBuffer { void *Data; CriUint32 Size; CriSint32 Pitch; };
+struct CriMvPlyBuffers { struct CriMvPlyBuffer Y; struct CriMvPlyBuffer U; struct CriMvPlyBuffer V; struct CriMvPlyBuffer Alpha; };
+struct CriMvPlyVideoFrame { void *Data; CriUint32 Words08[40]; CriUint32 FrameNo; CriUint32 Reservedac; };
+struct CriMvPlyAlphaFrame { void *Data; CriUint32 Words08[18]; };
+struct CriMvPlyAlphaInfo { void *Data; CriUint32 Words08[14]; };
+struct CriMvPlyFields
+{
+  CriUint8 Reserved000[0x5f0];
+  CriUint32 LastFrameNo;          // 0x5f0
+  CriUint8 Reserved5f4[0x20];
+  CriUint32 Width;                // 0x614
+  CriUint32 Height;               // 0x618
+  CriUint8 Reserved61c[0x258];
+  CriUint32 AlphaWidth;           // 0x874
+  CriUint32 AlphaHeight;          // 0x878
+  CriUint8 Reserved87c[0x58c];
+  void *VideoDecoder;       // 0xe08
+  CriUint8 Reservede10[0x30];
+  void *AlphaDecoder;       // 0xe40
+};
+void crimvply_clearFrameInfoMembers(void* info);
+CRI_C_LINKAGE CriSint32 crimvply_isUnderGetFrameCondition(void* player);
+CRI_C_LINKAGE void crimvply_clearAlphaFrameInfoMembers(void* info);
+void* criVdec_GetFramePointer(void* decoder, void* frame);
+void criVdec_ReleaseFramePointer(void* decoder, void* frame);
+CRI_C_LINKAGE void* criAlphaDec_GetAlphaFramePointer(void* decoder, void* frame);
+void criAlphaDec_ReleaseAlphaFramePointer(unsigned __int64* decoder, void* frame);
+CRI_C_LINKAGE void FUN_1400356a0(void* player, void* out, void* alphaInfo, const void* frame, const void* alphaFrame);
+CRI_C_LINKAGE void crimvply_makeFrameInfoMembers(void* player, void* info, const void* frame, unsigned __int64 data, CriUint32 pitch);
+CRI_C_LINKAGE CriSint32 criMvPly_CopyFrameYUVBuffers(struct CriMvPlyFields* player, struct CriMvPlyBuffers* buffers,
+                                                     struct CriMvPlyVideoFrame* source, struct CriMvPlyAlphaInfo* alphaSource);
+
+// copy the current frame's planes into the caller's buffers and describe the frame in info
+// @0x14004ede0
+CRI_C_LINKAGE CriSint32 criMvPly_GetFrameYUVBuffers(struct CriMvPlyFields* player, struct CriMvPlyBuffers* buffers, void* info)
+{
+    // the names keep the stack order of the image (see above)
+    struct CriMvPlyVideoFrame out;
+    struct CriMvPlyVideoFrame frame;
+    struct CriMvPlyAlphaInfo ainfo;
+    struct CriMvPlyAlphaFrame alphaFrame;
+    CriSint32 ok;
+    crimvply_clearFrameInfoMembers(info);
+    if (crimvply_isUnderGetFrameCondition(player) == 0)
+        return 0;
+    memset(&alphaFrame, 0, sizeof(alphaFrame));
+    crimvply_clearAlphaFrameInfoMembers(&ainfo);
+    criVdec_GetFramePointer(player->VideoDecoder, &frame);
+    if (player->AlphaDecoder != 0)
+        criAlphaDec_GetAlphaFramePointer(player->AlphaDecoder, &alphaFrame);
+    FUN_1400356a0(player, &out, &ainfo, &frame, &alphaFrame);
+    ok = criMvPly_CopyFrameYUVBuffers(player, buffers, &out, &ainfo);
+    if (ok == 0)
+    {
+        criVdec_ReleaseFramePointer(player->VideoDecoder, &frame);
+        if (player->AlphaDecoder != 0)
+            criAlphaDec_ReleaseAlphaFramePointer((unsigned __int64*)player->AlphaDecoder, &alphaFrame);
+        crimvply_occurUserError(player, "E10053101M : Cannot copy the video frame buffer to user's buffer.", 0);
+        return 0;
+    }
+    criVdec_ReleaseFramePointer(player->VideoDecoder, &frame);
+    if (player->AlphaDecoder != 0)
+        criAlphaDec_ReleaseAlphaFramePointer((unsigned __int64*)player->AlphaDecoder, &alphaFrame);
+    crimvply_makeFrameInfoMembers(player, info, &frame, (unsigned __int64)buffers->Y.Data, buffers->Y.Pitch);
+    player->LastFrameNo = frame.FrameNo;
+    return 1;
+}
+#pragma optimize("", on)
+#endif  // MS2_GMS2

@@ -191,9 +191,14 @@ public:
         Matrix2x4 m(*this);
         m.M[0][3] = 0;
         m.M[1][3] = 0;
+#ifndef MS2_GMS2
         T x = m.M[0][0] * 1 + m.M[0][1] * 0 + m.M[0][3];
         T y = m.M[1][0] * 1 + m.M[1][1] * 0 + m.M[1][3];
         return T(fabs(x)) > epsilon && T(fabs(y)) > epsilon;
+#else   // MS2_GMS2
+        Point<T> p = m.Transform(Point<T>(1, 0));
+        return T(fabs(p.x)) > epsilon && T(fabs(p.y)) > epsilon;
+#endif  // !MS2_GMS2
     }
 
     // (appended for the shape bounds, sfr_render_03d) maps the point in place
@@ -289,7 +294,13 @@ public:
     // (appended for the movie, sfr_gfx_01i) p mapped through the matrix, by value
     Point<T> Transform(const Point<T>& p) const
     {
+#ifndef MS2_GMS2
         return Point<T>(M[0][0] * p.x + M[0][1] * p.y + M[0][3], M[1][0] * p.x + M[1][1] * p.y + M[1][3]);
+#else   // MS2_GMS2
+        T x = M[0][0] * p.x + M[0][1] * p.y + M[0][3];
+        T y = M[1][0] * p.x + M[1][1] * p.y + M[1][3];
+        return Point<T>(x, y);
+#endif  // !MS2_GMS2
     }
     // the bounds of r's image, by value (the out-of-line one writes straight into the result)
     Rect<T> EncloseTransform(const Rect<T>& r) const
@@ -326,8 +337,16 @@ template<class T> __forceinline void MS2_SetMatrix(Matrix2x4<T>& d, const Matrix
 }
 // The SDK steps: copy the matrix, copy that copy, SetInverse from the second copy into the first, then Transform.
 // The out-of-line copy (0x1424471c0) is explicitly instantiated in sfr_as2_01.
+#ifndef MS2_GMS2
 template<class T>
 inline void Matrix2x4<T>::TransformByInverse(Point<T>* result, const Point<T>& p) const
+#else   // MS2_GMS2
+template<class T>
+#ifdef MS2_GMS2_TRANSFORM_BY_INVERSE_CALL
+__declspec(noinline)
+#endif
+inline void Matrix2x4<T>::TransformByInverse(Point<T>* result, const Point<T>& p) const
+#endif  // !MS2_GMS2
 {
     Matrix2x4<T> c(NoInit); MS2_SetMatrix(c, *this);
     Matrix2x4<T> t(NoInit); MS2_SetMatrix(t, c);

@@ -68,6 +68,10 @@
 
 #include <math.h>
 
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_arraysort_gms2.h"
+#endif  // MS2_GMS2
+
 #define MS2_AS2_OWN_STYLEMANAGER // as3_obj_text.h gives Text::StyleManager (as2_builtinobjects.h)
 #include "../include/gfx/as2/as2_action.h"
 #include "../include/gfx/gfx_imageresource.h"
@@ -100,6 +104,45 @@
 #include "../include/gfx/gfx_imecandidateliststyle.h"
 #include "../include/gfx/text_editorkit.h"
 #include "../include/gfx/gfx_button.h"
+
+#ifdef MS2_GMS2
+#include "../include/gfx/as2/as2_funcref_gms2.h"
+#include "../include/gfx/as2/as2_stringmanager_gms2.h"
+
+// The array growth and the end of the comparer list are calls here, but their bodies are known: the compiler keeps
+// the sort object's fields in registers across them.
+namespace Scaleform {
+template<class Data>
+SF_FORCEINLINE void ArrayResizeNoConstruct(Data& data, const void* pheapAddr, UPInt newSize)
+{
+    const UPInt oldSize = data.Size;
+    if (newSize < oldSize)
+    {
+        Data::AllocatorType::DestructArray(data.Data + newSize, oldSize - newSize);
+        if (newSize < (data.Policy.GetCapacity() >> 1))
+            data.Reserve(pheapAddr, newSize);
+    }
+    else if (newSize >= data.Policy.GetCapacity())
+    {
+        data.Reserve(pheapAddr, newSize + (newSize >> 2));
+    }
+    data.Size = newSize;
+}
+template<> inline SF_NOINLINE void ArrayDataBase<GFx::AS2::ArraySortFunctor, AllocatorGH<GFx::AS2::ArraySortFunctor, 2>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize)
+{
+    ArrayResizeNoConstruct(*this, pheapAddr, newSize);
+}
+template<> inline SF_NOINLINE void ArrayDataBase<GFx::ASString, AllocatorLH<GFx::ASString, 2>, ArrayDefaultPolicy>::ResizeNoConstruct(const void* pheapAddr, UPInt newSize)
+{
+    ArrayResizeNoConstruct(*this, pheapAddr, newSize);
+}
+template<> inline SF_NOINLINE ArrayDataBase<GFx::AS2::ArraySortFunctor, AllocatorGH<GFx::AS2::ArraySortFunctor, 2>, ArrayDefaultPolicy>::~ArrayDataBase()
+{
+    AllocatorType::DestructArray(Data, Size);
+    AllocatorType::Free(Data);
+}
+}
+#endif  // MS2_GMS2
 
 // The progress table's lookup (exe 0x142917500, folded with another table's): the exe calls it out of line from
 // the inlined Get in MovieClipLoaderProto::GetProgress. This unit defines it (the SDK body) for sfr_as2_05 and
@@ -265,7 +308,12 @@ void ArrayObject::ArrayConcat(const FnCall& fn)
     ArrayObject* pthis = (ArrayObject*)fn.ThisPtr;
 
     pthis->LengthValueOverriden = false;
+#ifndef MS2_GMS2
     Ptr<ArrayObject> ao = *static_cast<ArrayObject*>(fn.Env->OperatorNew(fn.Env->GetBuiltin(ASBuiltin_Array)));
+#else   // MS2_GMS2
+    Ptr<ArrayObject> ao = *static_cast<ArrayObject*>(fn.Env->OperatorNew(
+        GlobalContext_GetStringManager(fn.Env->StringContext.pContext)->GetBuiltin(ASBuiltin_Array)));
+#endif  // !MS2_GMS2
     if (ao)
     {
         ao->Concat(fn.Env, pthis);
@@ -444,7 +492,12 @@ void ArrayObject::ArraySplice(const FnCall& fn)
     }
 
     int              i;
+#ifndef MS2_GMS2
     Ptr<ArrayObject> ao = *static_cast<ArrayObject*>(fn.Env->OperatorNew(fn.Env->GetBuiltin(ASBuiltin_Array)));
+#else   // MS2_GMS2
+    Ptr<ArrayObject> ao = *static_cast<ArrayObject*>(fn.Env->OperatorNew(
+        GlobalContext_GetStringManager(fn.Env->StringContext.pContext)->GetBuiltin(ASBuiltin_Array)));
+#endif  // !MS2_GMS2
     if (ao)
     {
         for (i = 0; i < count; i++)
@@ -502,7 +555,11 @@ void ArrayObject::ArrayToString(const FnCall& fn)
     RecursionGuard rg(pthis);
     if (pthis->RecursionLimitReached())
     {
+#ifndef MS2_GMS2
         fn.Result->SetString(fn.Env->GetBuiltin(ASBuiltin_empty_));
+#else   // MS2_GMS2
+        fn.Result->SetString(GlobalContext_GetStringManager(fn.Env->StringContext.pContext)->GetBuiltin(ASBuiltin_empty_));
+#endif  // !MS2_GMS2
     }
     else
     {
@@ -1709,6 +1766,18 @@ void StyleSheetProto::ParseCSS(const FnCall& fn)
         fn.ThisPtrError("StyleSheet");
 }
 
+
+#ifdef MS2_GMS2
+// The copy and the end of the comparer, known here.
+inline ArraySortFunctor::ArraySortFunctor(const ArraySortFunctor& src)
+    : This(src.This), Flags(src.Flags), Func(src.Func), Env(src.Env), LogPtr(src.LogPtr)
+{
+}
+
+inline ArraySortFunctor::~ArraySortFunctor()
+{
+}
+#endif  // MS2_GMS2
 // Array.sort([compareFunction], [options]): sorts a copy and swaps it in, or returns a copy / 0 for a duplicate.
 // @0x1428f5740
 // MS2-FUNCTIONAL same sequence; the exe keeps the argument/functor temporaries in different registers
@@ -1723,7 +1792,14 @@ void ArrayObject::ArraySort(const FnCall& fn)
     if (fn.NArgs >= 1)
     {
         if (fn.Arg(0).IsFunction())
+#ifndef MS2_GMS2
             sortFunc = fn.Arg(0).ToFunction(fn.Env);
+#else   // MS2_GMS2
+        {
+            const FunctionRef& f = ValueToFunctionInline(fn.Arg(0), fn.Env);
+            sortFunc = f;
+        }
+#endif  // !MS2_GMS2
         else
             flags = fn.Arg(0).ToInt32(fn.Env);
     }
@@ -1740,8 +1816,13 @@ void ArrayObject::ArraySort(const FnCall& fn)
     ArraySortFunctor sf(pnew.GetPtr(), flags, sortFunc, fn.Env, pthis->LogPtr);
     if (pnew->Elements.GetSize() != 0)
     {
+#ifndef MS2_GMS2
         Alg::ArrayAdaptor<Value*> adaptor(pnew->Elements.GetDataPtr(), pnew->Elements.GetSize());
         if (!Alg::QuickSortSlicedSafe(adaptor, 0, pnew->Elements.GetSize(), sf))
+#else   // MS2_GMS2
+        Alg::ArrayAdaptor<Value*> adaptor(pnew->Elements.GetDataPtr(), (unsigned)pnew->Elements.GetSize());
+        if (!Alg::QuickSortSafe(adaptor, sf))
+#endif  // !MS2_GMS2
             fn.Env->LogScriptError("Array.sort - sorting failed, check your sort functor");
     }
 
@@ -1787,6 +1868,17 @@ private:
     T* pObject;
 };
 
+
+#ifdef MS2_GMS2
+SF_FORCEINLINE ArraySortOnFunctor::ArraySortOnFunctor(ObjectInterface* pthis, const ArrayCC<ASString>* fields,
+                                                 const Array<int>& flags, Environment* penv, const Log* plog)
+    : This(pthis), FieldArray(fields), Env(penv), LogPtr(plog)
+{
+    FunctorArray.Resize(flags.GetSize());
+    for (unsigned i = 0; i < FunctorArray.GetSize(); i++)
+        FunctorArray[i] = ArraySortFunctor(pthis, flags[i], FunctionRef(), penv, plog);
+}
+#endif  // MS2_GMS2
 // Array.sortOn(fieldNames, [options]): sorts by the named members of the elements, one option word per field.
 // @0x1428f5d60
 // MS2-FUNCTIONAL SDK body (AS2_ArrayObject.cpp); rest = the exe inlines ArrayCC::PushBack and its frame slots sit 8 bytes higher (regalloc/frame layout)
@@ -1795,7 +1887,12 @@ void ArrayObject::ArraySortOn(const FnCall& fn)
     MS2_AS2_CHECK_THIS(fn, Array);
     ArrayObject* pThis = (ArrayObject*)fn.ThisPtr;
 
+#ifndef MS2_GMS2
     Sfr01ScopePtr<ArrayCC<ASString> > pfieldNames(SF_HEAP_NEW(fn.Env->GetHeap()) ArrayCC<ASString>(fn.Env->GetBuiltin(ASBuiltin_empty_)));
+#else   // MS2_GMS2
+    Sfr01ScopePtr<ArrayCC<ASString> > pfieldNames(SF_HEAP_NEW(fn.Env->GetHeap()) ArrayCC<ASString>(
+        GlobalContext_GetStringManager(fn.Env->StringContext.pContext)->GetBuiltin(ASBuiltin_empty_)));
+#endif  // !MS2_GMS2
     ArrayCC<ASString>& fieldNames(*pfieldNames);
     Array<int>         fieldFlags;
     int                commonFlags = 0;
@@ -1870,10 +1967,14 @@ void ArrayObject::ArraySortOn(const FnCall& fn)
             retArray->Elements[k] = pThis->Elements[k];
 
         // The ArraySortOnFunctor(fields, flags) ctor, inline.
+#ifndef MS2_GMS2
         ArraySortOnFunctor sortFunctor(retArray, &fieldNames, fn.Env, pThis->LogPtr);
         sortFunctor.GetFunctorArray().Resize(fieldFlags.GetSize());
         for (unsigned k = 0; k < sortFunctor.GetFunctorArray().GetSize(); k++)
             sortFunctor.GetFunctorArray()[k] = ArraySortFunctor(retArray, fieldFlags[k], FunctionRef(), fn.Env, pThis->LogPtr);
+#else   // MS2_GMS2
+        ArraySortOnFunctor sortFunctor(retArray, &fieldNames, fieldFlags, fn.Env, pThis->LogPtr);
+#endif  // !MS2_GMS2
         // Sort, inline.
         if (retArray->Elements.GetSize() > 0)
         {
@@ -2658,8 +2759,16 @@ void RectangleProto::Union(const FnCall& fn)
             Value  r2v[Rectangle_NumProperties];
             pthis->GetProperties(fn.Env, r1);
             GFxObject_GetRectangleProperties(fn.Env, p, r2v);
+#ifndef MS2_GMS2
             ASRect r2(r2v[Rectangle_X].ToNumber(fn.Env), r2v[Rectangle_Y].ToNumber(fn.Env),
                       Render::Size<Number>(r2v[Rectangle_Width].ToNumber(fn.Env), r2v[Rectangle_Height].ToNumber(fn.Env)));
+#else   // MS2_GMS2
+            const Number h = r2v[Rectangle_Height].ToNumber(fn.Env);
+            const Number w = r2v[Rectangle_Width].ToNumber(fn.Env);
+            const Number y = r2v[Rectangle_Y].ToNumber(fn.Env);
+            const Number x = r2v[Rectangle_X].ToNumber(fn.Env);
+            ASRect r2(x, y, Render::Size<Number>(w, h));
+#endif  // !MS2_GMS2
             ValidateRect(&r1);
             ValidateRect(&r2);
             r1.UnionRect(&ret, r2);

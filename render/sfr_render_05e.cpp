@@ -376,10 +376,22 @@ Scale9GridTess::Scale9GridTess(MemoryHeap* heap, const Scale9GridInfo& s9g, cons
     uv.Transform(&x2, &y2);
     uv.Transform(&x3, &y3);
     uv.Transform(&x4, &y4);
+#ifndef MS2_GMS2
     addVertex(tmpVer, c[0], c[1], x1, y1, getAreaCode(r, c[0], c[1]));
     addVertex(tmpVer, c[2], c[3], x2, y2, getAreaCode(r, c[2], c[3]));
     addVertex(tmpVer, c[4], c[5], x3, y3, getAreaCode(r, c[4], c[5]));
     addVertex(tmpVer, c[6], c[7], x4, y4, getAreaCode(r, c[6], c[7]));
+#else   // MS2_GMS2
+    unsigned code;
+    code = getAreaCode(r, c[0], c[1]);
+    addVertex(tmpVer, c[0], c[1], x1, y1, code);
+    code = getAreaCode(r, c[2], c[3]);
+    addVertex(tmpVer, c[2], c[3], x2, y2, code);
+    code = getAreaCode(r, c[4], c[5]);
+    addVertex(tmpVer, c[4], c[5], x3, y3, code);
+    code = getAreaCode(r, c[6], c[7]);
+    addVertex(tmpVer, c[6], c[7], x4, y4, code);
+#endif  // !MS2_GMS2
 
     // where each image edge crosses each grid line; the vertex goes to the cells on both sides of the line
     float x, y;

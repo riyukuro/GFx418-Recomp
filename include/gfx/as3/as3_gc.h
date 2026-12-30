@@ -115,6 +115,13 @@ public:
         RootIndex = ~0u;
     }
 
+#ifdef MS2_GMS2
+    // List marks of an object that is no longer (or not yet) linked.
+    void SetInList() const          { RefCount |= Flag_InList; }
+    void ClearListFlags() const     { RefCount &= ~(Flag_InList | Flag_InRootList); }
+    void ClearList() const          { pRCC = 0; RootIndex = ~0u; }
+#endif  // MS2_GMS2
+
     void ReleaseInternal() const;   // out of line (shared with AS2, 0x1423dfa20)
 };
 
@@ -252,13 +259,22 @@ public:
     void RemoveFromRoots(const BaseType* p)
     {
         UInt32 idx = p->RootIndex;
+#ifndef MS2_GMS2
         if ((UPInt)(idx + 1) == Roots.GetSize())
             Roots.Resize(idx);
         else
+#else   // MS2_GMS2
+        if ((UPInt)(idx + 1) != Roots.GetSize())
+#endif  // !MS2_GMS2
         {
             Roots[idx] = (const BaseType*)((FirstFreeRootIndex << 1) | 1);
             FirstFreeRootIndex = idx;
         }
+
+#ifdef MS2_GMS2
+        else
+            Roots.Resize(idx);
+#endif  // MS2_GMS2
     }
     // Frees p's root slot when it holds one without being listed, then clears the root mark (out of line, 0x1423dfba0).
     void RemoveRoot(const BaseType* p);

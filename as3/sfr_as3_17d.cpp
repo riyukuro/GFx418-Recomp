@@ -30,6 +30,12 @@
 #define MS2_AS3_SCU
 #define SF_AS3_SHAPEOBJECT_MODEL
 #define SF_AS3_AVMBUTTON_MODEL
+
+#ifdef MS2_GMS2
+#define MS2_AS3_BUILTIN_NOALIAS   // the result of ConstructBuiltinObject stays in a register (as3_vm.h)
+#define MS2_AS3_CONSTRUCT_NOALIAS // ConstructInstance result kept in a register (as3_asvm.h)
+#define MS2_SF_STRING_SDK_GETDATA // String::GetData in the SDK union form (register allocation)
+#endif  // MS2_GMS2
 #include <math.h>
 #include <stdlib.h>
 #include "ms2/scaleform/include/kernel/sf_std.h"
@@ -719,6 +725,14 @@ static SF_FORCEINLINE void Sfr17dSetSPtr(SPtr<T>& sp, T* p)
     }
 }
 
+
+#ifdef MS2_GMS2
+// Whether the display object has its ActionScript object.
+static __forceinline bool Sfr17dHasAS3Obj(const AvmDisplayObj& obj)
+{
+    return obj.pAS3RawPtr != NULL || obj.pAS3CollectiblePtr != NULL;
+}
+#endif  // MS2_GMS2
 // MS2-FUNCTIONAL 0x1424fe620: written from the exe's control flow (register allocation differs: the exe keeps root in r14, the stage in r15)
 // @0x1424fe620
 // Builds the root movie ("root1") on the stage, gives it its LoaderInfo, runs frame 0 and the constructors it queued.
@@ -728,7 +742,12 @@ void Stage::ExecuteFrame0Events()
     MovieImpl*    pmovie   = GetMovieImpl();
     MovieRoot*    as3root  = static_cast<MovieRoot*>(pmovie->pASMovieRoot);
     CharacterCreateInfo ccinfo = { pdefImpl->GetDataDef(), pdefImpl, NULL };
+#ifndef MS2_GMS2
     Ptr<Sprite> root = *static_cast<Sprite*>(GetASMovieRoot()->pASSupport->CreateCharacterInstance(
+#else   // MS2_GMS2
+    Ptr<Sprite> root;
+    root = *static_cast<Sprite*>(GetASMovieRoot()->pASSupport->CreateCharacterInstance(
+#endif  // !MS2_GMS2
         pmovie, ccinfo, this, ResourceId(0), CharacterDef::Sprite));
     root->SetLoadedSeparately(true);
     root->DisplayObjectBase::Flags |= DisplayObjectBase::Mask_MovieClip | DisplayObjectBase::Mask_Loaded;
@@ -749,17 +768,35 @@ void Stage::ExecuteFrame0Events()
     as3root->ASFramesToExecute += ToAvmDisplayObj(this)->CreateASInstance(false);
     as3root->ASFramesToExecute += ToAvmDisplayObj(root)->CreateASInstance(false);
 
+#ifndef MS2_GMS2
     VM&        vm  = *as3root->pAVM;
     SPtr<Class> cls = vm.GetClass(StringDataPtr("flash.display.LoaderInfo"));
+#else   // MS2_GMS2
+    SPtr<Class> cls = as3root->pAVM->GetClass(StringDataPtr("flash.display.LoaderInfo"));
+#endif  // !MS2_GMS2
     if (cls)
     {
         SPtr<Instances::fl_display::LoaderInfo> li;
+#ifndef MS2_GMS2
         if (static_cast<ASVM&>(vm)._constructInstance(reinterpret_cast<SPtr<Object>&>(li), cls, 0, NULL))
+#else   // MS2_GMS2
+        if (static_cast<ASVM&>(*as3root->pAVM)._constructInstance(reinterpret_cast<SPtr<Object>&>(li), cls, 0, NULL))
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             if (ToAvmDisplayObj(root)->pAS3RawPtr || ToAvmDisplayObj(root)->pAS3CollectiblePtr)
+#else   // MS2_GMS2
+            if (Sfr17dHasAS3Obj(*ToAvmDisplayObj(root)))
+#endif  // !MS2_GMS2
             {
+#ifndef MS2_GMS2
                 ToAvmDisplayObj(root)->GetAS3Obj()->SetLoaderInfo(li);
                 Sfr17dSetSPtr(li->Content, ToAvmDisplayObj(root)->GetAS3Obj());
+#else   // MS2_GMS2
+                Instances::fl_display::LoaderInfo* const info = li;
+                ToAvmDisplayObj(root)->GetAS3Obj()->SetLoaderInfo(info);
+                Sfr17dSetSPtr(info->Content, ToAvmDisplayObj(root)->GetAS3Obj());
+#endif  // !MS2_GMS2
             }
         }
     }
@@ -771,8 +808,14 @@ void Stage::ExecuteFrame0Events()
     while (unsigned n = as3root->ASFramesToExecute)
     {
         as3root->ASFramesToExecute = 0;
+
+#ifdef MS2_GMS2
+        as3root->pAVM->ExecuteCode(n);
+#endif  // MS2_GMS2
         VM& avm = *as3root->pAVM;
+#ifndef MS2_GMS2
         avm.ExecuteCode(n);
+#endif  // !MS2_GMS2
         if (avm.HandleException)
         {
             avm.HandleException = false;
@@ -883,11 +926,22 @@ bool MovieRoot::ExecuteAbc(const AbcDataBuffer* pabc, DisplayObjContainer* pspr)
     if (!vmabc)
     {
         Scaleform::AutoPtr<Abc::Reader> preader = SF_HEAP_NEW(GetMovieImpl()->GetMovieHeap()) Abc::Reader(pabc->Data, pabc->DataSize);
+#ifndef MS2_GMS2
         Ptr<Abc::File> file = *SF_HEAP_NEW(GetMovieImpl()->GetMovieHeap())
+#else   // MS2_GMS2
+        Abc::File* pfile = SF_HEAP_NEW(GetMovieImpl()->GetMovieHeap())
+#endif  // !MS2_GMS2
             ASVM::AbcFileWithMovieDef(pdefImpl, const_cast<AbcDataBuffer*>(pabc));
+#ifndef MS2_GMS2
         file->Source   = fileName;
         file->DataSize = pabc->DataSize;
         result = preader->Read(*file);
+#else   // MS2_GMS2
+        Ptr<Abc::File> file = *pfile;
+        pfile->Source   = fileName;
+        pfile->DataSize = pabc->DataSize;
+        result = preader->Read(*pfile);
+#endif  // !MS2_GMS2
         if (result)
         {
             Sfr17dCheckAvm(this);
@@ -956,9 +1010,38 @@ struct Sfr17dRawValue
 }}} // namespace Scaleform::GFx::AS3
 
 // Value::operator=(const ASString&), out of line in the exe (defined in sfr_as3_19).
+#ifndef MS2_GMS2
 Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v, const Scaleform::GFx::ASString& str);
+#else   // MS2_GMS2
+namespace Scaleform { namespace GFx { namespace AS3 {
+struct ValueAssignCopies
+{
+    static SF_INLINE void AssignString17d(Value& to, const ASString& v)
+    {
+        to.Release();
+        if (v.GetNode() == v.GetNode()->GetManager()->GetNullStringNode())
+        {
+            to.value = (ASStringNode*)NULL;
+            to.SetKind(Value::kObject);
+        }
+        else
+        {
+            to.SetKind(Value::kString);
+            to.value = v.GetNode();
+            to.AddRefString();
+        }
+    }
+};
+}}}
+inline SF_NOINLINE Scaleform::GFx::AS3::Value& FUN_1424e0d40(Scaleform::GFx::AS3::Value& v, const Scaleform::GFx::ASString& str)
+{
+    Scaleform::GFx::AS3::ValueAssignCopies::AssignString17d(v, str);
+    return v;
+}
+#endif  // !MS2_GMS2
 
 namespace Scaleform { namespace GFx { namespace AS3 {
+#ifndef MS2_GMS2
 static __forceinline void Sfr17dPostProcessName(Multiname& mn)
 {
     // SDK Multiname::PostProcessName(false) (AS3_Object.cpp): the manager is read before the switch on name[0]
@@ -986,6 +1069,46 @@ static __forceinline void Sfr17dPostProcessName(Multiname& mn)
         }
     }
 }
+#else   // MS2_GMS2
+static __forceinline void Sfr17dPostProcessName(Multiname& mn, bool isAttr = false)
+{
+    if (mn.Name.IsString())
+    {
+        const ASString n = mn.Name.AsString();
+        if (!n.IsEmpty())
+        {
+            ASStringManager* sm = n.GetManager();
+            switch (n[0])
+            {
+            case '@':
+                if (isAttr)
+                    break;
+                mn.Kind = static_cast<Abc::MultinameKind>(mn.Kind | 8);
+                if (n.GetSize() == 2 && n[1] == '*')
+                    FUN_1424e0d40(mn.Name, ASString(sm->GetEmptyStringNode()));
+                else
+                    FUN_1424e0d40(mn.Name, ASString(n.SubstringNode(1, n.GetSize())));
+                break;
+            case '*':
+                FUN_1424e0d40(mn.Name, ASString(sm->GetEmptyStringNode()));
+                break;
+            default:
+                break;
+            }
+        }
+    }
+}
+
+// A run-time multiname taken from a QName object: its name and namespace (sfr_as3_19 has the copy the image calls).
+inline __declspec(noinline) void Sfr27MultinameFromQName(Multiname* mn, const Value* v)
+{
+    const UPInt q = reinterpret_cast<UPInt>(v->GetGASRefCountBase());
+    FUN_1424e0d40(mn->Name, *reinterpret_cast<const ASString*>(q + 0x38));
+    Sfr17dPostProcessName(*mn, true);   // '@' is a plain character in the name of a QName
+    mn->Obj = reinterpret_cast<GASRefCountBase*>(*reinterpret_cast<UPInt*>(q + 0x40));
+    *reinterpret_cast<UInt32*>(mn) &= 0xfffffff9;
+}
+#endif  // !MS2_GMS2
 
 // Value::AssignUnsafe(const Value&) (0x1424edce0, defined in sfr_as3_17), which the exe inlines into the Multiname
 // ctor: the same definition as sfr_as3_17's Sfr17ValueInline (a Value friend). Name is a fresh kUndefined Value
@@ -1079,8 +1202,14 @@ void FUN_142502e70(void* pavm, const Scaleform::GFx::EventId& id)
         }
         if (self->IsStageAccessible())
         {
+
+#ifdef MS2_GMS2
+            static_cast<MovieRoot*>(self->pDispObj->pASRoot)->CheckAvm();
+#endif  // MS2_GMS2
             root = static_cast<MovieRoot*>(self->pDispObj->pASRoot);
+#ifndef MS2_GMS2
             root->CheckAvm();
+#endif  // !MS2_GMS2
             if (!root->pAVM->HandleException)
             {
                 root->CheckAvm();
@@ -1120,16 +1249,34 @@ void FUN_142502e70(void* pavm, const Scaleform::GFx::EventId& id)
     case EventId::Event_Initialize:
         if (self->pDispObj->Flags & DisplayObject::Mask_TimelineObject)
         {
+#ifndef MS2_GMS2
             self->CreateASInstanceNoCtor(false);
             if (!(self->pDispObj->Flags & DisplayObject::Mask_InstanceBasedName) && self->GetAS3Parent())
+#else   // MS2_GMS2
+            (self->*reinterpret_cast<bool (AvmDisplayObj::*)()>(&AvmDisplayObj::CreateASInstanceNoCtor))();
+            if (!self->pDispObj->IsInstanceBasedNameFlagSet() && self->GetAS3Parent())
+#endif  // !MS2_GMS2
             {
                 const ASString& name = self->pDispObj->GetName();
+#ifndef MS2_GMS2
                 // the name's Value is built before GetAS3Parent() is called again, as in the exe
                 const AS3::Value namev(name, AS3::Value::InlineStr);
                 // SetProperty() can throw; the result is not checked (DoNotCheck).
                 self->GetAS3Parent()->SetProperty(Multiname(static_cast<MovieRoot*>(self->pDispObj->pASRoot)->pAVM->GetPublicNamespace(),
                                                             namev, Multiname::InlineAssignTag()),
                                                   AS3::Value(self->GetAS3Obj(), AS3::Value::InlineObj));
+#else   // MS2_GMS2
+                {
+                    // the name's Value is built before GetAS3Parent() is called again, as in the exe
+                    const AS3::Value namev(name, AS3::Value::InlineStr);
+                    // SetProperty() can throw; the result is not checked (DoNotCheck).
+                    Instances::fl_display::DisplayObject* const parent = self->GetAS3Parent();
+                    const AS3::Value objv(self->GetAS3Obj(), AS3::Value::InlineObj);
+                    parent->SetProperty(Multiname(static_cast<MovieRoot*>(self->pDispObj->pASRoot)->pAVM->GetPublicNamespace(),
+                                                                namev, Multiname::InlineAssignTag()),
+                                                      objv);
+                }
+#endif  // !MS2_GMS2
                 if (static_cast<MovieRoot*>(self->pDispObj->pASRoot)->pAVM->HandleException)
                 {
                     static_cast<MovieRoot*>(self->pDispObj->pASRoot)->pAVM->OutputAndIgnoreException();
@@ -1171,7 +1318,16 @@ void FUN_142502e70(void* pavm, const Scaleform::GFx::EventId& id)
     }
 }
 
+#ifndef MS2_GMS2
 void FUN_14252ecb0(void* vm, const void* error, const void* classInfo);   // VM: raise the error as an instance of the class
+#else   // MS2_GMS2
+namespace Scaleform { namespace GFx { namespace AS3 { void Sfr31VMRaiseError(UPInt vmAddr, const UInt32* err, UPInt classInfo); } } }
+static inline void FUN_14252ecb0(void* vm, const void* error, const void* classInfo)   // VM: raise the error as an instance of the class
+{
+    ::Scaleform::GFx::AS3::Sfr31VMRaiseError(reinterpret_cast<Scaleform::UPInt>(vm), static_cast<const Scaleform::UInt32*>(error),
+                                             reinterpret_cast<Scaleform::UPInt>(classInfo));
+}
+#endif  // !MS2_GMS2
 
 namespace Scaleform { namespace GFx { namespace AS3 {
 namespace Instances { namespace fl_display { bool BindLibraryBitmap(BitmapData* pthis, Resource* pres, MovieDefImpl* pdefImpl); } }   // 0x142441730
@@ -1180,7 +1336,43 @@ namespace Instances { namespace fl_display { bool BindLibraryBitmap(BitmapData* 
 // written here on the raw payload because Value's Flags are private. Left: frame 0x90 vs 0xb0, and the exe keeps value's Flags in esi
 // where ours re-reads them, which also colours the rest of the function differently
 // @0x1424f2450
+
+#ifdef MS2_GMS2
+// Raises a ReferenceError.
+static inline void Sfr17dThrowReferenceError(VM& vm, const VM::Error& e)
+{
+    FUN_14252ecb0(&vm, &e, &fl::ReferenceErrorCI);
+}
+
+template <class T>
+static __forceinline void Sfr17dSetPtr(T*& to, T* p)
+{
+    if (p)
+        p->AddRef();
+    if (to)
+        to->Release();
+    to = p;
+}
+
+// The class of a name in a value; an unknown name raises a ReferenceError.
+static __forceinline bool Sfr17dFindClass(VM& vm, const StringDataPtr& name, Value& _class)
+{
+    if (Class* cls = vm.GetClass(name))
+    {
+        Sfr17dValueInline::InitClass(_class, cls);
+        return true;
+    }
+    if (!vm.HandleException)
+        Sfr17dThrowReferenceError(vm, VM::Error(VM::ErrorID(1065) /* eUndefinedVarError */, vm, name.ToCStr()));
+    return false;
+}
+
+#endif  // MS2_GMS2
+#ifndef MS2_GMS2
 bool AvmDisplayObj::CreateASInstanceNoCtor(bool)
+#else   // MS2_GMS2
+bool AvmDisplayObj::CreateASInstanceNoCtor()
+#endif  // !MS2_GMS2
 {
     if (pAS3RawPtr || pAS3CollectiblePtr)
         return false;
@@ -1191,30 +1383,61 @@ bool AvmDisplayObj::CreateASInstanceNoCtor(bool)
     GetASClassName(&className);
     Value _this;
     Value value;
+#ifndef MS2_GMS2
     const StringDataPtr name(className.ToCStr(), className.GetSize());
     struct Payload { Class* p; void* q; } payload;
     Class* cls = pvm->GetClass(name);
     if (cls)
+#else   // MS2_GMS2
+    const StringDataPtr name(className);
+    if (Sfr17dFindClass(*pvm, name, value))
+#endif  // !MS2_GMS2
     {
+#ifndef MS2_GMS2
         payload.p = cls;
         cls->AddRef();
         *reinterpret_cast<UInt32*>(&value) = Value::kClass;
         *reinterpret_cast<Payload*>(reinterpret_cast<UByte*>(&value) + 0x10) = payload;
+#else   // MS2_GMS2
+        Class* cls = &value.AsClass();
+#endif  // !MS2_GMS2
         InstanceTraits::Traits& itr = cls->GetInstanceTraits();
         itr.MakeObject(_this, itr);
         Instances::fl_display::DisplayObject* pobj = static_cast<Instances::fl_display::DisplayObject*>(_this.GetObject());
+#ifndef MS2_GMS2
         pobj->pDispObj = pDispObj;
+#else   // MS2_GMS2
+        Sfr17dSetPtr(reinterpret_cast<GFx::DisplayObject*&>(pobj->pDispObj), static_cast<GFx::DisplayObject*>(pDispObj));
+#endif  // !MS2_GMS2
         SetAS3ObjCollectible(pobj);
+#ifndef MS2_GMS2
         if (cls->PreInit(_this))
+#else   // MS2_GMS2
+        if (!cls->PreInit(_this))
+#endif  // !MS2_GMS2
         {
+#ifndef MS2_GMS2
             pobj->InitInstance(true);
             return true;
+#else   // MS2_GMS2
+            if (pvm->HandleException)
+            {
+                pvm->OutputAndIgnoreException();
+                pDispObj->Flags |= DisplayObject::Mask_ExecutionAborted;
+            }
+            return false;
+#endif  // !MS2_GMS2
         }
+#ifndef MS2_GMS2
     }
     else if (!pvm->HandleException)
     {
         const VM::Error e(VM::ErrorID(1065) /* eUndefinedVarError */, *pvm, name.ToCStr());
         FUN_14252ecb0(pvm, &e, &fl::ReferenceErrorCI);
+#else   // MS2_GMS2
+        static_cast<Instances::fl_display::DisplayObject*>(_this.GetObject())->InitInstance(true);
+        return true;
+#endif  // !MS2_GMS2
     }
     if (pvm->HandleException)
     {
@@ -1255,11 +1478,17 @@ unsigned AvmBitmap::CreateASInstance(bool execute)
                 params[0].Assign(Value(UInt32(sz.Width)));
                 params[1].Assign(Value(UInt32(sz.Height)));
             }
+
+#ifdef MS2_GMS2
+            SPtr<Instances::fl_display::BitmapData> pbmpData;
+#endif  // MS2_GMS2
             String name;
             const String* pname = pDispObj->GetResourceMovieDef()->GetNameOfExportedResource(ResourceId(pDispObj->Id));
             if (!pname)
                 return rv;
+#ifndef MS2_GMS2
             SPtr<Instances::fl_display::BitmapData> pbmpData;
+#endif  // !MS2_GMS2
             name = *pname;
             VM& vm = *static_cast<MovieRoot*>(pDispObj->pASRoot)->pAVM;
             if (vm.ConstructBuiltinObject(pbmpData, name.ToCStr(), 2, params))
@@ -1310,6 +1539,14 @@ static inline AvmDisplayObjContainer* Sfr17d_ToAvmContainer(DisplayObject* p)
 {
     return p ? AvmDisplayObjContainer::FromBase(p->GetAvmObjImpl()->ToAvmDispContainerBase()) : NULL;
 }
+
+#ifdef MS2_GMS2
+// The number of children, read from the container at each use.
+static SF_FORCEINLINE SInt32 Sfr17d_ChildCount(const AvmDisplayObjContainer* p)
+{
+    return SInt32(p->GetDisplayObjContainer()->mDisplayList.GetCount());
+}
+#endif  // MS2_GMS2
 
 } // namespace AS3
 
@@ -1372,17 +1609,64 @@ static SF_FORCEINLINE void Sfr17dThrow(AS3::VM* vm, const AS3::VM::Error& e, con
 }
 
 // VM::Construct(gname, result) (SDK AS3_VM.cpp), inline here as in the exe: true when code has to run.
+
+#ifdef MS2_GMS2
+// A value that has no object to construct from.
+static SF_FORCEINLINE bool Sfr17dIsNullValue(const AS3::Value& v)
+{
+    switch (v.GetKind())
+    {
+    case AS3::Value::kUndefined:
+        return true;
+    case AS3::Value::kObject:
+    case AS3::Value::kClass:
+    case AS3::Value::kFunction:
+    case AS3::Value::kThunkFunction:
+        return v.GetObject() == NULL;
+    default:
+        return false;
+    }
+}
+
+// The class object of a global class; false (with a ReferenceError) when there is none.
+static SF_FORCEINLINE bool Sfr17dGetClass(AS3::VM* vm, const StringDataPtr& className, AS3::Value& _class)
+{
+    using namespace AS3;
+    Class* cls = vm->GetClass(className);
+    if (cls)
+    {
+        Sfr17dValueInline::InitClass(_class, cls);
+        return true;
+    }
+    if (!vm->HandleException)
+        Sfr17dThrow(vm, VM::Error(VM::ErrorID(1065) /* eUndefinedVarError */, *vm, className.ToCStr()),
+                    fl::ReferenceErrorCI);
+    return false;
+}
+
+#endif  // MS2_GMS2
 static SF_FORCEINLINE bool Sfr17dConstruct(AS3::VM* vm, const char* gname, AS3::Value& result)
 {
     using namespace AS3;
     using AS3::Value;
     const UPInt callStackSize = vm->Unk070[1];
+#ifndef MS2_GMS2
     Sfr17dRawValue cb;
     Value& _class = cb.v;
+#else   // MS2_GMS2
+    Value _class;
+#endif  // !MS2_GMS2
     const StringDataPtr className(gname);
+#ifndef MS2_GMS2
     Class* cls = vm->GetClass(className);
     if (cls)
+#else   // MS2_GMS2
+    if (!Sfr17dGetClass(vm, className, _class))
+        return false;
+    if (Sfr17dIsNullValue(_class))
+#endif  // !MS2_GMS2
     {
+#ifndef MS2_GMS2
         Sfr17dValueInline::InitClass(_class, cls);
         if (_class.IsNullOrUndefined())
         {
@@ -1399,11 +1683,22 @@ static SF_FORCEINLINE bool Sfr17dConstruct(AS3::VM* vm, const char* gname, AS3::
         const bool need = vm->Unk070[1] > callStackSize;
         Sfr17dValueInline::Release(_class);
         return need;
+#else   // MS2_GMS2
+        Sfr17dThrow(vm, VM::Error(VM::ErrorID(1009) /* eConvertNullToObjectError */, *vm), fl::TypeErrorCI);
+        return false;
+#endif  // !MS2_GMS2
     }
+#ifndef MS2_GMS2
     if (!vm->HandleException)
         Sfr17dThrow(vm, VM::Error(VM::ErrorID(1065) /* eUndefinedVarError */, *vm, className.ToCStr()),
                     fl::ReferenceErrorCI);
     return false;
+#else   // MS2_GMS2
+    _class.GetObject()->Construct(result, 0, NULL, false);
+    if (vm->HandleException)
+        return false;
+    return vm->Unk070[1] > callStackSize;
+#endif  // !MS2_GMS2
 }
 
 // VM::CreateObject's tail (SDK AS3_VM.h): run the constructor code when needed; false on an exception.
@@ -1481,9 +1776,32 @@ bool AS3ValueObjectInterface::AttachMovie(void* pdata, GFx::Value* pmc, const ch
         if (needExecute) vm->ExecuteCode(1);
         ok = !vm->HandleException;
     }
+#ifndef MS2_GMS2
     if (ok)
+#else   // MS2_GMS2
+    if (!ok)
+#endif  // !MS2_GMS2
     {
+
+#ifdef MS2_GMS2
+        if (LogState* const plog = root->GetMovieImpl()->GetStateBag()->GetLogState())
+            plog->LogScriptWarning("attachMovie() failed - export name \"%s\" is not found.", symbolName);
+        vm->HandleException = false;
+        return false;
+    }
+    if (!Sfr17d_IsDisplayObject(result))
+        return false;
+    Instances::fl_display::DisplayObject* pnew =
+        static_cast<Instances::fl_display::DisplayObject*>(result.GetObject());
+    Value r;
+    pnew->nameSet(r, ASString(root->BuiltinsMgr.GetStringManager()->CreateStringNode(instanceName)));
+    const Sfr17dMemberValueSet* args = reinterpret_cast<const Sfr17dMemberValueSet*>(initArgs);
+    if (args)
+    {
+        for (unsigned i = 0; i < args->Size; ++i)
+#endif  // MS2_GMS2
         {
+#ifndef MS2_GMS2
             if (!Sfr17d_IsDisplayObject(result))
                 return false;
             Instances::fl_display::DisplayObject* pnew =
@@ -1520,12 +1838,39 @@ bool AS3ValueObjectInterface::AttachMovie(void* pdata, GFx::Value* pmc, const ch
             cont->AddChildAt(pnew->pDispObj, unsigned(depth));
             root->ASValue2GFxValue(result, pmc);
             return true;
+#else   // MS2_GMS2
+            const Sfr17dMemberValue& mv = args->Data[i];
+            const Multiname mn(root->pAVM->GetPublicNamespace(),
+                               Value(ASString(root->BuiltinsMgr.GetStringManager()->CreateStringNode(mv.Key.ToCStr(),
+                                                                                            mv.Key.GetSize())),
+                                     Value::InlineStr),
+                               Multiname::InlineAssignTag());
+            Value v;
+            root->GFxValue2ASValue(mv.mValue, &v);
+            pnew->SetProperty(mn, v);
+#endif  // !MS2_GMS2
         }
     }
+#ifndef MS2_GMS2
     if (Ptr<LogState> plog = root->GetMovieImpl()->GetLogState())
         plog->LogScriptWarning("attachMovie() failed - export name \"%s\" is not found.", symbolName);
     vm->HandleException = false;
     return false;
+#else   // MS2_GMS2
+    AvmDisplayObjContainer* cont  = Sfr17d_ToAvmContainer(pcont);
+    if (depth > Sfr17d_ChildCount(cont))
+    {
+        if (LogState* const plog = root->GetMovieImpl()->GetStateBag()->GetLogState())
+            plog->LogScriptWarning("DAPI AttachMovie() depth requested (%d) for symbol \"%s\" is too large. "
+                                   "Using next highest index (%d) instead.",
+                                   depth, symbolName, Sfr17d_ChildCount(cont));
+    }
+    if (depth < 0 || depth > Sfr17d_ChildCount(cont))
+        depth = Sfr17d_ChildCount(cont);
+    cont->AddChildAt(pnew->pDispObj, unsigned(depth));
+    root->ASValue2GFxValue(result, pmc);
+    return true;
+#endif  // !MS2_GMS2
 }
 
 namespace AS3 {

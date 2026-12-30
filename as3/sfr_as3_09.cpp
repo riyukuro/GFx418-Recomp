@@ -3153,6 +3153,7 @@ namespace Instances { namespace fl_events {
     // HasEventHandler for WillTrigger; with the out-of-line form's two tests inlined, WillTrigger grows by 25 bytes.
     static SF_INLINE bool Sfr09HasEventHandler(const EventDispatcher* d, const ASString& type, bool useCapture)
     {
+#ifndef MS2_GMS2
         if (d->pImpl)
         {
             ArrayLH<EventDispatcher::Listener>** pa;
@@ -3164,6 +3165,17 @@ namespace Instances { namespace fl_events {
                 return true;
         }
         return false;
+#else   // MS2_GMS2
+        ArrayLH<EventDispatcher::Listener>** pa = NULL;
+        if (d->pImpl)
+        {
+            if (useCapture)
+                pa = d->pImpl->CaptureListeners.Get(type);
+            else
+                pa = d->pImpl->Listeners.Get(type);
+        }
+        return pa && *pa && (*pa)->GetSize() > 0;
+#endif  // !MS2_GMS2
     }
 
     // @0x14246c9a0

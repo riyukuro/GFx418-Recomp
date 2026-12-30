@@ -9,6 +9,10 @@
 // MS2-PIN: ?FUN_14261fc40@GFx@Scaleform@@YA_KPEAXPEBE@Z 0x14261fc40
 // MS2-FUNCTIONAL: raw-layout transcriptions of the exe's template instances; the algorithms and effects match.
 
+
+#ifdef MS2_GMS2
+#define MS2_SF_HASH_CLEAR_NOINLINE   // the image calls the hash set's Clear
+#endif  // MS2_GMS2
 #include "sfr_gfx_07raw.h"
 #include "ms2/scaleform/kernel/sf_threads.h"
 #include "ms2/scaleform/kernel/sf_random.h"
@@ -20,6 +24,34 @@
 #include "../include/gfx/amp/amp_profileframe.h"
 #include "../include/kernel/sf_hash.h"
 
+
+#ifdef MS2_GMS2
+#include "../include/kernel/sf_stringhash.h"
+// The marker table of the profiler's view statistics. The image calls its Find and the destructor of the table that a
+// growth leaves behind.
+namespace Scaleform {
+typedef StringLH_HashNode<UInt32, String::NoCaseHashFunctor>      MarkerNode;
+typedef HashsetCachedNodeEntry<MarkerNode, MarkerNode::NodeHashF> MarkerEntry;
+typedef AllocatorLH<UInt32, Stat_Default_Mem>                     MarkerAllocator;
+typedef HashSetBase<MarkerNode, MarkerNode::NodeHashF, MarkerNode::NodeAltHashF, MarkerAllocator, MarkerEntry> MarkerSet;
+typedef Hash<String, UInt32, String::NoCaseHashFunctor, MarkerAllocator, MarkerNode, MarkerEntry>              MarkerHash;
+template <> SF_NOINLINE MarkerSet::~HashSetBase()
+{
+    if (pTable)
+    {
+        for (UPInt i = 0, last = pTable->SizeMask; i <= last; i++)
+        {
+            MarkerEntry* e = &E(i);
+            if (!e->IsEmpty())
+                e->Free();
+        }
+        MarkerAllocator::Free(pTable);
+        pTable = 0;
+    }
+}
+template <> SF_NOINLINE MarkerHash::Iterator MarkerHash::Find(const String& key) { return mHash.FindAlt(key); }
+}
+#endif  // MS2_GMS2
 unsigned long long FUN_1425e3560();             // performance counter
 namespace Scaleform { namespace Render { struct FillStyleType; } typedef ArrayDataBase<Render::FillStyleType, AllocatorLH<Render::FillStyleType, 2>, ArrayDefaultPolicy> Sfr07iFillArr; template<> void Sfr07iFillArr::Reserve(const void*, UPInt); } // (C3) FUN_142623c60 = its Reserve (definer out of line)
 namespace Scaleform { namespace GFx {
@@ -162,6 +194,7 @@ public:
 // Counts a named marker: bumps an existing entry or adds {name, 1}.
 // MS2-FUNCTIONAL: one-instruction scheduling (the exe masks name2.pData before the Ref.Key store); same blocks
 // @0x1426204e0
+#ifndef MS2_GMS2
 void AMP::ViewStats::AddMarker(const char* name)
 {
     char* self = reinterpret_cast<char*>(this);
@@ -187,6 +220,17 @@ void AMP::ViewStats::AddMarker(const char* name)
     FUN_14261f220(RawFieldPtr<U*>(self, 0x168), self + 0x168, &ref,
                   String::BernsteinHashFunctionCIS(name2.ToCStr(), name2.GetSize(), 0x1505));
 }
+#else   // MS2_GMS2
+void AMP::ViewStats::AddMarker(const char* name)
+{
+    // the markers at +0x168
+    MarkerHash::Iterator it = RawFieldPtr<MarkerHash>(reinterpret_cast<char*>(this), 0x168)->Find(name);
+    if (!it.IsEnd())
+        ++it->Second;
+    else
+        RawFieldPtr<MarkerHash>(reinterpret_cast<char*>(this), 0x168)->Add(name, 1);
+}
+#endif  // !MS2_GMS2
 
 // @0x142620600
 void FUN_142620600(U** self, void* ctx) { RawCheckExpand<FUN_142624840>(self, ctx); }
@@ -975,7 +1019,9 @@ static __forceinline void RawPushItem(U* arr, const Ptr<AMP::FuncTreeItem>& val)
 // parent, the object-interface root (1:0xe, for 1:0xf..0x36) or the function roots.
 // MS2-FUNCTIONAL 0x142623050: 916 vs 907 bytes; same blocks and calls, register allocation only (the exe keeps the
 // swd handle/offset in r12/r13 and a zero in r15 across RefreshActiveLine, ours keeps the key in r14).
+#ifndef MS2_GMS2
 #pragma strict_gs_check(push, on)
+#endif  // !MS2_GMS2
 // @0x142623050
 void FUN_142623050(char* self, int swdHandle, int swfOffset, U funcTime)
 {
@@ -1066,7 +1112,9 @@ void FUN_142623050(char* self, int swdHandle, int swfOffset, U funcTime)
         callstackDepthPause = -1;
     }
 }
+#ifndef MS2_GMS2
 #pragma strict_gs_check(pop)
+#endif  // !MS2_GMS2
 
 // ViewStats::PushCallstack(swdHandle, swfOffset, funcTime): the new FuncTreeItem is value-initialised and pushed as a
 // CallInfo {item, 0, 0}. Its vftable (folded with the RefCountBase<FuncTreeItem, 2> one) is DAT_14318f040.

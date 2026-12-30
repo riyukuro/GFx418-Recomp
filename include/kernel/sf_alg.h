@@ -247,7 +247,12 @@ void QuickSortSliced(ArrayT& arr, UPInt start, UPInt end, Less less)
         SPInt i, j;
         if (count > InsertionSortMax)
         {
+#ifndef MS2_GMS2
             Swap(arr[lo], arr[lo + count / 2]);
+#else   // MS2_GMS2
+            SPInt pivot = lo + count / 2;
+            Swap(arr[lo], arr[pivot]);
+#endif  // !MS2_GMS2
 
             i = lo + 1;
             j = hi - 1;

@@ -2423,6 +2423,7 @@ namespace Instances { namespace fl_display
     // MS2-FUNCTIONAL: exe block order now matched (existing-data branch first, SPInt index); rest = regalloc + the exe keeps cnt in a param home slot
     void MovieClip::FrameScript::Set(MemoryHeap* pheap, unsigned frameCnt, unsigned descrCnt, const Descr* pdescrs)
     {
+#ifndef MS2_GMS2
         unsigned cnt = 0;
         if (pData)
         {
@@ -2500,6 +2501,87 @@ namespace Instances { namespace fl_display
         }
         Descr* pd = GetDescrs();
         Alg::QuickSortSliced(pd, 0, DescrCnt, Descr::Less);
+#else   // MS2_GMS2
+        unsigned cnt = 0;
+        if (pData)
+        {
+            // Frames already set get their method replaced; count the new ones.
+            cnt = DescrCnt;
+            unsigned added = 0;
+            SPInt last = (int)descrCnt - 1;
+            for (SPInt i = last; i >= 0; --i)
+            {
+                unsigned frame = pdescrs[i].Frame;
+                if (frame >= FrameCnt)
+                    continue;
+                if (!IsSet(frame))
+                    ++added;
+                else
+                {
+                    Descr* pdst = GetDescrs();
+                    UPInt j = Alg::LowerBoundSliced(pdst, 0, DescrCnt, Descr(Value::GetUndefined(), frame), Descr::Less);
+                    pdst[j] = pdescrs[i];
+                }
+            }
+            unsigned total = DescrCnt + added;
+            if (added)
+            {
+                pData = SF_REALLOC(pData, ((FrameCnt + 31) >> 5) * 4 + total * sizeof(Descr), StatMV_ActionScript_Mem);
+                Descr* pdst = GetDescrs();
+                SPInt i = last;
+                for (int k = (int)total - 1; k >= DescrCnt && i >= 0; --i)
+                {
+                    unsigned frame = pdescrs[i].Frame;
+                    if (frame < FrameCnt && !IsSet(frame))
+                    {
+                        new (&pdst[k--]) Descr(pdescrs[i]);
+                        reinterpret_cast<UByte*>(pData)[frame >> 3] |= (UByte)(1 << (frame & 7));
+                        ++cnt;
+                    }
+                }
+                // Bug of the image, kept: the holes are filled from slot cnt, not from k (see the other version).
+                // memcpy, as in the image, although the two ranges can overlap: the x64 runtime copies them right.
+                if (total != cnt)
+                {
+                    const UPInt holes = total - cnt;
+                    memcpy(pdst + DescrCnt, pdst + cnt, holes * sizeof(Descr));
+                }
+                DescrCnt = (UInt16)total;
+            }
+        }
+        else if (descrCnt)
+        {
+            FrameCnt = (UInt16)frameCnt;
+            DescrCnt = (UInt16)(descrCnt < frameCnt ? descrCnt : frameCnt);
+            pData = SF_HEAP_ALLOC(pheap, ((FrameCnt + 31) >> 5) * 4 + DescrCnt * sizeof(Descr), StatMV_ActionScript_Mem);
+            if (!pData)
+                return;
+            memset(pData, 0, (FrameCnt + 7) >> 3);
+            Descr* pdst = GetDescrs();
+            // From the back: the last descriptor of a frame wins; they land at the top of the array.
+            int i = DescrCnt - 1;
+            for (int k = i; i >= 0; --i)
+            {
+                unsigned frame = pdescrs[i].Frame;
+                if (frame < FrameCnt && !IsSet(frame))
+                {
+                    new (&pdst[k--]) Descr(pdescrs[i]);
+                    reinterpret_cast<UByte*>(pData)[frame >> 3] |= (UByte)(1 << (frame & 7));
+                    ++cnt;
+                }
+            }
+            if (DescrCnt != cnt)
+                memcpy(pdst, pdst + (DescrCnt - cnt), cnt * sizeof(Descr));
+        }
+        // Bug of the image, kept: the array's address is taken before the block shrinks.
+        Descr* pd = GetDescrs();
+        if (DescrCnt != cnt)
+        {
+            DescrCnt = (UInt16)cnt;
+            pData = SF_REALLOC(pData, ((FrameCnt + 31) >> 5) * 4 + DescrCnt * sizeof(Descr), StatMV_ActionScript_Mem);
+        }
+        Alg::QuickSortSliced(pd, 0, DescrCnt, Descr::Less);
+#endif  // !MS2_GMS2
     }
 }}
 
@@ -2819,15 +2901,30 @@ void FUN_142441010(Scaleform::GFx::AS3::Instances::fl_display::Graphics* pthis, 
     for (UPInt i = 0; i < colors->GetSize(); i++)
     {
         UInt32 color;
+#ifndef MS2_GMS2
         colors->At(i).Convert2UInt32(color);
+#else   // MS2_GMS2
+        const Value& colorValue = colors->At(i);
+        colorValue.Convert2UInt32(color);
+#endif  // !MS2_GMS2
         unsigned rgba = unsigned(color | 0xFF000000);
         Value::Number a;
+#ifndef MS2_GMS2
         alphas->At(i).Convert2Number(a);
+#else   // MS2_GMS2
+        const Value& alphaValue = alphas->At(i);
+        alphaValue.Convert2Number(a);
+#endif  // !MS2_GMS2
         unsigned alpha = Alg::Min<unsigned>((unsigned)(a * 255.0), 255);
         rgba &= 0xFFFFFF;
         rgba |= alpha << 24;
         Value::Number r;
+#ifndef MS2_GMS2
         ratios->At(i).Convert2Number(r);
+#else   // MS2_GMS2
+        const Value& ratioValue = ratios->At(i);
+        ratioValue.Convert2Number(r);
+#endif  // !MS2_GMS2
         float ratio = (float)r;
         ratio = Alg::Max(0.0f, Alg::Min(ratio, 255.0f));
         Render::GradientRecord& record = pfill->pGradient->At(static_cast<unsigned>(i));
@@ -2854,7 +2951,13 @@ void FUN_142441010(Scaleform::GFx::AS3::Instances::fl_display::Graphics* pthis, 
         pfill->ImageMatrix.AppendScaling(1.0f / 32768.0f);
         pfill->ImageMatrix.AppendTranslation(0.5f, 0.5f);
     }
+#ifndef MS2_GMS2
     pfill->ImageMatrix.Prepend(matF.GetInverse());
+#else   // MS2_GMS2
+    Render::Matrix2F inverse(matF);
+    inverse.Invert();
+    pfill->ImageMatrix.Prepend(inverse);
+#endif  // !MS2_GMS2
 }
 
 // The const flavour of the frame script lower bound (an unreferenced COMDAT next to the mutable one).

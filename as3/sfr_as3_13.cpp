@@ -2794,16 +2794,26 @@ namespace Instances { namespace fl_text
         UPInt docLen = FUN_142598a50(StyledTextOf(ptf));
         void* pdoc = DocViewOf(ptf);
         UPInt newLen = len - (UPInt)(unsigned)(endIndex - beginIndex) + docLen;
+#ifndef MS2_GMS2
         void* ptext = *(void**)((UByte*)pdoc + 0x10);
+#endif  // !MS2_GMS2
         const Render::Text::TextFormat*      pfmt;
         const Render::Text::ParagraphFormat* ppara;
         if (begin >= docLen)
         {
+#ifndef MS2_GMS2
             pfmt  = *(const Render::Text::TextFormat**)((UByte*)ptext + 0x38);
+#else   // MS2_GMS2
+            pfmt  = *(const Render::Text::TextFormat**)(*(UByte**)((UByte*)pdoc + 0x10) + 0x38);
+#endif  // !MS2_GMS2
             ppara = *(const Render::Text::ParagraphFormat**)(*(UByte**)((UByte*)pdoc + 0x10) + 0x30);
         }
         else
+#ifndef MS2_GMS2
             FUN_1425996b0(ptext, &pfmt, &ppara, begin);
+#else   // MS2_GMS2
+            FUN_1425996b0(StyledTextOf(ptf), &pfmt, &ppara, begin);
+#endif  // !MS2_GMS2
         if (pfmt)
             pfmt->AddRef();
         if (ppara)

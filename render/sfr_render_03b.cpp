@@ -1216,11 +1216,21 @@ FontHandle* DocView::FindFont(FindFontInfo* pfontInfo, bool quietMode)
         !pfontInfo->pCurrentFormat->IsFontSame(*pfontInfo->pPrevFormat))
     {
         Ptr<FontHandle>* pcached = (pfontInfo->pFontCache) ? pfontInfo->pFontCache->Get(pfontInfo->pCurrentFormat) : NULL;
+#ifndef MS2_GMS2
         if (pcached)
+#else   // MS2_GMS2
+        bool cached = pcached != 0;
+        if (cached)
+#endif  // !MS2_GMS2
             pfontInfo->pCurrentFont = *pcached;
         else
         {
+#ifndef MS2_GMS2
             if (pfontInfo->pCurrentFormat->IsFontHandleSet())
+#else   // MS2_GMS2
+            bool hasHandle = pfontInfo->pCurrentFormat->IsFontHandleSet();
+            if (hasHandle)
+#endif  // !MS2_GMS2
                 pfontInfo->pCurrentFont = pfontInfo->pCurrentFormat->GetFontHandle();
             else
             {

@@ -158,10 +158,6 @@ public:
                 if (!e->IsEmpty())
                     e->Clear();
             }
-
-#ifdef MS2_GMS2
-            if (pTable)     // the image tests it again here, not in the destructor
-#endif  // MS2_GMS2
             Allocator::Free(pTable);
             pTable = 0;
         }
@@ -451,7 +447,15 @@ public:
     template<class K>
     ConstIterator FindAlt(const K& key) const { return const_cast<SelfType*>(this)->FindAlt(key); }
 
+#ifndef MS2_GMS2
 private:
+#else   // MS2_GMS2
+    // A unit that specialises setRawCapacity (the client expands Clear and the insert in it) defines
+    // MS2_SF_HASH_RAW_PUBLIC to call it (sfr_as3_22b).
+#ifndef MS2_SF_HASH_RAW_PUBLIC
+private:
+#endif
+#endif  // !MS2_GMS2
     template<class K>
     SPInt findIndex(const K& key) const
     {
@@ -475,7 +479,11 @@ private:
     SPInt findIndexCore(const K& key, UPInt h) const
     {
         UPInt        idx = h;
+#ifndef MS2_GMS2
         const Entry* e   = &E(idx);
+#else   // MS2_GMS2
+        const Entry* e   = &E(h);
+#endif  // !MS2_GMS2
 
         if (e->IsEmpty() || (e->GetCachedHash(pTable->SizeMask) != idx))
             return -1;

@@ -36,6 +36,7 @@ public:
     virtual void InitASXml(Environment* penv, Object* ptarget) = 0;
 };
 
+#ifndef MS2_GMS2
 // Loads the file of an XML.load / StyleSheet.load on a loader thread; Done tells the movie the loader is ready.
 // 0x40 bytes.
 template<class FileLoader, URLBuilder::FileUse Use>
@@ -76,6 +77,73 @@ class GFxAS2LoadXMLTask : public GFxAS2LoadFileTask<XMLFileLoader, URLBuilder::F
 public:
     virtual void Execute(); // exe 0x14293fdf0
 };
+#else   // MS2_GMS2
+// Loads the file of a StyleSheet.load on a loader thread; Done tells the movie the loader is ready. 0x40 bytes.
+class GFxAS2LoadCSSTask : public Task
+{
+    Ptr<LoadStates>  pLoadStates; // +0x18
+    String           Level0Path;  // +0x20
+    String           Url;         // +0x28
+    Ptr<ASCSSFileLoader> pLoader;  // +0x30
+    volatile int     Done;        // +0x38
+
+public:
+    // The task takes over the file loader of the holder of its queue entry.
+    template<class HolderType>
+    SF_FORCEINLINE GFxAS2LoadCSSTask(LoadStates* pls, const String& level0Path, const String& url, HolderType holder)
+        : Task(Task::Id_MovieDataLoad), pLoadStates(pls), Level0Path(level0Path), Url(url), pLoader(static_cast<ASCSSFileLoader*>(holder.Loader.GetPtr())), Done(0)
+    {
+    }
+    virtual void Execute();
+    // The loader was given the file through the file opener of the load states.
+    void LoadFile()
+    {
+        URLBuilder::LocationInfo loc(URLBuilder::File_LoadCSS, Url, Level0Path);
+        String                   fileName;
+        pLoadStates->BuildURL(&fileName, loc);
+        pLoader->Load(fileName.ToCStr(), static_cast<FileOpener*>(pLoadStates->GetBindStates()->pFileOpener.GetPtr()));
+        Done = 1;
+    }
+    bool IsDone() const
+    {
+        unsigned done = AtomicOps<unsigned>::Load_Acquire((const volatile unsigned*)&Done);
+        return done == 1;
+    }
+};
+
+// Loads the file of an XML.load on a loader thread; Done tells the movie the loader is ready. 0x40 bytes.
+class GFxAS2LoadXMLTask : public Task
+{
+    Ptr<LoadStates>  pLoadStates; // +0x18
+    String           Level0Path;  // +0x20
+    String           Url;         // +0x28
+    Ptr<XMLFileLoader> pLoader;  // +0x30
+    volatile int     Done;        // +0x38
+
+public:
+    // The task takes over the file loader of the holder of its queue entry.
+    template<class HolderType>
+    SF_FORCEINLINE GFxAS2LoadXMLTask(LoadStates* pls, const String& level0Path, const String& url, HolderType holder)
+        : Task(Task::Id_MovieDataLoad), pLoadStates(pls), Level0Path(level0Path), Url(url), pLoader(static_cast<XMLFileLoader*>(holder.Loader.GetPtr())), Done(0)
+    {
+    }
+    virtual void Execute();
+    // The loader was given the file through the file opener of the load states.
+    void LoadFile()
+    {
+        URLBuilder::LocationInfo loc(URLBuilder::File_LoadXML, Url, Level0Path);
+        String                   fileName;
+        pLoadStates->BuildURL(&fileName, loc);
+        pLoader->Load(fileName.ToCStr(), static_cast<FileOpener*>(pLoadStates->GetBindStates()->pFileOpener.GetPtr()));
+        Done = 1;
+    }
+    bool IsDone() const
+    {
+        unsigned done = AtomicOps<unsigned>::Load_Acquire((const volatile unsigned*)&Done);
+        return done == 1;
+    }
+};
+#endif  // !MS2_GMS2
 
 }}} // namespace Scaleform::GFx::AS2
 
