@@ -241,7 +241,7 @@ extern "C" int DAT_143d4abf8;
 extern "C" int DAT_143d4adf8;
 
 #ifdef MS2_GMS2
-extern "C" double DAT_143d4abb0[8][8];   // the scaled weights of the inverse DCT
+extern "C" double DAT_143d4abf0[8][8];   // the scaled weights of the inverse DCT; DCT_FsriInitScaleTbl and FUN_1400661e0 read them
 #endif  // MS2_GMS2
 extern "C" unsigned int DAT_143d74a80;    // uint32 entries (CFT_Ycc420plnToArgb8888IntInit builds it)
 extern "C" int DAT_143d74a84;
@@ -9964,7 +9964,7 @@ void FUN_140065800()
 
   for (i = 0; i < 8; i++) {
     for (j = 0; j < 8; j++) {
-      DAT_143d4abb0[i][j] = scale[i] * scale[j];
+      DAT_143d4abf0[i][j] = scale[i] * scale[j];
     }
   }
 #endif  // !MS2_GMS2
